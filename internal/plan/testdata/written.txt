@@ -1,0 +1,14 @@
+Hand-written files, compared with the last sync:
+  - bucket.old-exports
+      aws_id is not in the observed files: deleted, renamed, or in an account or region that is not synced
+  ! connection.partner-reads-backups
+      to points at "arn:aws:s3:::demo-backups-111122223333", which is not in the observed files
+  ! connection.partner-reads-exports
+      points at bucket.old-exports, which is gone
+  ! note.exports
+      points at bucket.old-exports, which is gone
+
+1 observed resources have no hand-written name:
+  account "111122223333"
+
+Plan: 0 added, 0 removed, 0 changed in AWS; 1 missing, 3 broken in hand-written files.

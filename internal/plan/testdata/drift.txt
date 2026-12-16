@@ -1,0 +1,15 @@
+AWS now, compared with the last sync:
+  + bucket "demo-new-111122223333"
+  - cache "demo-sessions"
+  ~ security_group "demo-data"
+      + inbound { cidr="0.0.0.0/0" ports="5432" protocol="tcp" }
+  ~ database.main
+      public: false → true
+      version: "16.4" → "16.6"
+
+Hand-written files, compared with the last sync:
+  Every aws_id is found and every note and connection points at something that exists.
+
+4 observed resources have no hand-written name (--show-unnamed lists them).
+
+Plan: 1 added, 1 removed, 2 changed in AWS; 0 missing, 0 broken in hand-written files.
