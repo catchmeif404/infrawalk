@@ -37,8 +37,10 @@ jobs:
         run: |
           set +e
           infrawalk plan --refresh --env-credentials > plan.txt
-          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          code=$?
           cat plan.txt
+          echo "exit=$code" >> "$GITHUB_OUTPUT"
+          [ "$code" != 1 ]   # 0 = no changes, 2 = changes, 1 = error: fail the job
 
       - name: Sync
         if: steps.plan.outputs.exit == '2'
