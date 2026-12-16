@@ -4,9 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/catchmeif404/infrawalk/internal/lang"
-	"github.com/catchmeif404/infrawalk/internal/observed"
 	"github.com/catchmeif404/infrawalk/internal/plan"
+	"github.com/catchmeif404/infrawalk/internal/syncer"
 	"github.com/catchmeif404/infrawalk/internal/validate"
 	"github.com/spf13/cobra"
 )
@@ -16,7 +15,7 @@ import (
 const exitChanges exitCode = 2
 
 func newPlanCmd() *cobra.Command {
-	var f syncFlags
+	var f syncer.Options
 	var refresh, showUnnamed bool
 	var format string
 	cmd := &cobra.Command{
@@ -41,21 +40,13 @@ func newPlanCmd() *cobra.Command {
 			p := plan.Written(res.Config, res.Model)
 
 			if refresh {
-				_, files, err := collectSources(cmd.Context(), dir, f)
+				_, files, err := syncer.Collect(ctxOf(cmd), dir, f, os.Stderr)
 				if err != nil {
 					return err
 				}
-				tmp, err := os.MkdirTemp("", "infrawalk-plan-")
+				fresh, err := plan.LoadFresh(files)
 				if err != nil {
 					return err
-				}
-				defer os.RemoveAll(tmp)
-				if err := observed.Write(tmp, files); err != nil {
-					return err
-				}
-				fresh, diags := lang.LoadObserved(tmp)
-				if diags.HasErrors() {
-					return fmt.Errorf("reading the fresh sync: %s", diags.Error())
 				}
 				p.Refreshed = true
 				p.Drift = plan.Drift(res.Config, fresh, res.Model)
