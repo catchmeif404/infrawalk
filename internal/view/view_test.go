@@ -42,7 +42,7 @@ func TestCurrentPlacement(t *testing.T) {
 		`load_balancer["arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/app/demo-alb/0f1e2d3c4b5a6978"]`: "vpc.main/public",
 		"bucket.assets":   `account["111122223333"]/global`,
 		"external.github": "outside",
-		`service["railway:project/prj-0001/service/svc-search"]`: `project["railway:project/prj-0001"]`,
+		`service["railway:project/prj-0001/service/svc-search"]`:                       `project["railway:project/prj-0001"]`,
 		`bucket["supabase:project/abcdefghijklmnopqrst/bucket/avatars"]`:               "project.reviews",
 		`function["cloudflare:0123456789abcdef0123456789abcdef:worker/demo-edge-api"]`: `account["0123456789abcdef0123456789abcdef"]/global`,
 	} {
@@ -120,5 +120,16 @@ func TestProviderNeutralPlacement(t *testing.T) {
 	}
 	if fn := nodes["function.api"]; len(fn.Details) == 0 {
 		t.Errorf("function details missing: %+v", fn.Info)
+	}
+}
+
+func TestHealthOf(t *testing.T) {
+	for in, want := range map[string]view.Health{
+		"SUCCESS": view.HealthOK, "ACTIVE_HEALTHY": view.HealthOK, "failed": view.HealthFailed, "CRASHED": view.HealthFailed,
+		"building": view.HealthPending, "": view.HealthUnknown, "whatever": view.HealthUnknown,
+	} {
+		if got := view.HealthOf(in); got != want {
+			t.Errorf("HealthOf(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
