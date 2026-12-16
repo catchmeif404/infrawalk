@@ -19,5 +19,5 @@ system "store" {
 
 system "platform" {
   title = "Platform"
-  color = "#1B2430"
+  color = "#94A3B8"
 }
