@@ -12,6 +12,7 @@ import (
 	"io"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -45,7 +46,7 @@ func New(dir, version string, log io.Writer) *mcp.Server {
 			"Sync reads some services in depth (VPCs, subnets, ECS, load balancers, RDS, ElastiCache, S3, Route 53) and only lists the rest " +
 			"(kind resource, plus Lambda functions, SQS queues and DynamoDB tables) at account level: it does not know where they sit or what they talk to. " +
 			"Complete the map from what you can read (application config, IaC, docs): annotate with `in` moves a resource into its VPC, subnet, " +
-			"cluster or project, and upsert_block with block_type connection adds a connection. Edits keep " +
+			"cluster or project, and connect adds a connection with its evidence. Edits keep " +
 			"comments, refuse secret values and are undone if they break validation. Never write secret values: names only.",
 	})
 	h := &handlers{dir: dir, log: log}
@@ -68,12 +69,18 @@ func New(dir, version string, log io.Writer) *mcp.Server {
 		Description: "Give a synced resource a name, title, system and box (`in`: the VPC, subnet, cluster or project it sits in): creates or updates a hand-written block with its id. The box set here wins over the one sync found."}, h.annotate)
 	mcp.AddTool(s, &mcp.Tool{Name: "add_note", Annotations: writes,
 		Description: "Add or replace a note on a resource."}, h.addNote)
+	mcp.AddTool(s, &mcp.Tool{Name: "connect", Annotations: writes,
+		Description: "Add or update a connection between two resources, written by hand (via manual). from and to are references like service.api or synced IDs; note names the evidence (file and setting, never a value)."}, h.connect)
 	mcp.AddTool(s, &mcp.Tool{Name: "upsert_block", Annotations: writes,
 		Description: "Create or update any hand-written block (system, connection, external, a resource, target, or a block inside a target). Attribute values are HCL expressions as text: \"\\\"Store API\\\"\", \"system.store\", \"true\", \"[\\\"a\\\"]\"."}, h.upsert)
 	mcp.AddTool(s, &mcp.Tool{Name: "remove_block", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true)},
 		Description: "Remove a hand-written block (never an observed one)."}, h.remove)
 	mcp.AddTool(s, &mcp.Tool{Name: "add_move", Annotations: writes,
 		Description: "In a target, move a resource to another box (e.g. a service to another cluster)."}, h.addMove)
+	s.AddPrompt(&mcp.Prompt{Name: "complete_map", Title: "Complete the map",
+		Description: "Place the resources sync only listed and add the connections no API shows, from application config, IaC and docs.",
+		Arguments:   []*mcp.PromptArgument{{Name: "sources", Description: "where to read: folders, repositories or documents (default: what you can see)"}}},
+		h.completeMap)
 	return s
 }
 
@@ -94,16 +101,17 @@ type handlers struct {
 type empty struct{}
 
 type Overview struct {
-	Title     string         `json:"title"`
-	Counts    map[string]int `json:"counts" jsonschema:"resources by kind"`
-	Accounts  []string       `json:"accounts"`
-	VPCs      []string       `json:"vpcs"`
-	Unnamed   int            `json:"unnamed" jsonschema:"synced resources with no hand-written name"`
-	Systems   []string       `json:"systems"`
-	Targets   []string       `json:"targets"`
-	Errors    []string       `json:"errors"`
-	Warnings  int            `json:"warnings"`
-	Connected int            `json:"connections"`
+	Title      string         `json:"title"`
+	Counts     map[string]int `json:"counts" jsonschema:"resources by kind"`
+	Accounts   []string       `json:"accounts"`
+	VPCs       []string       `json:"vpcs"`
+	Unnamed    int            `json:"unnamed" jsonschema:"synced resources with no hand-written name"`
+	ListedOnly int            `json:"listed_only" jsonschema:"resources sync only listed that nobody has named, placed or connected yet (list_resources listed_only, prompt complete_map)"`
+	Systems    []string       `json:"systems"`
+	Targets    []string       `json:"targets"`
+	Errors     []string       `json:"errors"`
+	Warnings   int            `json:"warnings"`
+	Connected  int            `json:"connections"`
 }
 
 func (h *handlers) document() view.Document {
@@ -138,10 +146,14 @@ func (h *handlers) overview(_ context.Context, _ *mcp.CallToolRequest, _ empty) 
 			o.Unnamed++
 		}
 	}
+	global := globalBoxes(doc)
 	for _, n := range doc.Current.Nodes {
 		o.Counts[string(n.Kind)]++
 		if n.Origin == "observed" {
 			o.Unnamed++
+		}
+		if listedOnly(n, global) {
+			o.ListedOnly++
 		}
 	}
 	for _, s := range doc.Systems {
@@ -157,6 +169,7 @@ type ListInput struct {
 	Kind        string `json:"kind,omitempty" jsonschema:"only this kind, e.g. service, database, security_group"`
 	Query       string `json:"query,omitempty" jsonschema:"text to find in name, key, ID or details"`
 	UnnamedOnly bool   `json:"unnamed_only,omitempty" jsonschema:"only synced resources that have no hand-written name"`
+	ListedOnly  bool   `json:"listed_only,omitempty" jsonschema:"only resources sync only listed that nobody has named, placed or connected yet"`
 	Limit       int    `json:"limit,omitempty" jsonschema:"maximum results, default 200"`
 }
 
@@ -204,7 +217,15 @@ func (h *handlers) list(_ context.Context, _ *mcp.CallToolRequest, in ListInput)
 	}
 	out := ListOutput{Items: []Item{}}
 	q := strings.ToLower(in.Query)
+	global := globalBoxes(doc)
+	isListed := map[string]bool{}
+	for _, n := range doc.Current.Nodes {
+		isListed[n.Key] = listedOnly(n, global)
+	}
 	for _, it := range infos(doc) {
+		if in.ListedOnly && !isListed[it.Key] {
+			continue
+		}
 		if in.Kind != "" && it.Kind != in.Kind {
 			continue
 		}
@@ -221,6 +242,38 @@ func (h *handlers) list(_ context.Context, _ *mcp.CallToolRequest, in ListInput)
 		out.Items = append(out.Items, it)
 	}
 	return nil, out, nil
+}
+
+// listedKinds are the kinds the AWS inventory writes. One of them that sits in
+// an account-wide box with no hand-written name is still only listed: nobody
+// has said where it runs (a Lambda in a VPC) or what it is for (a DynamoDB
+// table stays at account level, but gets a name and connections).
+var listedKinds = map[lang.Kind]bool{
+	lang.KindResource: true, lang.KindFunction: true, lang.KindQueue: true,
+	lang.KindDatabase: true, lang.KindCache: true, lang.KindKV: true,
+}
+
+// globalBoxes are the account-wide boxes of AWS accounts. Plugins already
+// place what they read (a Cloudflare KV namespace belongs to the account),
+// so only the AWS inventory leaves resources there that are merely listed.
+func globalBoxes(doc view.Document) map[string]bool {
+	aws := map[string]bool{}
+	for _, b := range doc.Current.Boxes {
+		if b.Kind == view.BoxAccount && (b.Provider == "" || b.Provider == lang.ProviderAWS) {
+			aws[b.ID] = true
+		}
+	}
+	out := map[string]bool{}
+	for _, b := range doc.Current.Boxes {
+		if b.Kind == view.BoxGlobal && aws[b.Parent] {
+			out[b.ID] = true
+		}
+	}
+	return out
+}
+
+func listedOnly(n view.Node, global map[string]bool) bool {
+	return listedKinds[n.Kind] && global[n.Box] && n.Origin == "observed" && !n.Hidden
 }
 
 type GetInput struct {
@@ -448,6 +501,71 @@ func (h *handlers) addNote(_ context.Context, _ *mcp.CallToolRequest, in NoteInp
 		Set: map[string]string{lang.AttrOn: refExpr(in.On), lang.AttrText: quote(in.Text)}, File: in.File})
 }
 
+type ConnectInput struct {
+	From string `json:"from" jsonschema:"reference like service.api or a synced ID"`
+	To   string `json:"to" jsonschema:"reference like queue.orders or a synced ID"`
+	Kind string `json:"kind" jsonschema:"http, sql, cache, s3, storage, kv, queue, dns, deploy, network_allow or other"`
+	Note string `json:"note,omitempty" jsonschema:"the evidence: file and setting name, never a secret value"`
+	Name string `json:"name,omitempty" jsonschema:"connection name: lowercase letters, digits, - and _ (default from the two ends)"`
+	File string `json:"file,omitempty" jsonschema:"file for a new block, default annotations.iw.hcl"`
+}
+
+func (h *handlers) connect(_ context.Context, _ *mcp.CallToolRequest, in ConnectInput) (*mcp.CallToolResult, EditOutput, error) {
+	if !slices.Contains(lang.ConnectionKinds, in.Kind) {
+		return nil, EditOutput{}, fmt.Errorf("kind %q is not one of %s", in.Kind, strings.Join(lang.ConnectionKinds, ", "))
+	}
+	name := in.Name
+	if name == "" {
+		// An ID end is named by its title: cdn_to_demo_alb, not cdn_to_0f1e2d3c4b5a6978.
+		titles := map[string]string{}
+		for _, n := range validate.Run(h.dir).Model.Nodes {
+			if n.ID != "" {
+				titles[n.ID] = view.Title(n)
+			}
+		}
+		end := func(ref string) string {
+			if t, ok := titles[ref]; ok && !refPattern.MatchString(ref) {
+				return labelPart(t)
+			}
+			return labelPart(ref)
+		}
+		name = end(in.From) + "_to_" + end(in.To)
+	}
+	set := map[string]string{
+		lang.AttrFrom: refExpr(in.From), lang.AttrTo: refExpr(in.To),
+		lang.AttrKind: quote(in.Kind), lang.AttrVia: quote(viaManual),
+	}
+	if in.Note != "" {
+		set[lang.AttrNote] = quote(in.Note)
+	}
+	return h.apply(edit.Upsert{BlockType: string(lang.KindConnection), Labels: []string{name}, Set: set, File: in.File})
+}
+
+// viaManual marks a connection a person or an AI wrote, not one sync inferred.
+const viaManual = "manual"
+
+// labelPart turns service.api, an ARN or a title into a short label part: api.
+func labelPart(ref string) string {
+	tail := ref
+	if i := strings.LastIndexAny(tail, "./:"); i >= 0 && i < len(tail)-1 {
+		tail = tail[i+1:]
+	}
+	tail = strings.ReplaceAll(tail, " ", "_")
+	var b strings.Builder
+	for _, r := range strings.ToLower(tail) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '_':
+			b.WriteRune(r)
+		case r == '-':
+			b.WriteRune('_')
+		}
+	}
+	if b.Len() == 0 {
+		return "x"
+	}
+	return b.String()
+}
+
 type UpsertInput struct {
 	BlockType string            `json:"block_type" jsonschema:"system, note, connection, external, any resource kind, target, or move"`
 	Labels    []string          `json:"labels" jsonschema:"block labels, usually one name"`
@@ -523,3 +641,53 @@ func diagLine(dir string, d *hcl.Diagnostic) string {
 	}
 	return fmt.Sprintf("%s:%d: %s: %s", name, d.Subject.Start.Line, d.Summary, d.Detail)
 }
+
+// completeMapSteps is the work order the complete_map prompt gives the AI.
+const completeMapSteps = `Complete the infrawalk map in %s.
+
+Sync reads the cloud read-only. It reads some services in depth, but only lists the rest: it knows their type and region, not where they run, what they are for or what they talk to. %d resource(s) are still only listed:
+%s
+Read %s and, for each resource, find evidence of where it runs and what uses it: environment variables and config (queue URLs, table names, endpoints, bucket names), IaC (Terraform, CloudFormation, CDK, serverless.yml), deploy files, docs.
+
+1. Call overview, then list_resources with listed_only=true. Call get_resource for details.
+2. Name each resource you find evidence for: annotate with id, a short name, a title, and system when it is clear. Add in only for what runs inside a VPC, subnet, cluster or project (a Lambda with a VPC config, a cache); managed services such as DynamoDB, CloudFront, API Gateway, SQS and ECR stay at account level.
+3. Add each connection you can show with connect: from and to (references like service.api, or IDs), kind (http, sql, cache, s3, storage, kv, queue, dns, deploy, other) and a note naming the evidence (file and setting, never its value). Prefer references to names you gave over long IDs.
+4. Where you are unsure, do not guess: add_note on the resource with what you found and what is missing.
+5. Never write secret values: names of variables and secrets only. Do not edit observed/ files.
+6. Call validate at the end and fix what it reports. Then report what you placed, what you connected, and what is left with the reason.`
+
+func (h *handlers) completeMap(_ context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+	doc := h.document()
+	global := globalBoxes(doc)
+	var lines []string
+	count := 0
+	for _, n := range doc.Current.Nodes {
+		if !listedOnly(n, global) {
+			continue
+		}
+		count++
+		if len(lines) < promptListLimit {
+			typ := string(n.Kind)
+			for _, d := range n.Details {
+				if d.Label == "type" || d.Label == "platform" {
+					typ = d.Value
+					break
+				}
+			}
+			lines = append(lines, fmt.Sprintf("- %s (%s, id %s)", n.Title, typ, n.ID))
+		}
+	}
+	if count > len(lines) {
+		lines = append(lines, fmt.Sprintf("- ... and %d more (list_resources listed_only=true)", count-len(lines)))
+	}
+	sources := "the code, config and docs you can see"
+	if req != nil && req.Params != nil && req.Params.Arguments["sources"] != "" {
+		sources = req.Params.Arguments["sources"]
+	}
+	text := fmt.Sprintf(completeMapSteps, h.dir, count, strings.Join(lines, "\n")+"\n", sources)
+	return &mcp.GetPromptResult{Description: "Place listed resources and add connections from evidence.",
+		Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: text}}}}, nil
+}
+
+// promptListLimit keeps the prompt short on large accounts.
+const promptListLimit = 40
