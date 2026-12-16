@@ -301,6 +301,14 @@ infrawalk/
 | **5 (완료 2026-12-16)** | `mcp` | 주석 보존·되돌리기·비밀값 거부·observed 보호 테스트, 메모리 안 전송으로 도구 호출 테스트, stdio 실행 확인 |
 | 6 (준비 완료 2026-12-16, 공개 전환은 대표 승인 대기) | 공개 준비 | README(EN·KO)·CONTRIBUTING·SECURITY·CHANGELOG, gitleaks 기록 전체 검사(문서용 예시 키 1건만, 허용 처리), 공개 후에만 도는 CI·태그 릴리스(goreleaser) |
 
+## 15. 플러그인 (2026-12-16 대표 결정)
+
+AWS 말고 다른 곳(Cloudflare, Supabase …)은 **별도 실행 파일 플러그인**(`infrawalk-plugin-<종류>`, kubectl·git 플러그인 방식)이
+읽습니다. 본체가 `describe`·`collect`를 부르고 JSON으로 주고받으며, 플러그인은 본체의 **공통 종류**(account·project·function·
+database·cache·kv·queue·bucket·dns_record·connection)로 블록을 돌려줍니다. 그래서 플러그인이 없어도 validate·뷰어가 그대로 동작합니다.
+GitHub OIDC로 토큰 없이 인증하는 방법은 Cloudflare·Supabase 모두 아직 공식으로 없어서, 읽기 전용 토큰을 **환경 변수**로 받습니다
+(블록에는 이름만). 규약: `docs/PLUGINS.md`, SDK: `plugin/`, 실행기: `internal/pluginrun`.
+
 ## 13. 정한 것 (2026-12-16)
 
 1. Go 1.27을 설치해 씁니다.

@@ -49,6 +49,10 @@ go run ./cmd/infrawalk validate examples/demo
 `add_note`·`upsert_block`·`remove_block`·`add_move`). 고칠 때는 주석과 형식을 지키고, 비밀값처럼 보이는 값은 거부하며,
 observed 파일은 건드리지 않고, 검사를 깨뜨리는 수정은 되돌립니다.
 
+AWS는 내장이고, 다른 곳은 플러그인(`infrawalk-plugin-<종류>` 실행 파일)이 읽습니다. `source "<종류>"` 블록마다
+플러그인을 부르며, 토큰은 환경 변수에만 두고 블록에는 변수 이름(`token_env`)만 적습니다. 규약과 규칙은
+[docs/PLUGINS.md](docs/PLUGINS.md)에 있습니다.
+
 가짜 데이터로 만든 전체 예시는 [`examples/demo`](examples/demo)에 있습니다.
 
 ## 라이선스
