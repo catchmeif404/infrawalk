@@ -51,6 +51,7 @@ func (f *fakeAPI) handler() http.Handler {
 			{"id": "rec2", "type": "A", "name": "mail.demo.example", "content": "203.0.113.25", "proxied": false},
 			{"id": "rec3", "type": "TXT", "name": "demo.example", "content": "verification=kept-out"},
 			{"id": "rec4", "type": "CNAME", "name": "www.demo.example", "content": "demo-site.pages.dev", "proxied": true},
+			{"id": "rec5", "type": "A", "name": "origin.demo.example", "content": "203.0.113.50", "proxied": true},
 		}),
 		"/zones/" + zoneID + "/workers/routes":         ok([]map[string]string{{"pattern": "api.demo.example/*", "script": "demo-api"}}),
 		"/accounts/" + acct + "/d1/database":           ok([]map[string]string{{"uuid": d1ID, "name": "demo-orders"}}),
@@ -130,7 +131,7 @@ func TestCollect(t *testing.T) {
 			t.Errorf("response lacks %s", want)
 		}
 	}
-	for _, never := range []string{"plain-value-that-must-not-leak", "verification=kept-out", "MODE", "test-token"} {
+	for _, never := range []string{"plain-value-that-must-not-leak", "verification=kept-out", "MODE", "test-token", "203.0.113.50"} {
 		if strings.Contains(text, never) {
 			t.Errorf("response contains %q", never)
 		}

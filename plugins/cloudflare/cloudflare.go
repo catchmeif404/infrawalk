@@ -195,7 +195,10 @@ func (col *collector) dns(ctx context.Context) {
 			a = plugin.Str(a, "zone", z.Name)
 			a = plugin.Str(a, "record", r.Name)
 			a = plugin.Str(a, "type", r.Type)
-			if r.Proxied {
+			// A proxied A/AAAA record hides the origin IP; keep it hidden. A CNAME
+			// target is a host name (often the origin platform's, like
+			// x.up.railway.app), which links the record to what serves it.
+			if r.Proxied && r.Type != "CNAME" {
 				a = plugin.Str(a, "value", "proxied by Cloudflare")
 			} else {
 				a = plugin.Str(a, "value", r.Content)
