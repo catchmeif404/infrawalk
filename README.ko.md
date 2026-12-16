@@ -5,7 +5,7 @@
 
 [English](README.md)
 
-> 상태: 개발 초기입니다. 지금은 언어와 `infrawalk validate`가 동작하고, `sync`·`plan`·3D 뷰어·MCP 서버가 다음 차례입니다.
+> 상태: 개발 초기입니다. 지금은 언어, `infrawalk validate`, `infrawalk sync`가 동작하고, `plan`·3D 뷰어·MCP 서버가 다음 차례입니다.
 
 ## 특징
 
@@ -28,6 +28,10 @@ go run ./cmd/infrawalk validate examples/demo
 
 오류는 파일·줄·칸을 가리키고, 비슷한 이름이 있으면 제안합니다. `--format json`은 CI와 도구용입니다.
 종료 코드 0은 통과(경고는 있을 수 있음), 1은 오류입니다.
+
+`infrawalk sync`는 `source "aws"` 블록의 프로필(SSO)로 계정을 읽어 `observed/`를 다시 씁니다. CI에서는
+`--env-credentials`로 GitHub Actions OIDC 자격 증명을 씁니다. 필요한 IAM 권한과 OIDC 설정은
+[`docs/aws`](docs/aws/README.md)에 있습니다.
 
 가짜 데이터로 만든 전체 예시는 [`examples/demo`](examples/demo)에 있습니다.
 

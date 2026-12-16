@@ -31,7 +31,7 @@ func main() {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(newValidateCmd())
+	root.AddCommand(newValidateCmd(), newSyncCmd())
 
 	err := root.Execute()
 	var code exitCode
