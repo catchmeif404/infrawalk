@@ -6,7 +6,13 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import './style.css';
 import { t, toggleLang } from './i18n';
+import { Line2 } from 'three/addons/lines/Line2.js';
+import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { makeIcon, statusLight } from './icons';
 import { layout, type Layout, type Rect } from './layout';
+import { DARK, initialTheme, LIGHT, saveTheme, type Theme } from './theme';
 import type { Box, Document, Edge, Info, Node, Rule, Scene } from './types';
 
 // ── constants ───────────────────────────────────────────────────────────────
@@ -17,26 +23,6 @@ const FLY_MS = 450;
 const DIM = 0.14;
 const LABEL_ZOOM = 1.6;
 
-const BOX_STYLE: Record<string, { fill: string; edge: string; wall: number }> = {
-  account: { fill: '#111a24', edge: '#2f6beb', wall: 0 },
-  project: { fill: '#10241f', edge: '#3ecf8e', wall: 0 },
-  vpc: { fill: '#13263a', edge: '#4f8cff', wall: 2.4 },
-  public: { fill: '#10291f', edge: '#34d399', wall: 0 },
-  private: { fill: '#1d1a33', edge: '#a78bfa', wall: 0 },
-  cluster: { fill: '#2a2112', edge: '#fbbf24', wall: 0 },
-  global: { fill: '#1a1f27', edge: '#94a3b8', wall: 0 },
-  outside: { fill: '#1d1f22', edge: '#9ca3af', wall: 0 },
-};
-const NODE_COLOR: Record<string, string> = {
-  service: '#4f8cff', database: '#34d399', cache: '#f472b6', load_balancer: '#fbbf24', subnet: '#64748b',
-  nat: '#22d3ee', bucket: '#fb923c', dns_record: '#a78bfa', role: '#e879f9', external: '#94a3b8',
-  function: '#f97316', kv: '#14b8a6', queue: '#eab308',
-};
-const EDGE_COLOR: Record<string, string> = {
-  http: '#60a5fa', sql: '#34d399', cache: '#f472b6', s3: '#fb923c', dns: '#a78bfa', deploy: '#e879f9',
-  network_allow: '#f87171', queue: '#facc15', storage: '#fb923c', kv: '#14b8a6', other: '#cbd5e1',
-};
-const CHANGE_COLOR = { added: '#fbbf24', removed: '#f87171', moved: '#38bdf8' };
 
 // ── state ───────────────────────────────────────────────────────────────────
 interface State {
@@ -57,10 +43,14 @@ function scene(): Scene {
 }
 
 // ── three setup ─────────────────────────────────────────────────────────────
+let theme: Theme = initialTheme();
+saveTheme(theme);
 const stage = $('stage');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setClearColor('#0b1016');
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 stage.prepend(renderer.domElement);
 const labelRenderer = new CSS2DRenderer({ element: $('labels') });
 const world3 = new THREE.Scene();
@@ -70,13 +60,27 @@ controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.47;
 controls.minZoom = 0.2;
 controls.maxZoom = 12;
-world3.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.8));
-const sun = new THREE.DirectionalLight(0xffffff, 1.3);
-sun.position.set(30, 60, 20);
-world3.add(sun);
+const hemi = new THREE.HemisphereLight(0xffffff, 0xc7ccd6, 1.5);
+world3.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.02;
+sun.shadow.radius = 4;
+world3.add(sun, sun.target);
 const world = new THREE.Group();
 world3.add(world);
 const ISO = new THREE.Vector3(1, 0.9, 1).normalize();
+
+function applyTheme() {
+  renderer.setClearColor(theme.background);
+  hemi.color.set(theme.hemiSky);
+  hemi.groundColor.set(theme.hemiGround);
+  sun.intensity = theme.sun;
+  document.documentElement.dataset.theme = theme.name;
+}
+applyTheme();
 
 // ── objects ─────────────────────────────────────────────────────────────────
 interface NodeObj { node: Node; group: THREE.Group; mats: THREE.Material[]; label: HTMLDivElement; picker: THREE.Mesh }
@@ -88,6 +92,7 @@ let nodeObjs = new Map<string, NodeObj>();
 let boxObjs = new Map<string, BoxObj>();
 let edgeObjs: EdgeObj[] = [];
 let pickables: THREE.Object3D[] = [];
+let lineMats: LineMaterial[] = [];
 
 function clearWorld() {
   world.traverse(o => {
@@ -98,7 +103,7 @@ function clearWorld() {
   });
   world.clear();
   $('labels').querySelectorAll('.bl,.nl').forEach(el => el.remove());
-  nodeObjs = new Map(); boxObjs = new Map(); edgeObjs = []; pickables = [];
+  nodeObjs = new Map(); boxObjs = new Map(); edgeObjs = []; pickables = []; lineMats = [];
 }
 
 function addLabel(cls: string, html: string, pos: THREE.Vector3, onClick: () => void): HTMLDivElement {
@@ -113,121 +118,156 @@ function addLabel(cls: string, html: string, pos: THREE.Vector3, onClick: () => 
   return div;
 }
 
-function mat(color: string, opacity = 1): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.1, transparent: true, opacity });
+function basic(color: string, opacity: number, extra: THREE.MeshBasicMaterialParameters = {}): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, ...extra });
   m.userData.base = opacity;
   return m;
-}
-
-function shape(kind: string): THREE.BufferGeometry {
-  switch (kind) {
-    case 'database': return new THREE.CylinderGeometry(0.75, 0.75, 1.1, 28);
-    case 'cache': return new THREE.CylinderGeometry(0.75, 0.75, 0.55, 28);
-    case 'load_balancer': return new THREE.CylinderGeometry(0.9, 0.9, 0.35, 6);
-    case 'subnet': return new THREE.BoxGeometry(1.6, 0.14, 1.6);
-    case 'nat': return new THREE.OctahedronGeometry(0.7);
-    case 'bucket': return new THREE.CylinderGeometry(0.8, 0.55, 1.0, 24);
-    case 'dns_record': return new THREE.SphereGeometry(0.55, 24, 16);
-    case 'role': return new THREE.TorusGeometry(0.5, 0.16, 12, 28);
-    case 'external': return new THREE.IcosahedronGeometry(0.75);
-    case 'function': return new THREE.ConeGeometry(0.7, 1.2, 5);
-    case 'kv': return new THREE.BoxGeometry(1.1, 0.5, 1.1);
-    case 'queue': return new THREE.CapsuleGeometry(0.35, 0.9, 6, 12).rotateZ(Math.PI / 2);
-  }
-  return new THREE.BoxGeometry(1.4, 1.0, 1.4);
 }
 
 function systemColor(name?: string): string | undefined {
   return st.doc?.systems?.find(s => s.name === name)?.color;
 }
 
+/** Ground grid under the whole map, sized to the layout. */
+function ground() {
+  let x0 = -20, z0 = -20, x1 = 20, z1 = 20;
+  for (const r of lay.rects.values()) { x0 = Math.min(x0, r.x0); z0 = Math.min(z0, r.z0); x1 = Math.max(x1, r.x1); z1 = Math.max(z1, r.z1); }
+  const size = Math.ceil(Math.max(x1 - x0, z1 - z0) / 10) * 10 + 60;
+  const grid = new THREE.GridHelper(size, size / 2, theme.gridMajor, theme.grid);
+  grid.position.set((x0 + x1) / 2, -0.02, (z0 + z1) / 2);
+  world.add(grid);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.ShadowMaterial({ opacity: theme.name === 'light' ? 0.12 : 0.3 }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.copy(grid.position).setY(-0.03);
+  floor.receiveShadow = true;
+  world.add(floor);
+  // Fit the sun's shadow camera to the map.
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, half = Math.max(x1 - x0, z1 - z0) / 2 + 6;
+  sun.position.set(cx + 25, 60, cz + 35);
+  sun.target.position.set(cx, 0, cz);
+  const sc = sun.shadow.camera;
+  sc.left = -half * 1.4; sc.right = half * 1.4; sc.top = half * 1.4; sc.bottom = -half * 1.4; sc.near = 1; sc.far = 200;
+  sc.updateProjectionMatrix();
+}
+
+/** Counts of resources under each box, and how many failed. */
+function boxStats(sc: Scene): Map<string, { total: number; failed: number }> {
+  const out = new Map<string, { total: number; failed: number }>();
+  const parent = new Map(sc.boxes.map(b => [b.id, b.parent ?? '']));
+  for (const n of sc.nodes) {
+    if (n.hidden) continue;
+    for (let id = n.box, i = 0; id && i < 16; i++) {
+      const s = out.get(id) ?? { total: 0, failed: 0 };
+      s.total++;
+      if (n.health === 'failed') s.failed++;
+      out.set(id, s);
+      id = parent.get(id) ?? '';
+    }
+  }
+  return out;
+}
+
 function build() {
   clearWorld();
   const sc = scene();
   lay = layout(sc);
+  ground();
+  const stats = boxStats(sc);
 
   for (const b of sc.boxes) {
     const r = lay.rects.get(b.id);
     if (!r) continue;
-    const style = BOX_STYLE[b.kind] ?? BOX_STYLE.outside;
-    const w = r.x1 - r.x0, d = r.z1 - r.z0, h = r.floor - r.y;
-    const edgeColor = b.change === 'added' ? CHANGE_COLOR.added : b.change === 'removed' ? CHANGE_COLOR.removed : style.edge;
-    const slabMat = mat(b.change === 'removed' ? '#2a1216' : style.fill, 0.82);
-    slabMat.depthWrite = false;
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), slabMat);
+    const style = theme.box[b.kind] ?? theme.box.outside;
+    const w = r.x1 - r.x0, d = r.z1 - r.z0, h = Math.max(0.12, r.floor - r.y);
+    const edgeColor = b.change === 'added' ? theme.change.added : b.change === 'removed' ? theme.change.removed : style.edge;
+    const slabMat = new THREE.MeshStandardMaterial({ color: b.change === 'removed' ? '#fde2e2' : style.fill, roughness: 0.95, transparent: true, opacity: style.opacity });
+    slabMat.userData.base = style.opacity;
+    const slab = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(0.18, h / 2)), slabMat);
     slab.position.set((r.x0 + r.x1) / 2, r.y + h / 2, (r.z0 + r.z1) / 2);
     slab.userData.box = b.id;
-    slab.renderOrder = -1;
+    slab.receiveShadow = true;
     world.add(slab);
     pickables.push(slab);
-    const lineMat = new THREE.LineBasicMaterial({ color: edgeColor, transparent: true, opacity: 0.9 });
-    lineMat.userData.base = 0.9;
-    const outline = new THREE.LineSegments(new THREE.EdgesGeometry(slab.geometry), lineMat);
-    outline.position.copy(slab.position);
+    const lineMat = new THREE.LineBasicMaterial({ color: edgeColor, transparent: true, opacity: 0.85 });
+    lineMat.userData.base = 0.85;
+    const topRect = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(r.x0, 0, r.z0), new THREE.Vector3(r.x1, 0, r.z0), new THREE.Vector3(r.x1, 0, r.z1), new THREE.Vector3(r.x0, 0, r.z1),
+    ]);
+    const outline = new THREE.LineLoop(topRect, lineMat);
+    outline.position.y = r.y + h + 0.005;
     world.add(outline);
     const mats: THREE.Material[] = [slabMat, lineMat];
     if (style.wall) {
-      const wallMat = new THREE.LineBasicMaterial({ color: edgeColor, transparent: true, opacity: 0.3 });
-      wallMat.userData.base = 0.3;
-      const wall = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, style.wall, d)), wallMat);
+      const wallMat = basic(edgeColor, 0.06, { side: THREE.DoubleSide, depthWrite: false });
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(w, style.wall, d), wallMat);
       wall.position.set(slab.position.x, r.floor + style.wall / 2, slab.position.z);
       world.add(wall);
-      mats.push(wallMat);
+      const wallLine = new THREE.LineBasicMaterial({ color: edgeColor, transparent: true, opacity: 0.35 });
+      wallLine.userData.base = 0.35;
+      const wallEdges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, style.wall, d)), wallLine);
+      wallEdges.position.copy(wall.position);
+      world.add(wallEdges);
+      mats.push(wallMat, wallLine);
     }
     const change = b.change ? ` ${b.change}` : '';
-    const label = addLabel(`bl${change}`, boxLabel(b),
-      new THREE.Vector3(r.x0 + 0.3, r.floor + 0.05, r.z0 + 0.65), () => goTo(b.id, b.info ? b.id : ''));
+    const label = addLabel(`bl${change}`, boxLabel(b, stats.get(b.id), edgeColor),
+      new THREE.Vector3(r.x0 + 0.25, r.floor + 0.02, r.z0 + 0.7), () => goTo(b.id, b.info ? b.id : ''));
     boxObjs.set(b.id, { box: b, rect: r, mats, label, slab });
   }
 
   for (const n of sc.nodes) {
     const p = lay.points.get(n.key);
     if (!p || n.hidden) continue;
-    const group = new THREE.Group();
+    const color = n.change === 'removed' ? theme.change.removed : theme.node[n.kind] ?? '#94a3b8';
+    const icon = makeIcon(n.kind, color, theme);
+    const group = icon.group;
     group.position.set(p.x, p.y, p.z);
-    const color = n.change === 'removed' ? CHANGE_COLOR.removed : NODE_COLOR[n.kind] ?? '#9ca3af';
-    const geo = shape(n.kind);
-    geo.computeBoundingBox();
-    const body = new THREE.Mesh(geo, mat(color, n.change === 'removed' ? 0.45 : 1));
-    body.position.y = -(geo.boundingBox!.min.y) + 0.02;
-    if (n.kind === 'role') body.rotation.x = Math.PI / 2;
-    group.add(body);
-    const mats: THREE.Material[] = [body.material as THREE.Material];
-    const sys = systemColor(n.system);
-    const ringColor = n.change === 'added' ? CHANGE_COLOR.added : n.change === 'moved' ? CHANGE_COLOR.moved : sys;
+    const mats = [...icon.materials];
+    const ringColor = n.change === 'added' ? theme.change.added : n.change === 'moved' ? theme.change.moved : systemColor(n.system);
     if (ringColor) {
-      const ringMat = new THREE.MeshBasicMaterial({ color: ringColor, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
-      ringMat.userData.base = 0.9;
-      const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.18, 40), ringMat);
+      const ringMat = basic(ringColor, 0.95, { side: THREE.DoubleSide });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.08, 1.2, 48), ringMat);
       ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.02;
+      ring.position.y = 0.01;
       group.add(ring);
       mats.push(ringMat);
     }
-    const picker = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.8, 1.9), new THREE.MeshBasicMaterial({ visible: false }));
-    picker.position.y = 0.9;
+    if (n.health) {
+      const light = statusLight(theme.health[n.health]);
+      light.group.position.set(0.55, icon.height + 0.4, 0.55);
+      group.add(light.group);
+      mats.push(...light.materials);
+    }
+    const picker = new THREE.Mesh(new THREE.BoxGeometry(1.9, Math.max(1.2, icon.height + 0.3), 1.9), new THREE.MeshBasicMaterial({ visible: false }));
+    picker.position.y = Math.max(0.6, (icon.height + 0.3) / 2);
     picker.userData.node = n.key;
     group.add(picker);
     pickables.push(picker);
     world.add(group);
-    const label = addLabel(`nl ${n.change ?? ''}`, esc(n.title), new THREE.Vector3(p.x, p.y, p.z), () => select(n.key));
+    const dot = n.health ? `<i class="hd ${n.health}"></i>` : '';
+    const label = addLabel(`nl ${n.change ?? ''}`, dot + esc(n.title), new THREE.Vector3(p.x, p.y, p.z + 0.95), () => select(n.key));
     nodeObjs.set(n.key, { node: n, group, mats, label, picker });
   }
 
+  const res = new THREE.Vector2();
+  renderer.getSize(res);
   for (const e of sc.edges) {
     const a = anchor(e.from), b = anchor(e.to);
     if (!a || !b) continue;
-    const arch = 1.5 + a.distanceTo(b) * 0.08;
+    const arch = 1.4 + a.distanceTo(b) * 0.08;
     const curve = new THREE.CubicBezierCurve3(a, a.clone().add(new THREE.Vector3(0, arch, 0)), b.clone().add(new THREE.Vector3(0, arch, 0)), b);
-    const color = e.change === 'added' ? CHANGE_COLOR.added : e.change === 'removed' ? CHANGE_COLOR.removed : EDGE_COLOR[e.kind] ?? EDGE_COLOR.other;
-    const dashed = e.kind === 'network_allow' || e.change === 'removed' || e.change === 'added';
-    const lineMat = new THREE.LineDashedMaterial({ color, dashSize: dashed ? 0.4 : 1000, gapSize: dashed ? 0.25 : 0, transparent: true, opacity: 0.55 });
-    lineMat.userData.base = 0.55;
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(48)), lineMat);
+    const color = e.change === 'added' ? theme.change.added : e.change === 'removed' ? theme.change.removed : theme.edge[e.kind] ?? theme.edge.other;
+    const dashed = e.kind === 'network_allow' || e.change === 'removed' || e.change === 'added' || e.via === 'manual';
+    const geo = new LineGeometry();
+    geo.setPositions(curve.getPoints(48).flatMap(v => [v.x, v.y, v.z]));
+    const lineMat = new LineMaterial({ color, linewidth: 2, transparent: true, opacity: 0.7, dashed, dashSize: 0.45, gapSize: 0.3, worldUnits: false });
+    lineMat.resolution.copy(res);
+    lineMat.userData.base = 0.7;
+    lineMats.push(lineMat);
+    const line = new Line2(geo, lineMat);
     line.computeLineDistances();
-    const coneMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7 });
-    coneMat.userData.base = 0.7;
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.42, 10), coneMat);
+    const coneMat = basic(color, 0.9);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.38, 12), coneMat);
     cone.position.copy(curve.getPoint(0.985));
     cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), curve.getTangent(0.985).normalize());
     world.add(line, cone);
@@ -237,16 +277,20 @@ function build() {
 }
 
 // Boxes that are resources show their kind and name; boxes infrawalk makes up
-// (subnet tiers, account-wide, outside) show only their translated kind.
+// (subnet tiers, account-wide, outside) show only their translated kind. Both
+// carry the number of resources inside and a badge when some failed.
+function boxLabel(b: Box, s: { total: number; failed: number } | undefined, color: string): string {
+  const kind = esc(boxKindLabel(b));
+  const head = b.info ? `<span class="k" style="--c:${color}">${kind}</span><b>${esc(b.title)}</b>` : `<span class="k" style="--c:${color}">${kind}</span>`;
+  const count = s ? `<span class="n">${s.total}</span>` : '';
+  const failed = s?.failed ? `<span class="f">${esc(t().failedCount(s.failed))}</span>` : '';
+  return head + count + failed;
+}
+
 function boxKindLabel(b: Box): string {
   const tr = t();
   if (b.kind === 'account' && b.provider) return tr.provider[b.provider] ?? `${b.provider} · ${tr.boxKind.account}`;
   return tr.boxKind[b.kind] ?? b.kind;
-}
-
-function boxLabel(b: Box): string {
-  const kind = esc(boxKindLabel(b));
-  return b.info ? `<small>${kind}</small>${esc(b.title)}` : kind;
 }
 
 function boxTitle(b: Box | undefined): string {
@@ -256,7 +300,7 @@ function boxTitle(b: Box | undefined): string {
 
 function anchor(key: string): THREE.Vector3 | null {
   const p = lay.points.get(key);
-  if (p && nodeObjs.has(key)) return new THREE.Vector3(p.x, p.y + 1.1, p.z);
+  if (p && nodeObjs.has(key)) return new THREE.Vector3(p.x, p.y + 1.2, p.z);
   const r = lay.rects.get(key);
   if (r) return new THREE.Vector3((r.x0 + r.x1) / 2, r.floor + 0.3, (r.z0 + r.z1) / 2);
   return null;
@@ -410,6 +454,7 @@ function resize() {
   const r = stage.getBoundingClientRect();
   renderer.setSize(r.width, r.height);
   labelRenderer.setSize(r.width, r.height);
+  for (const m of lineMats) m.resolution.set(r.width, r.height);
   const aspect = r.width / Math.max(1, r.height);
   camera.left = -baseSpan * aspect; camera.right = baseSpan * aspect; camera.top = baseSpan; camera.bottom = -baseSpan;
   camera.updateProjectionMatrix();
@@ -493,6 +538,7 @@ function renderPanel() {
   }
   const badges = [tr.kind[info.kind] ?? info.kind, tr.origin[info.origin]].map(b => `<span class="badge">${esc(b)}</span>`);
   if (info.change) badges.push(`<span class="badge ${info.change}">${esc(tr.change[info.change])}</span>`);
+  if (info.health) badges.unshift(`<span class="badge ${info.health}">${esc(tr.health[info.health])}</span>`);
   const sys = st.doc?.systems?.find(s => s.name === info.system);
   let html = `<h2>${esc(info.title)}</h2><div class="badges">${badges.join('')}</div>`;
   if (info.id) html += `<div class="awsid"><code>${esc(info.id)}</code><button data-copy="${esc(info.id)}">${tr.copy}</button></div>`;
@@ -602,10 +648,18 @@ search.addEventListener('keydown', ev => {
 });
 
 $('lang').addEventListener('click', () => { toggleLang(); renderChrome(); build(); renderPanel(); });
+$('theme').addEventListener('click', () => {
+  theme = theme.name === 'light' ? DARK : LIGHT;
+  saveTheme(theme);
+  applyTheme();
+  renderChrome();
+  build();
+});
 
 function renderChrome() {
   const tr = t();
   $('lang').textContent = tr.language;
+  $('theme').textContent = theme.name === 'light' ? tr.themeDark : tr.themeLight;
   search.placeholder = tr.search;
   search.title = tr.searchHint;
   $('hint').textContent = tr.keys;
