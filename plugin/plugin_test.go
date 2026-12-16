@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -72,5 +73,40 @@ func TestToken(t *testing.T) {
 	}
 	if _, err := Token(Source{TokenEnv: "MISSING_TOKEN_X"}, "FAKE_TOKEN"); err == nil {
 		t.Error("missing token accepted")
+	}
+}
+
+func TestGraphQLQueryOnlyClient(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = append(got, string(b))
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	c := GraphQLQueryOnlyClient(srv.URL, nil)
+	if res, err := c.Post(srv.URL, "application/json", strings.NewReader(`{"query":"query { me { id } }"}`)); err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("query: %v", err)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "me { id }") {
+		t.Fatalf("query body not forwarded intact: %v", got)
+	}
+	blocked := []struct{ method, url, body string }{
+		{http.MethodPost, srv.URL, `{"query":"mutation { serviceDelete(id: \"x\") }"}`},
+		{http.MethodPost, srv.URL, `{"query":"subscription { logs }"}`},
+		{http.MethodPost, srv.URL, `{"query":"query A { a } mutation B { b }"}`},
+		{http.MethodPost, srv.URL, `not json`},
+		{http.MethodPost, srv.URL + "/other", `{"query":"{ a }"}`},
+		{http.MethodGet, srv.URL, ``},
+		{http.MethodDelete, srv.URL, ``},
+	}
+	for _, b := range blocked {
+		req, _ := http.NewRequest(b.method, b.url, strings.NewReader(b.body))
+		if _, err := c.Do(req); !errors.Is(err, ErrWriteBlocked) {
+			t.Errorf("%s %s %q was not blocked: %v", b.method, b.url, b.body, err)
+		}
+	}
+	if len(got) != 1 {
+		t.Errorf("blocked requests reached the server: %v", got)
 	}
 }

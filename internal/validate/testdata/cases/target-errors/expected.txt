@@ -11,7 +11,7 @@ Error: Wrong kind of reference
   on testdata/cases/target-errors/a.iw.hcl line 14, in target "next":
   14:     to       = vpc.main
 
-to must point at a cluster, but vpc.main is a vpc.
+to must point at a cluster or a project, but vpc.main is a vpc.
 
 Error: Wrong kind of reference
 

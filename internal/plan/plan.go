@@ -46,7 +46,7 @@ type Change struct {
 	Action  Action    `json:"action"`
 	Kind    lang.Kind `json:"kind"`
 	Name    string    `json:"name"`
-	ID   string    `json:"id,omitempty"`
+	ID      string    `json:"id,omitempty"`
 	Details []string  `json:"details,omitempty"`
 }
 

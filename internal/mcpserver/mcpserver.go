@@ -159,7 +159,7 @@ type Item struct {
 	Key    string `json:"key"`
 	Kind   string `json:"kind"`
 	Title  string `json:"title"`
-	ID  string `json:"id,omitempty"`
+	ID     string `json:"id,omitempty"`
 	Origin string `json:"origin" jsonschema:"observed (synced, unnamed), named (synced + hand-written name) or written (hand-written only)"`
 	Box    string `json:"box,omitempty"`
 }
@@ -357,7 +357,7 @@ type EditOutput struct {
 }
 
 type AnnotateInput struct {
-	ID  string `json:"id" jsonschema:"ID of a synced resource (as in observed files)"`
+	ID     string `json:"id" jsonschema:"ID of a synced resource (as in observed files)"`
 	Name   string `json:"name" jsonschema:"short hand-written name: lowercase letters, digits, - and _"`
 	Title  string `json:"title,omitempty" jsonschema:"display name"`
 	System string `json:"system,omitempty" jsonschema:"name of an existing system block"`
