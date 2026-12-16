@@ -92,3 +92,30 @@ func TestTargetScene(t *testing.T) {
 		t.Error("the target leaked into the current scene")
 	}
 }
+
+func TestProviderNeutralPlacement(t *testing.T) {
+	res := validate.Run(filepath.Join("..", "validate", "testdata", "cases", "provider-neutral"))
+	if res.Diags.HasErrors() {
+		t.Fatal(res.Diags.Error())
+	}
+	boxes, nodes, _ := index(view.Build("p", res.Model).Current)
+	for key, box := range map[string]string{
+		"database.app-db":  "project.app",
+		"database.edge-db": "account.edge/global",
+		"function.api":     "account.edge/global",
+		"kv.sessions":      "account.edge/global",
+	} {
+		if got := nodes[key].Box; got != box {
+			t.Errorf("%s is in %q, want %q", key, got, box)
+		}
+	}
+	if b := boxes["project.app"]; b.Kind != view.BoxProject || b.Parent != "account.data" {
+		t.Errorf("project box: %+v", b)
+	}
+	if boxes["account.edge"].Provider != "cloudflare" || boxes["account.data"].Provider != "supabase" {
+		t.Errorf("providers: %q %q", boxes["account.edge"].Provider, boxes["account.data"].Provider)
+	}
+	if fn := nodes["function.api"]; len(fn.Details) == 0 {
+		t.Errorf("function details missing: %+v", fn.Info)
+	}
+}

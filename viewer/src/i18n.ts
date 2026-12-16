@@ -37,13 +37,15 @@ const en = {
   origin: { observed: 'synced, unnamed', named: 'synced + named', written: 'hand-written' },
   change: { '': '', added: 'added in target', removed: 'removed in target', moved: 'moved in target' },
   boxKind: {
-    account: 'AWS account', vpc: 'VPC', public: 'Public subnets', private: 'Private subnets',
-    cluster: 'Cluster', global: 'Account-wide', outside: 'Outside AWS',
+    account: 'Account', project: 'Project', vpc: 'VPC', public: 'Public subnets', private: 'Private subnets',
+    cluster: 'Cluster', global: 'Account-wide', outside: 'External',
   } as Record<string, string>,
+  provider: { aws: 'AWS account', cloudflare: 'Cloudflare account', supabase: 'Supabase organization' } as Record<string, string>,
   kind: {
     account: 'Account', vpc: 'VPC', subnet: 'Subnet', nat: 'NAT gateway', security_group: 'Security group',
     load_balancer: 'Load balancer', cluster: 'Cluster', service: 'Service', database: 'Database', cache: 'Cache',
     bucket: 'Bucket', dns_record: 'DNS record', role: 'IAM role', external: 'External',
+    project: 'Project', function: 'Function', kv: 'Key-value store', queue: 'Queue',
   } as Record<string, string>,
   language: '한국어',
 };
@@ -82,13 +84,15 @@ const ko: Strings = {
   origin: { observed: '동기화됨, 이름 없음', named: '동기화 + 이름', written: '직접 씀' },
   change: { '': '', added: '목표에서 추가', removed: '목표에서 삭제', moved: '목표에서 옮김' },
   boxKind: {
-    account: 'AWS 계정', vpc: 'VPC', public: '공개 서브넷', private: '사설 서브넷',
-    cluster: '클러스터', global: '계정 전체', outside: 'AWS 밖',
+    account: '계정', project: '프로젝트', vpc: 'VPC', public: '공개 서브넷', private: '사설 서브넷',
+    cluster: '클러스터', global: '계정 전체', outside: '외부',
   },
+  provider: { aws: 'AWS 계정', cloudflare: 'Cloudflare 계정', supabase: 'Supabase 조직' },
   kind: {
     account: '계정', vpc: 'VPC', subnet: '서브넷', nat: 'NAT 게이트웨이', security_group: '보안 그룹',
     load_balancer: '로드 밸런서', cluster: '클러스터', service: '서비스', database: '데이터베이스', cache: '캐시',
     bucket: '버킷', dns_record: 'DNS 레코드', role: 'IAM 역할', external: '외부',
+    project: '프로젝트', function: '함수', kv: '키-값 저장소', queue: '큐',
   },
   language: 'English',
 };

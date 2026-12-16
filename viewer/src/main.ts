@@ -19,6 +19,7 @@ const LABEL_ZOOM = 1.6;
 
 const BOX_STYLE: Record<string, { fill: string; edge: string; wall: number }> = {
   account: { fill: '#111a24', edge: '#2f6beb', wall: 0 },
+  project: { fill: '#10241f', edge: '#3ecf8e', wall: 0 },
   vpc: { fill: '#13263a', edge: '#4f8cff', wall: 2.4 },
   public: { fill: '#10291f', edge: '#34d399', wall: 0 },
   private: { fill: '#1d1a33', edge: '#a78bfa', wall: 0 },
@@ -29,10 +30,11 @@ const BOX_STYLE: Record<string, { fill: string; edge: string; wall: number }> = 
 const NODE_COLOR: Record<string, string> = {
   service: '#4f8cff', database: '#34d399', cache: '#f472b6', load_balancer: '#fbbf24', subnet: '#64748b',
   nat: '#22d3ee', bucket: '#fb923c', dns_record: '#a78bfa', role: '#e879f9', external: '#94a3b8',
+  function: '#f97316', kv: '#14b8a6', queue: '#eab308',
 };
 const EDGE_COLOR: Record<string, string> = {
   http: '#60a5fa', sql: '#34d399', cache: '#f472b6', s3: '#fb923c', dns: '#a78bfa', deploy: '#e879f9',
-  network_allow: '#f87171', queue: '#facc15', other: '#cbd5e1',
+  network_allow: '#f87171', queue: '#facc15', storage: '#fb923c', kv: '#14b8a6', other: '#cbd5e1',
 };
 const CHANGE_COLOR = { added: '#fbbf24', removed: '#f87171', moved: '#38bdf8' };
 
@@ -128,6 +130,9 @@ function shape(kind: string): THREE.BufferGeometry {
     case 'dns_record': return new THREE.SphereGeometry(0.55, 24, 16);
     case 'role': return new THREE.TorusGeometry(0.5, 0.16, 12, 28);
     case 'external': return new THREE.IcosahedronGeometry(0.75);
+    case 'function': return new THREE.ConeGeometry(0.7, 1.2, 5);
+    case 'kv': return new THREE.BoxGeometry(1.1, 0.5, 1.1);
+    case 'queue': return new THREE.CapsuleGeometry(0.35, 0.9, 6, 12).rotateZ(Math.PI / 2);
   }
   return new THREE.BoxGeometry(1.4, 1.0, 1.4);
 }
@@ -233,14 +238,20 @@ function build() {
 
 // Boxes that are resources show their kind and name; boxes infrawalk makes up
 // (subnet tiers, account-wide, outside) show only their translated kind.
+function boxKindLabel(b: Box): string {
+  const tr = t();
+  if (b.kind === 'account' && b.provider) return tr.provider[b.provider] ?? `${b.provider} · ${tr.boxKind.account}`;
+  return tr.boxKind[b.kind] ?? b.kind;
+}
+
 function boxLabel(b: Box): string {
-  const kind = esc(t().boxKind[b.kind] ?? b.kind);
+  const kind = esc(boxKindLabel(b));
   return b.info ? `<small>${kind}</small>${esc(b.title)}` : kind;
 }
 
 function boxTitle(b: Box | undefined): string {
   if (!b) return '';
-  return b.info ? b.title : t().boxKind[b.kind] ?? b.title;
+  return b.info ? b.title : boxKindLabel(b);
 }
 
 function anchor(key: string): THREE.Vector3 | null {
