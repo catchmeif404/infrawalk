@@ -31,7 +31,7 @@ const noPublicAccessBlock = "NoSuchPublicAccessBlockConfiguration"
 // (TXT records often hold verification tokens).
 var dnsTypes = map[r53types.RRType]bool{r53types.RRTypeA: true, r53types.RRTypeAaaa: true, r53types.RRTypeCname: true}
 
-func (c *collector) account_(ctx context.Context, api IAMAPI, regions []string) {
+func (c *collector) accountBlock(ctx context.Context, api IAMAPI, regions []string) {
 	var alias string
 	if api != nil {
 		out, err := api.ListAccountAliases(ctx, &iam.ListAccountAliasesInput{})
