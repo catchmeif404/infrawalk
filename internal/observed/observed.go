@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -44,13 +45,40 @@ type Block struct {
 
 // File is one observed file: one account and one region (or GlobalScope).
 type File struct {
-	Account string
-	Scope   string
-	Blocks  []Block
+	// Provider is empty for the built-in AWS collector, else the plugin type.
+	Provider string
+	Account  string
+	Scope    string
+	Blocks   []Block
 }
 
-// Name is the file name, like 111122223333.ap-northeast-2.iw.hcl.
-func (f File) Name() string { return f.Account + "." + f.Scope + lang.FileSuffix }
+// Name is the file name: 111122223333.ap-northeast-2.iw.hcl for AWS,
+// cloudflare.<account>.global.iw.hcl for a plugin.
+func (f File) Name() string { return f.group() + f.Scope + lang.FileSuffix }
+
+// group is the name prefix shared by every file of one provider account.
+func (f File) group() string {
+	if f.Provider == "" {
+		return f.Account + "."
+	}
+	return f.Provider + "." + f.Account + "."
+}
+
+// fileName parts must be safe in a file name.
+var namePart = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
+
+// Valid reports whether the file name parts are safe.
+func (f File) Valid() error {
+	for _, part := range []string{f.Account, f.Scope} {
+		if !namePart.MatchString(part) {
+			return fmt.Errorf("%q cannot be part of a file name (letters, digits, - and _ only)", part)
+		}
+	}
+	if f.Provider != "" && !namePart.MatchString(f.Provider) {
+		return fmt.Errorf("provider %q cannot be part of a file name", f.Provider)
+	}
+	return nil
+}
 
 // Builder helpers. Empty values are skipped so files stay small.
 
@@ -178,6 +206,23 @@ func Check(files []File) []string {
 	return found
 }
 
+// ownedBy reports whether name is <group><scope>.iw.hcl for one of groups,
+// with a single scope part, so "111122223333." never claims
+// "cloudflare.111122223333.global.iw.hcl".
+func ownedBy(name string, groups map[string]bool) bool {
+	for g := range groups {
+		rest, ok := strings.CutPrefix(name, g)
+		if !ok {
+			continue
+		}
+		scope := strings.TrimSuffix(rest, lang.FileSuffix)
+		if namePart.MatchString(scope) {
+			return true
+		}
+	}
+	return false
+}
+
 // Write replaces the observed files of the given accounts in dir: it writes
 // files and removes older <account>.*.iw.hcl files that this sync did not
 // produce. It refuses to write anything when Check finds a secret.
@@ -185,14 +230,19 @@ func Write(dir string, files []File) error {
 	if found := Check(files); len(found) > 0 {
 		return fmt.Errorf("refusing to write observed files, values look like credentials:\n  %s", strings.Join(found, "\n  "))
 	}
+	for _, f := range files {
+		if err := f.Valid(); err != nil {
+			return err
+		}
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	keep := map[string]bool{}
-	accounts := map[string]bool{}
+	groups := map[string]bool{}
 	for _, f := range files {
 		keep[f.Name()] = true
-		accounts[f.Account] = true
+		groups[f.group()] = true
 		tmp := filepath.Join(dir, "."+f.Name()+".tmp")
 		if err := os.WriteFile(tmp, Render(f), 0o644); err != nil {
 			return err
@@ -207,8 +257,7 @@ func Write(dir string, files []File) error {
 	}
 	for _, e := range entries {
 		name := e.Name()
-		account, _, ok := strings.Cut(name, ".")
-		if e.IsDir() || keep[name] || !ok || !accounts[account] || !strings.HasSuffix(name, lang.FileSuffix) {
+		if e.IsDir() || keep[name] || !strings.HasSuffix(name, lang.FileSuffix) || !ownedBy(name, groups) {
 			continue
 		}
 		if err := os.Remove(filepath.Join(dir, name)); err != nil {
