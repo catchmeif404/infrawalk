@@ -335,6 +335,7 @@ func (b *builder) edges(sc *scope, items []lang.Item) []Edge {
 		out = append(out, Edge{
 			Name: it.Name, From: from, To: to, Observed: it.Observed,
 			Kind: it.Body.Attrs[lang.AttrKind].Str, Via: it.Body.Attrs[lang.AttrVia].Str, Note: it.Body.Attrs[lang.AttrNote].Str,
+			Evidence: it.Body.Attrs["evidence"].Str,
 		})
 	}
 	return out
