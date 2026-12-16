@@ -98,7 +98,7 @@ const (
 var (
 	okStatus      = map[string]bool{"success": true, "active": true, "active_healthy": true, "available": true, "running": true, "deployed": true, "healthy": true}
 	failedStatus  = map[string]bool{"failed": true, "crashed": true, "error": true, "removed": true, "unhealthy": true, "inactive": true}
-	pendingStatus = map[string]bool{"building": true, "deploying": true, "initializing": true, "queued": true, "waiting": true, "coming_up": true, "restoring": true, "paused": true, "sleeping": true}
+	pendingStatus = map[string]bool{"building": true, "deploying": true, "initializing": true, "queued": true, "waiting": true, "coming_up": true, "restoring": true, "paused": true, "sleeping": true, "inprogress": true}
 )
 
 // HealthOf reads a status attribute such as Railway's latest deployment or
