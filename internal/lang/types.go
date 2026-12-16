@@ -5,11 +5,11 @@ import "github.com/hashicorp/hcl/v2"
 // Ref is one unresolved reference. Exactly one form is set, as told by ByID:
 // a traversal kind.name (hand-written files), or an ID string.
 type Ref struct {
-	ByID bool
-	Kind    Kind
-	Name    string
-	ID   string
-	Range   hcl.Range
+	ByID  bool
+	Kind  Kind
+	Name  string
+	ID    string
+	Range hcl.Range
 }
 
 // String renders the reference the way a user wrote it.

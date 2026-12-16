@@ -17,7 +17,7 @@ type scope struct {
 	// byName: hand-written names per kind.
 	byName map[lang.Kind]map[string]NodeKey
 	// byID: ID (observed label or id attribute) to node.
-	byID map[string]NodeKey
+	byID    map[string]NodeKey
 	nodes   map[NodeKey]*Node
 	systems map[string]bool
 }

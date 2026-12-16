@@ -28,7 +28,7 @@ type Node struct {
 	Key    NodeKey
 	Kind   lang.Kind
 	Name   string
-	ID  string
+	ID     string
 	Origin Origin
 	// Attrs holds observed values overlaid by hand-written ones.
 	Attrs  map[string]lang.Value

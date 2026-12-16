@@ -71,7 +71,7 @@ type Info struct {
 	Key            string          `json:"key"`
 	Kind           lang.Kind       `json:"kind"`
 	Title          string          `json:"title"`
-	ID          string          `json:"id,omitempty"`
+	ID             string          `json:"id,omitempty"`
 	Origin         string          `json:"origin"`
 	System         string          `json:"system,omitempty"`
 	Details        []Detail        `json:"details"`

@@ -108,7 +108,7 @@ func (t AttrType) String() string {
 
 // Attribute names shared by several kinds.
 const (
-	AttrID   = "id"
+	AttrID      = "id"
 	AttrTitle   = "title"
 	AttrSystem  = "system"
 	AttrTags    = "tags"
@@ -319,8 +319,12 @@ var Specs = []KindSpec{
 	resource(KindCluster, []Parent{inVPC}, true, []AttrSpec{
 		{Name: "engine", Type: TypeString},
 	}),
-	resource(KindService, []Parent{inCluster}, true, []AttrSpec{
+	resource(KindService, []Parent{inCluster, inProject}, true, []AttrSpec{
+		platformAttr,
 		{Name: "image", Type: TypeString},
+		{Name: "region", Type: TypeString},
+		{Name: "status", Type: TypeString},
+		{Name: "routes", Type: TypeStringList},
 		{Name: "desired", Type: TypeNumber},
 		{Name: "task_role", Type: TypeString},
 		{Name: "execution_role", Type: TypeString},

@@ -19,6 +19,7 @@
 package plugin
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,7 +27,9 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"sort"
+	"strings"
 )
 
 // ProtocolVersion is the version of the JSON protocol described here.
@@ -266,4 +269,49 @@ func ReadOnlyClient(next http.RoundTripper) *http.Client {
 		next = http.DefaultTransport
 	}
 	return &http.Client{Transport: readOnly{next: next}}
+}
+
+// graphQLWrite matches operation keywords that change or stream data.
+var graphQLWrite = regexp.MustCompile(`\b(mutation|subscription)\b`)
+
+type queryOnly struct {
+	endpoint string
+	next     http.RoundTripper
+}
+
+func (q queryOnly) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Method != http.MethodPost || req.URL.String() != q.endpoint {
+		return nil, fmt.Errorf("%w (tried %s %s)", ErrWriteBlocked, req.Method, req.URL.Path)
+	}
+	if req.Body == nil {
+		return nil, fmt.Errorf("%w: empty GraphQL request", ErrWriteBlocked)
+	}
+	body, err := io.ReadAll(req.Body)
+	_ = req.Body.Close()
+	if err != nil {
+		return nil, err
+	}
+	var gql struct {
+		Query string `json:"query"`
+	}
+	if err := json.Unmarshal(body, &gql); err != nil || strings.TrimSpace(gql.Query) == "" {
+		return nil, fmt.Errorf("%w: not a GraphQL request", ErrWriteBlocked)
+	}
+	if graphQLWrite.MatchString(gql.Query) {
+		return nil, fmt.Errorf("%w: only GraphQL queries may be sent, not mutations or subscriptions", ErrWriteBlocked)
+	}
+	req.Body = io.NopCloser(bytes.NewReader(body))
+	req.ContentLength = int64(len(body))
+	return q.next.RoundTrip(req)
+}
+
+// GraphQLQueryOnlyClient returns a client for a GraphQL API that only lets
+// POST requests to endpoint through, and only when they carry a query (no
+// mutation or subscription). Use it for APIs whose tokens cannot be made
+// read-only.
+func GraphQLQueryOnlyClient(endpoint string, next http.RoundTripper) *http.Client {
+	if next == nil {
+		next = http.DefaultTransport
+	}
+	return &http.Client{Transport: queryOnly{endpoint: endpoint, next: next}}
 }
