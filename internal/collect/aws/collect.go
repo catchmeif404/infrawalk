@@ -85,7 +85,7 @@ func Collect(ctx context.Context, c Clients) (Result, error) {
 		regions = append(regions, rc.Region)
 		col.region(ctx, rc)
 	}
-	col.account_(ctx, c.IAM, regions)
+	col.accountBlock(ctx, c.IAM, regions)
 	col.buckets(ctx, c.S3, c.S3ForRegion, regions)
 	col.dns(ctx, c.Route53)
 	col.roles(ctx, c.IAM)
