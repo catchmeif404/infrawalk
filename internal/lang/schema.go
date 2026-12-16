@@ -4,6 +4,8 @@
 // attributes exist and what type each one has.
 package lang
 
+import "regexp"
+
 // FileSuffix is the extension of every infrawalk file.
 const FileSuffix = ".iw.hcl"
 
@@ -30,7 +32,15 @@ const (
 	KindDNSRecord     Kind = "dns_record"
 	KindRole          Kind = "role"
 	KindExternal      Kind = "external"
+	// Provider-neutral kinds used by plugins (Cloudflare, Supabase, ...).
+	KindProject  Kind = "project"
+	KindFunction Kind = "function"
+	KindKV       Kind = "kv"
+	KindQueue    Kind = "queue"
 )
+
+// ProviderAWS is the provider of an account block without a provider attribute.
+const ProviderAWS = "aws"
 
 // Relation and annotation kinds.
 const (
@@ -122,6 +132,10 @@ const (
 	AttrProfile = "profile"
 	AttrRegions = "regions"
 	AttrRoleARN = "role_arn"
+	AttrProject = "project"
+	AttrProv    = "provider"
+	AttrToken   = "token_env"
+	AttrConfig  = "config"
 )
 
 // AttrSpec describes one attribute.
@@ -142,31 +156,67 @@ type NestedSpec struct {
 	Nested []NestedSpec
 }
 
+// Parent is one attribute that can place a resource inside a box.
+type Parent struct {
+	Attr  string
+	Kinds []Kind
+}
+
 // KindSpec describes a top-level item kind.
 type KindSpec struct {
 	Kind     Kind
 	Category Category
-	// ParentAttr names the attribute that places this resource inside a
-	// box. Empty for top-level kinds.
-	ParentAttr  string
-	ParentKinds []Kind
+	// Parents are the attributes that can place this resource inside a box,
+	// most usual first. A resource sets at most one. Empty for top-level kinds.
+	Parents []Parent
 	// ParentRequired means the merged resource must end up with a parent.
 	ParentRequired bool
 	Attrs          []AttrSpec
 	Nested         []NestedSpec
 }
 
+// ParentKinds lists every kind that can hold this resource.
+func (s KindSpec) ParentKinds() []Kind {
+	var out []Kind
+	for _, p := range s.Parents {
+		out = append(out, p.Kinds...)
+	}
+	return out
+}
+
+// ParentAttrs lists the attribute names that can place this resource.
+func (s KindSpec) ParentAttrs() []string {
+	out := make([]string, len(s.Parents))
+	for i, p := range s.Parents {
+		out[i] = p.Attr
+	}
+	return out
+}
+
+// ParentAttrFor returns the attribute that places this resource in a box of kind k.
+func (s KindSpec) ParentAttrFor(k Kind) (string, bool) {
+	for _, p := range s.Parents {
+		for _, pk := range p.Kinds {
+			if pk == k {
+				return p.Attr, true
+			}
+		}
+	}
+	return "", false
+}
+
 // ConnectionKind values (connection.kind).
-var ConnectionKinds = []string{"http", "sql", "cache", "s3", "queue", "dns", "deploy", "network_allow", "other"}
+var ConnectionKinds = []string{"http", "sql", "cache", "s3", "storage", "kv", "queue", "dns", "deploy", "network_allow", "other"}
 
 // ConnectionVia values (connection.via): how sync inferred the connection.
-var ConnectionVias = []string{"security_group", "nat_ip", "alb_rule", "dns", "manual"}
+var ConnectionVias = []string{"security_group", "nat_ip", "alb_rule", "dns", "binding", "route", "manual"}
 
 // LoadBalancerSchemes values (load_balancer.scheme).
 var LoadBalancerSchemes = []string{"internet-facing", "internal"}
 
-// SourceTypes values (first label of a source block).
-var SourceTypes = []string{"aws"}
+// sourceTypePattern is the first label of a source block: "aws" (built in)
+// or the name of a plugin executable infrawalk-plugin-<type>.
+var sourceTypePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 var commonResourceAttrs = []AttrSpec{
 	{Name: AttrAwsID, Type: TypeString},
@@ -203,54 +253,72 @@ var listenerSpec = NestedSpec{
 	}},
 }
 
-func resource(kind Kind, parentAttr string, parentKinds []Kind, parentRequired bool, attrs []AttrSpec, nested ...NestedSpec) KindSpec {
+func resource(kind Kind, parents []Parent, parentRequired bool, attrs []AttrSpec, nested ...NestedSpec) KindSpec {
 	all := append(append([]AttrSpec{}, commonResourceAttrs...), attrs...)
-	if parentAttr != "" {
-		all = append(all, AttrSpec{Name: parentAttr, Type: TypeRef, RefKinds: parentKinds})
+	for _, p := range parents {
+		all = append(all, AttrSpec{Name: p.Attr, Type: TypeRef, RefKinds: p.Kinds})
 	}
 	return KindSpec{
 		Kind: kind, Category: CategoryResource,
-		ParentAttr: parentAttr, ParentKinds: parentKinds, ParentRequired: parentRequired,
+		Parents: parents, ParentRequired: parentRequired,
 		Attrs: all, Nested: nested,
 	}
 }
 
 var sgList = AttrSpec{Name: AttrSGs, Type: TypeRefList, RefKinds: []Kind{KindSecurityGroup}}
 var subnetList = AttrSpec{Name: AttrSubnets, Type: TypeRefList, RefKinds: []Kind{KindSubnet}}
-var accountOnly = []Kind{KindAccount}
+// Parent choices used by several kinds.
+var (
+	inAccount = Parent{Attr: AttrAccount, Kinds: []Kind{KindAccount}}
+	inProject = Parent{Attr: AttrProject, Kinds: []Kind{KindProject}}
+	inVPC     = Parent{Attr: AttrVPC, Kinds: []Kind{KindVPC}}
+	inSubnet  = Parent{Attr: AttrSubnet, Kinds: []Kind{KindSubnet}}
+	inCluster = Parent{Attr: AttrCluster, Kinds: []Kind{KindCluster}}
+)
+
+// platformAttr tells which product a provider-neutral resource is, like
+// "cloudflare-workers", "d1" or "supabase-edge-functions".
+var platformAttr = AttrSpec{Name: "platform", Type: TypeString}
 
 // Specs lists every item kind in display order.
 var Specs = []KindSpec{
-	resource(KindAccount, "", nil, false, []AttrSpec{
+	resource(KindAccount, nil, false, []AttrSpec{
+		{Name: AttrProv, Type: TypeString},
 		{Name: "aws_account_id", Type: TypeString},
 		{Name: "alias", Type: TypeString},
 		{Name: AttrRegions, Type: TypeStringList},
 	}),
-	resource(KindVPC, AttrAccount, accountOnly, false, []AttrSpec{
+	resource(KindProject, []Parent{inAccount}, false, []AttrSpec{
+		platformAttr,
+		{Name: "region", Type: TypeString},
+		{Name: "status", Type: TypeString},
+		{Name: "url", Type: TypeString},
+	}),
+	resource(KindVPC, []Parent{inAccount}, false, []AttrSpec{
 		{Name: "cidr", Type: TypeString},
 		{Name: "region", Type: TypeString},
 	}),
-	resource(KindSubnet, AttrVPC, []Kind{KindVPC}, true, []AttrSpec{
+	resource(KindSubnet, []Parent{inVPC}, true, []AttrSpec{
 		{Name: "cidr", Type: TypeString},
 		{Name: "az", Type: TypeString},
 		{Name: "internet", Type: TypeBool},
 		{Name: "nat", Type: TypeRef, RefKinds: []Kind{KindNAT}},
 	}),
-	resource(KindNAT, AttrSubnet, []Kind{KindSubnet}, true, []AttrSpec{
+	resource(KindNAT, []Parent{inSubnet}, true, []AttrSpec{
 		{Name: "public_ips", Type: TypeStringList},
 	}),
-	resource(KindSecurityGroup, AttrVPC, []Kind{KindVPC}, true, []AttrSpec{
+	resource(KindSecurityGroup, []Parent{inVPC}, true, []AttrSpec{
 		{Name: "description", Type: TypeString},
 	}, inboundSpec),
-	resource(KindLoadBalancer, AttrVPC, []Kind{KindVPC}, true, []AttrSpec{
+	resource(KindLoadBalancer, []Parent{inVPC}, true, []AttrSpec{
 		{Name: "scheme", Type: TypeString, Enum: LoadBalancerSchemes},
 		{Name: "dns_name", Type: TypeString},
 		subnetList, sgList,
 	}, listenerSpec),
-	resource(KindCluster, AttrVPC, []Kind{KindVPC}, true, []AttrSpec{
+	resource(KindCluster, []Parent{inVPC}, true, []AttrSpec{
 		{Name: "engine", Type: TypeString},
 	}),
-	resource(KindService, AttrCluster, []Kind{KindCluster}, true, []AttrSpec{
+	resource(KindService, []Parent{inCluster}, true, []AttrSpec{
 		{Name: "image", Type: TypeString},
 		{Name: "desired", Type: TypeNumber},
 		{Name: "task_role", Type: TypeString},
@@ -258,35 +326,52 @@ var Specs = []KindSpec{
 		{Name: "secrets", Type: TypeStringList},
 		subnetList, sgList,
 	}),
-	resource(KindDatabase, AttrVPC, []Kind{KindVPC}, true, []AttrSpec{
+	resource(KindDatabase, []Parent{inVPC, inProject, inAccount}, true, []AttrSpec{
+		platformAttr,
 		{Name: "engine", Type: TypeString},
 		{Name: "version", Type: TypeString},
 		{Name: "class", Type: TypeString},
 		{Name: "public", Type: TypeBool},
 		subnetList, sgList,
 	}),
-	resource(KindCache, AttrVPC, []Kind{KindVPC}, true, []AttrSpec{
+	resource(KindCache, []Parent{inVPC, inProject, inAccount}, true, []AttrSpec{
+		platformAttr,
 		{Name: "engine", Type: TypeString},
 		{Name: "version", Type: TypeString},
 		{Name: "node_type", Type: TypeString},
 		subnetList, sgList,
 	}),
-	resource(KindBucket, AttrAccount, accountOnly, false, []AttrSpec{
+	resource(KindBucket, []Parent{inAccount, inProject}, false, []AttrSpec{
+		platformAttr,
 		{Name: "region", Type: TypeString},
 		{Name: "public_access_blocked", Type: TypeBool},
 	}),
-	resource(KindDNSRecord, AttrAccount, accountOnly, false, []AttrSpec{
+	resource(KindDNSRecord, []Parent{inAccount}, false, []AttrSpec{
 		{Name: "zone", Type: TypeString},
 		{Name: "record", Type: TypeString},
 		{Name: "type", Type: TypeString},
 		{Name: "points_to", Type: TypeRef},
 		{Name: "value", Type: TypeString},
 	}),
-	resource(KindRole, AttrAccount, accountOnly, false, []AttrSpec{
+	resource(KindRole, []Parent{inAccount}, false, []AttrSpec{
 		{Name: "trusted_by", Type: TypeStringList},
 	}),
-	resource(KindExternal, "", nil, false, []AttrSpec{
-		{Name: "provider", Type: TypeString},
+	resource(KindFunction, []Parent{inProject, inAccount, inCluster}, false, []AttrSpec{
+		platformAttr,
+		{Name: "runtime", Type: TypeString},
+		{Name: "status", Type: TypeString},
+		{Name: "url", Type: TypeString},
+		{Name: "routes", Type: TypeStringList},
+		{Name: "secrets", Type: TypeStringList},
+	}),
+	resource(KindKV, []Parent{inProject, inAccount}, false, []AttrSpec{
+		platformAttr,
+	}),
+	resource(KindQueue, []Parent{inProject, inAccount, inVPC}, false, []AttrSpec{
+		platformAttr,
+	}),
+	resource(KindExternal, nil, false, []AttrSpec{
+		{Name: AttrProv, Type: TypeString},
 		{Name: "url", Type: TypeString},
 	}),
 	{
@@ -368,11 +453,19 @@ var moveAttrs = []AttrSpec{
 	{Name: AttrTo, Type: TypeRef, Required: true},
 }
 
+// sourceAttrs: profile, regions and role_arn are for "aws"; token_env (the
+// NAME of an environment variable, never a token) and config are passed to
+// plugins.
 var sourceAttrs = []AttrSpec{
 	{Name: AttrProfile, Type: TypeString},
-	{Name: AttrRegions, Type: TypeStringList, Required: true},
+	{Name: AttrRegions, Type: TypeStringList},
 	{Name: AttrRoleARN, Type: TypeString},
+	{Name: AttrToken, Type: TypeString},
+	{Name: AttrConfig, Type: TypeStringMap},
 }
+
+// SourceTypeAWS is the source type built into infrawalk.
+const SourceTypeAWS = "aws"
 
 var infrawalkAttrs = []AttrSpec{
 	{Name: AttrObsDir, Type: TypeString},
