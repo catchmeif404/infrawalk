@@ -23,6 +23,7 @@ const (
 	BoxCluster BoxKind = "cluster"
 	BoxGlobal  BoxKind = "global"
 	BoxOutside BoxKind = "outside"
+	BoxProject BoxKind = "project"
 )
 
 // Change marks what a target does to a box, node or edge.
@@ -87,6 +88,8 @@ type Box struct {
 	Kind   BoxKind `json:"kind"`
 	Title  string  `json:"title"`
 	Parent string  `json:"parent,omitempty"`
+	// Provider is set on account boxes: aws, cloudflare, supabase, ...
+	Provider string `json:"provider,omitempty"`
 	// Info is set when the box is a resource (account, VPC, cluster).
 	Info   *Info  `json:"info,omitempty"`
 	Change Change `json:"change,omitempty"`
@@ -143,6 +146,7 @@ var containerKinds = map[lang.Kind]BoxKind{
 	lang.KindAccount: BoxAccount,
 	lang.KindVPC:     BoxVPC,
 	lang.KindCluster: BoxCluster,
+	lang.KindProject: BoxProject,
 }
 
 // Box IDs that are not resources.
@@ -246,7 +250,7 @@ func build(name, title string, nodes []model.Node, edges []model.Edge, notes map
 		b.account = string(accounts[0])
 	}
 	// Containers first, parents before children, so the viewer can nest them.
-	for _, kind := range []lang.Kind{lang.KindAccount, lang.KindVPC, lang.KindCluster} {
+	for _, kind := range []lang.Kind{lang.KindAccount, lang.KindProject, lang.KindVPC, lang.KindCluster} {
 		for _, n := range nodes {
 			if n.Kind == kind {
 				b.containerBox(n)
@@ -299,7 +303,12 @@ func (b *builder) containerBox(n model.Node) {
 	info := b.info(n)
 	box := Box{ID: string(n.Key), Kind: containerKinds[n.Kind], Title: info.Title, Info: &info, Change: info.Change}
 	switch n.Kind {
-	case lang.KindVPC:
+	case lang.KindAccount:
+		box.Provider = n.Attrs[lang.AttrProv].Str
+		if box.Provider == "" {
+			box.Provider = lang.ProviderAWS
+		}
+	case lang.KindVPC, lang.KindProject:
 		box.Parent = b.accountOf(n)
 	case lang.KindCluster:
 		box.Parent = b.tierBox(n, b.clusterTier(n))
@@ -411,16 +420,21 @@ func (b *builder) boxFor(n model.Node) string {
 			return b.tierBox(n, BoxPublic)
 		}
 		return b.tierBox(n, BoxPrivate)
-	case lang.KindDatabase, lang.KindCache:
-		t, _ := b.subnetTier(n.Refs[lang.AttrSubnets])
-		return b.tierBox(n, t)
+	case lang.KindDatabase, lang.KindCache, lang.KindFunction, lang.KindKV, lang.KindQueue:
+		if id, ok := b.parentBox(n); ok {
+			return id
+		}
+		if _, inVPC := b.vpcOf(n); inVPC {
+			t, _ := b.subnetTier(n.Refs[lang.AttrSubnets])
+			return b.tierBox(n, t)
+		}
 	case lang.KindSecurityGroup:
 		if vpc, ok := b.vpcOf(n); ok {
 			return string(vpc.Key)
 		}
 		return b.accountOf(n)
 	case lang.KindExternal:
-		b.addBox(Box{ID: outsideBoxID, Kind: BoxOutside, Title: "Outside AWS"})
+		b.addBox(Box{ID: outsideBoxID, Kind: BoxOutside, Title: "External"})
 		return outsideBoxID
 	}
 	// bucket, dns_record, role and anything else account-wide
@@ -428,6 +442,24 @@ func (b *builder) boxFor(n model.Node) string {
 	id := acct + globalSuffix
 	b.addBox(Box{ID: id, Kind: BoxGlobal, Title: "Account-wide", Parent: acct})
 	return id
+}
+
+// parentBox returns the box of n's parent when that parent is itself drawn as
+// a box other than a VPC (a project or a cluster): resources that sit right in
+// a project or cluster go there; those in a VPC go to a subnet tier instead.
+func (b *builder) parentBox(n model.Node) (string, bool) {
+	if !n.HasParent {
+		return "", false
+	}
+	p, ok := b.byKey[n.Parent]
+	if !ok || !b.boxes[string(p.Key)] {
+		return "", false
+	}
+	switch p.Kind {
+	case lang.KindProject, lang.KindCluster:
+		return string(p.Key), true
+	}
+	return "", false
 }
 
 // info fills the panel data of n.
@@ -450,7 +482,7 @@ func (b *builder) info(n model.Node) Info {
 	if n.Kind == lang.KindSecurityGroup {
 		info.Inbound = b.rules(n)
 	}
-	if n.Kind == lang.KindService {
+	if n.Kind == lang.KindService || n.Kind == lang.KindFunction {
 		c := &Credentials{TaskRole: n.Attrs["task_role"].Str, ExecutionRole: n.Attrs["execution_role"].Str, Secrets: n.Attrs["secrets"].List}
 		if c.TaskRole != "" || c.ExecutionRole != "" || len(c.Secrets) > 0 {
 			info.Credentials = c

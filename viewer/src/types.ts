@@ -1,6 +1,6 @@
 // Mirrors internal/view (Go). The server builds these; the viewer only draws.
 
-export type BoxKind = 'account' | 'vpc' | 'public' | 'private' | 'cluster' | 'global' | 'outside';
+export type BoxKind = 'account' | 'project' | 'vpc' | 'public' | 'private' | 'cluster' | 'global' | 'outside';
 export type Change = '' | 'added' | 'removed' | 'moved';
 export type Origin = 'observed' | 'named' | 'written';
 
@@ -39,6 +39,7 @@ export interface Box {
   kind: BoxKind;
   title: string;
   parent?: string;
+  provider?: string;
   info?: Info;
   change?: Change;
 }
