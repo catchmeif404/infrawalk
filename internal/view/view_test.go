@@ -41,7 +41,8 @@ func TestCurrentPlacement(t *testing.T) {
 		"cache.sessions": "vpc.main/private",
 		`load_balancer["arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/app/demo-alb/0f1e2d3c4b5a6978"]`: "vpc.main/public",
 		"bucket.assets":       `account["111122223333"]/global`,
-		"external.cloudflare": "outside",
+		"external.github": "outside",
+		`function["cloudflare:0123456789abcdef0123456789abcdef:worker/demo-edge-api"]`: `account["0123456789abcdef0123456789abcdef"]/global`,
 	} {
 		if got := nodes[key].Box; got != box {
 			t.Errorf("%s is in %q, want %q", key, got, box)
