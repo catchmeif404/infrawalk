@@ -1,0 +1,36 @@
+# infrawalk
+
+인프라를 HCL로 적고, AWS를 읽기 전용으로 동기화해, 현재 구성을 상자 안의 상자(계정 ⊃ VPC ⊃ 서브넷 ⊃ 클러스터 ⊃ 서비스)로
+된 3D 지도로 걸어 다니며 봅니다.
+
+[English](README.md)
+
+> 상태: 개발 초기입니다. 지금은 언어와 `infrawalk validate`가 동작하고, `sync`·`plan`·3D 뷰어·MCP 서버가 다음 차례입니다.
+
+## 특징
+
+- **새 문법이 아니라 HCL.** Terraform과 같은 문법을 쓰고, infrawalk는 자기 블록(`vpc`, `subnet`, `cluster`,
+  `service`, `database`, `cache`, `bucket`, `security_group`, `connection` 등)만 정의합니다.
+- **읽기 전용.** `sync`는 AWS의 `Describe`/`List`/`Get` API만 부릅니다. 로컬은 SSO 프로필, CI는 GitHub Actions
+  OIDC 역할을 씁니다. 오래 쓰는 키는 필요 없습니다.
+- **동기화해도 메모가 남습니다.** `sync`는 `observed/`만 덮어씁니다. 직접 쓴 파일은 `aws_id`로 동기화된 리소스에
+  연결되어 이름·묶음(`system`)·메모·계획된 변경(`target`)을 덧붙입니다.
+- **파일에 비밀값을 두지 않습니다.** 시크릿은 이름만 적고, 자격 증명처럼 보이는 값은 검사에서 막습니다.
+
+## 실행
+
+Go 1.27 이상이 필요합니다.
+
+```bash
+git clone https://github.com/catchmeif404/infrawalk && cd infrawalk
+go run ./cmd/infrawalk validate examples/demo
+```
+
+오류는 파일·줄·칸을 가리키고, 비슷한 이름이 있으면 제안합니다. `--format json`은 CI와 도구용입니다.
+종료 코드 0은 통과(경고는 있을 수 있음), 1은 오류입니다.
+
+가짜 데이터로 만든 전체 예시는 [`examples/demo`](examples/demo)에 있습니다.
+
+## 라이선스
+
+[Apache-2.0](LICENSE)

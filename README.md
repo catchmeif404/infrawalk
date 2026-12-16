@@ -1,0 +1,89 @@
+# infrawalk
+
+Write your infrastructure in HCL, sync AWS read-only, and walk the current state as a 3D map of boxes
+inside boxes (account ⊃ VPC ⊃ subnet ⊃ cluster ⊃ service).
+
+[한국어](README.ko.md)
+
+> Status: early development. The language and `infrawalk validate` work today; `sync`, `plan`, the 3D viewer
+> and the MCP server are next.
+
+## Why
+
+- **HCL, not a new syntax.** Files use the same syntax as Terraform; infrawalk only defines its own blocks
+  (`vpc`, `subnet`, `cluster`, `service`, `database`, `cache`, `bucket`, `security_group`, `connection`, …).
+- **Read-only.** `sync` only calls AWS `Describe`/`List`/`Get` APIs, with an SSO profile locally or a
+  GitHub Actions OIDC role in CI. No long-lived keys.
+- **Your notes survive syncs.** `sync` overwrites only `observed/`. Your files link to synced resources by
+  `aws_id` and add names, groups (`system`), notes and planned changes (`target`).
+- **No secrets in files.** Secrets are kept by name only; values that look like credentials are rejected.
+
+## Example
+
+```hcl
+# store.iw.hcl — written by you
+system "store" {
+  title = "Store"
+  color = "#2F6BEB"
+}
+
+service "api" {
+  aws_id = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
+  title  = "Store API"
+  system = system.store
+}
+
+note "api-payments" {
+  on   = service.api
+  text = "Payment callbacks arrive only on /payments/callback."
+}
+
+target "split-batch" {
+  title = "Move batch work to its own cluster"
+
+  cluster "batch" {
+    vpc = vpc.main
+  }
+
+  move {
+    resource = service.worker
+    to       = cluster.batch
+  }
+}
+```
+
+A full example with fake data is in [`examples/demo`](examples/demo).
+
+## Install and run
+
+Requires Go 1.27 or newer.
+
+```bash
+git clone https://github.com/catchmeif404/infrawalk && cd infrawalk
+go run ./cmd/infrawalk validate examples/demo
+```
+
+Errors point at the file, line and column, with a suggestion when one is close:
+
+```
+Error: Unknown reference
+
+  on store.iw.hcl line 3, in cluster "core":
+   3:   vpc = vpc.mian
+
+No vpc named "mian". Did you mean "main"?
+```
+
+`infrawalk validate --format json` prints the same diagnostics for CI and tools. Exit code 0 means valid
+(warnings allowed), 1 means errors.
+
+## Files
+
+| File | Written by | Holds |
+|---|---|---|
+| `*.iw.hcl` | you (or an AI through MCP) | names, systems, notes, hand-written resources, targets, sync settings |
+| `observed/*.iw.hcl` | `infrawalk sync` only | what AWS has now; block labels are AWS IDs |
+
+## License
+
+[Apache-2.0](LICENSE)

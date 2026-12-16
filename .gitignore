@@ -1,0 +1,15 @@
+# Build output
+/infrawalk
+/dist/
+/viewer/dist/
+/viewer/node_modules/
+
+# Tool cache
+.infrawalk/
+
+# Real infrastructure maps never live in this repository: only the fake
+# examples under examples/ (and test cases under testdata/) are allowed.
+/*.iw.hcl
+/observed/
+
+.DS_Store
