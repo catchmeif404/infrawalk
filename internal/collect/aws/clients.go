@@ -7,11 +7,15 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
+	"github.com/aws/aws-sdk-go-v2/service/apigateway"
+	"github.com/aws/aws-sdk-go-v2/service/apigatewayv2"
+	"github.com/aws/aws-sdk-go-v2/service/cloudfront"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/aws/aws-sdk-go-v2/service/ecs"
 	"github.com/aws/aws-sdk-go-v2/service/elasticache"
 	elbv2 "github.com/aws/aws-sdk-go-v2/service/elasticloadbalancingv2"
 	"github.com/aws/aws-sdk-go-v2/service/iam"
+	"github.com/aws/aws-sdk-go-v2/service/lambda"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
 	"github.com/aws/aws-sdk-go-v2/service/resourceexplorer2"
 	"github.com/aws/aws-sdk-go-v2/service/resourcegroupstaggingapi"
@@ -64,6 +68,8 @@ func NewClients(ctx context.Context, o Options) (Clients, error) {
 		IAM:     iam.NewFromConfig(cfg),
 		Route53: route53.NewFromConfig(cfg),
 		S3:      s3.NewFromConfig(cfg),
+		// CloudFront is global; its API lives in us-east-1.
+		CloudFront: cloudfront.NewFromConfig(regional("us-east-1")),
 		S3ForRegion: func(r string) S3API {
 			return s3.NewFromConfig(regional(r))
 		},
@@ -71,14 +77,17 @@ func NewClients(ctx context.Context, o Options) (Clients, error) {
 	for _, r := range o.Regions {
 		rc := regional(r)
 		out.Regions = append(out.Regions, RegionalClients{
-			Region:      r,
-			EC2:         ec2.NewFromConfig(rc),
-			ECS:         ecs.NewFromConfig(rc),
-			ELBv2:       elbv2.NewFromConfig(rc),
-			RDS:         rds.NewFromConfig(rc),
-			ElastiCache: elasticache.NewFromConfig(rc),
-			Explorer:    resourceexplorer2.NewFromConfig(rc),
-			Tagging:     resourcegroupstaggingapi.NewFromConfig(rc),
+			Region:       r,
+			EC2:          ec2.NewFromConfig(rc),
+			ECS:          ecs.NewFromConfig(rc),
+			ELBv2:        elbv2.NewFromConfig(rc),
+			RDS:          rds.NewFromConfig(rc),
+			ElastiCache:  elasticache.NewFromConfig(rc),
+			Lambda:       lambda.NewFromConfig(rc),
+			APIGateway:   apigateway.NewFromConfig(rc),
+			APIGatewayV2: apigatewayv2.NewFromConfig(rc),
+			Explorer:     resourceexplorer2.NewFromConfig(rc),
+			Tagging:      resourcegroupstaggingapi.NewFromConfig(rc),
 		})
 	}
 	return out, nil

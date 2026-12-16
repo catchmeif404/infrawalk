@@ -131,7 +131,7 @@ func (c *collector) service(ctx context.Context, region string, api ECSAPI, clus
 	attrs = observed.Str(attrs, lang.AttrTitle, aws.ToString(s.ServiceName))
 	attrs = observed.Str(attrs, lang.AttrCluster, cluster)
 	if td := aws.ToString(s.TaskDefinition); td != "" {
-		attrs = append(attrs, c.taskDefinition(ctx, region, api, td)...)
+		attrs = append(attrs, c.taskDefinition(ctx, region, api, td, arn)...)
 	}
 	attrs = observed.Num(attrs, "desired", int64(s.DesiredCount))
 	attrs = observed.List(attrs, lang.AttrSubnets, subnets)
@@ -141,8 +141,9 @@ func (c *collector) service(ctx context.Context, region string, api ECSAPI, clus
 }
 
 // taskDefinition keeps the image, role names and secret names. Environment
-// variables are never read into the file: they often hold secrets.
-func (c *collector) taskDefinition(ctx context.Context, region string, api ECSAPI, arn string) []observed.Attr {
+// variables are never written to the file (they often hold secrets); their
+// values are only matched in memory against known resources.
+func (c *collector) taskDefinition(ctx context.Context, region string, api ECSAPI, arn, service string) []observed.Attr {
 	out, err := api.DescribeTaskDefinition(ctx, &ecs.DescribeTaskDefinitionInput{TaskDefinition: aws.String(arn)})
 	if err != nil || out.TaskDefinition == nil {
 		if err != nil {
@@ -160,6 +161,9 @@ func (c *collector) taskDefinition(ctx context.Context, region string, api ECSAP
 		}
 		for _, s := range cd.Secrets {
 			secretNames = append(secretNames, SecretName(aws.ToString(s.ValueFrom)))
+		}
+		for _, kv := range cd.Environment {
+			c.env = append(c.env, envVar{owner: service, name: aws.ToString(kv.Name), value: aws.ToString(kv.Value), where: "task definition " + shortID(arn)})
 		}
 	}
 	taskRole, execRole := roleName(aws.ToString(td.TaskRoleArn)), roleName(aws.ToString(td.ExecutionRoleArn))
@@ -232,6 +236,7 @@ func (c *collector) loadBalancers(ctx context.Context, region string, api ELBv2A
 		c.useSGs(arn, lb.SecurityGroups)
 		if dns := normalizeDNS(aws.ToString(lb.DNSName)); dns != "" {
 			c.lbByDNS[dns] = arn
+			c.host(dns, arn)
 		}
 		var attrs []observed.Attr
 		attrs = observed.Str(attrs, lang.AttrTitle, aws.ToString(lb.LoadBalancerName))

@@ -20,6 +20,12 @@ github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.18 h1:L2IWjWujCWZViuktoi
 github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.18/go.mod h1:M1YiJY9APHQWNsbfZ5P19+VU1pLgOUQUaMavXhYDauk=
 github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.18 h1:YdBLIpzOM6iZenOVQTQLnu9MwsK9ljCL1RCiDqcRo3s=
 github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.18/go.mod h1:VZtUuyLKuy3LQ5NYtFSwMWzMM8SDlH79xqdBfXxAjOQ=
+github.com/aws/aws-sdk-go-v2/service/apigateway v1.55.1 h1:IG0ahytr7sfPJ2tRgdUbMkRHIEO4OQXP9220Iu32wAg=
+github.com/aws/aws-sdk-go-v2/service/apigateway v1.55.1/go.mod h1:I4JdY+/5Vgqvsz1AJ7fRvTUTEMDw8ez/pj7tGjLjWxk=
+github.com/aws/aws-sdk-go-v2/service/apigatewayv2 v1.48.1 h1:poVNQoGyNGVsJuB2d/+uE2Uydl7Yxt3Q0ZCBrdgD214=
+github.com/aws/aws-sdk-go-v2/service/apigatewayv2 v1.48.1/go.mod h1:+5cn41F2FeInVxXhNwpGG2H1zEYN0shh+0CvdECz03o=
+github.com/aws/aws-sdk-go-v2/service/cloudfront v1.80.1 h1:qZmHdI8yhIGhPO0ca5KVfjOdgrf7yd8BsmG52xyexc8=
+github.com/aws/aws-sdk-go-v2/service/cloudfront v1.80.1/go.mod h1:65ctf+YAbeXkWkIWhUfegpn3xxXe6CFnSNK5+qgaoPQ=
 github.com/aws/aws-sdk-go-v2/service/ec2 v1.355.1 h1:ISvWYDnHM/CvL+7gROObGr8n28irqQfOaE2b1lVEpGw=
 github.com/aws/aws-sdk-go-v2/service/ec2 v1.355.1/go.mod h1:oPE1Yi1WmDIqzwOwpOrzAiBjQ6X+XheBIXGGrELaA1U=
 github.com/aws/aws-sdk-go-v2/service/ecs v1.108.1 h1:oRXnTyrzYByWNeI+4KBw+B3yyBus2l6GugTBnFINzTM=
@@ -38,6 +44,8 @@ github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.18 h1:hprvEddI
 github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.18/go.mod h1:GqOsCPIDQfIZSnY656+lajrIPij8IA4PdDPp8uKHIU8=
 github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.0 h1:2jkp+gLAc500vTNUzZQWMsNQ97kDvQH73GFuzWtxm+M=
 github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.0/go.mod h1:3djBtWgWTzWxI7/MXDv+zEGz+mByFEp3iOwbz4zcw/s=
+github.com/aws/aws-sdk-go-v2/service/lambda v1.121.1 h1:HB0I6ItMclSeHNhFIDeI7W4yOoIQCaK8uKg3VlX+nuw=
+github.com/aws/aws-sdk-go-v2/service/lambda v1.121.1/go.mod h1:Dyl/8gFDHjWLpWjfb+tatov6Ou8W9oHlcMBbMDL+81E=
 github.com/aws/aws-sdk-go-v2/service/rds v1.139.0 h1:av4sVwmRRkSoL0Ahhc4Noeysd/Un2v0fqpFptpFFy18=
 github.com/aws/aws-sdk-go-v2/service/rds v1.139.0/go.mod h1:q0pHq9iEH12kQucGkFmg/j+FmkqmNdkQtMcdoQq8nmg=
 github.com/aws/aws-sdk-go-v2/service/resourceexplorer2 v1.35.1 h1:FNW+7nYatkQTmIl/5zRhqyA+PJ6R0LYauv08CLTXXPY=

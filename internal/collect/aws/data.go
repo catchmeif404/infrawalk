@@ -43,6 +43,9 @@ func (c *collector) databases(ctx context.Context, region string, api RDSAPI) {
 			attrs = observed.List(attrs, lang.AttrSubnets, subnets)
 			attrs = observed.List(attrs, lang.AttrSGs, sgs)
 			c.add(region, observed.Block{Kind: lang.KindDatabase, Label: arn, Attrs: attrs})
+			if db.Endpoint != nil {
+				c.host(aws.ToString(db.Endpoint.Address), arn)
+			}
 		}
 		if marker = out.Marker; marker == nil {
 			return
@@ -78,6 +81,9 @@ func (c *collector) caches(ctx context.Context, region string, api ElastiCacheAP
 		rg := aws.ToString(cl.ReplicationGroupId)
 		if rg == "" {
 			c.cacheBlock(region, aws.ToString(cl.ARN), aws.ToString(cl.CacheClusterId), aws.ToString(cl.Engine), aws.ToString(cl.EngineVersion), aws.ToString(cl.CacheNodeType), cl, groups)
+			if e := cl.ConfigurationEndpoint; e != nil {
+				c.host(aws.ToString(e.Address), aws.ToString(cl.ARN))
+			}
 			continue
 		}
 		if _, seen := firstMember[rg]; !seen {
@@ -96,6 +102,16 @@ func (c *collector) caches(ctx context.Context, region string, api ElastiCacheAP
 			id := aws.ToString(rg.ReplicationGroupId)
 			member := firstMember[id]
 			c.cacheBlock(region, aws.ToString(rg.ARN), id, aws.ToString(rg.Engine), aws.ToString(member.EngineVersion), aws.ToString(rg.CacheNodeType), member, groups)
+			if e := rg.ConfigurationEndpoint; e != nil {
+				c.host(aws.ToString(e.Address), aws.ToString(rg.ARN))
+			}
+			for _, ng := range rg.NodeGroups {
+				for _, e := range []*ectypes.Endpoint{ng.PrimaryEndpoint, ng.ReaderEndpoint} {
+					if e != nil {
+						c.host(aws.ToString(e.Address), aws.ToString(rg.ARN))
+					}
+				}
+			}
 		}
 		if marker = out.Marker; marker == nil {
 			return
