@@ -19,7 +19,7 @@ approves making it public. The workspace guide (`../CLAUDE.md`) applies on top. 
 
 | Path | What |
 |---|---|
-| `cmd/infrawalk` | CLI (cobra): `validate`, `sync`, `plan`, `serve`; `mcp` follows |
+| `cmd/infrawalk` | CLI (cobra): `validate`, `sync`, `plan`, `serve`, `mcp` |
 | `internal/lang` | Block schema, file loading, decoding to typed values with source ranges |
 | `internal/model` | Merge observed + hand-written blocks by `aws_id`, resolve references, parents, targets |
 | `internal/secrets` | Credential patterns |
@@ -30,6 +30,9 @@ approves making it public. The workspace guide (`../CLAUDE.md`) applies on top. 
 | `internal/view` | Scene for the viewer: which box each resource sits in (account ⊃ VPC ⊃ tier ⊃ cluster), panels, one scene per target |
 | `internal/serve` | Read-only HTTP (GET only, CSP), `/api/scene`, SSE `/api/events`, embeds `dist/` |
 | `viewer/` | TypeScript + three.js + Vite; `npm run build` writes `internal/serve/dist` (committed, so `go install` works) |
+| `internal/syncer` | Shared sync run (sources → collector → observed files) for the CLI and MCP |
+| `internal/edit` | Safe edits of hand-written files (hclwrite; secret check; validate after write, roll back on new errors) |
+| `internal/mcpserver` | MCP tools over stdio (go-sdk); read tools, plan/sync, edit tools through `internal/edit` |
 | `internal/validate` | `validate` checks and text/JSON output; golden cases in `testdata/cases/<name>/` |
 | `examples/demo` | Fake example: hand-written files + `observed/` |
 
@@ -43,5 +46,6 @@ go run ./cmd/infrawalk validate examples/demo
 go run ./cmd/infrawalk serve examples/demo
 ```
 
-Status: stages 1–4 (language + `validate`, `sync`, `plan`, viewer) done 2026-12-16. Next: MCP.
+Status: stages 1–5 (language + `validate`, `sync`, `plan`, viewer, MCP) done 2026-12-16. Next: public release prep
+(owner approval needed to make the repo public).
 sync is tested with fake AWS responses only; never point it at an employer account from this repo.

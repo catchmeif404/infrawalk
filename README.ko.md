@@ -5,7 +5,8 @@
 
 [English](README.md)
 
-> 상태: 개발 초기입니다. 지금은 언어, `validate`, `sync`, `plan`, 3D 뷰어(`serve`)가 동작하고, MCP 서버가 다음 차례입니다.
+> 상태: 개발 초기입니다. 이 문서의 기능(언어, `validate`, `sync`, `plan`, 3D 뷰어, MCP 서버)은 모두 동작합니다. 가짜 AWS 응답으로
+> 시험했고, 실제 계정으로는 아직 시험하지 않았습니다.
 
 ## 특징
 
@@ -42,6 +43,11 @@ go run ./cmd/infrawalk validate examples/demo
 클러스터 ⊃ 서비스)를 누르면 안으로 들어가고, 리소스를 누르면 정보·보안 그룹 규칙·역할과 시크릿 이름·메모·연결(sync가
 추정한 근거 포함)이 보이며 연결된 리소스가 밝아집니다. `T`로 현재와 각 목표(target)를 바꿔 보고(삭제 빨강·이동 파랑·
 추가 노랑), `/`로 찾습니다. 파일이 바뀌면 화면이 다시 그려지고, 서버는 `GET`만 받는 읽기 전용입니다. 영어·한국어를 지원합니다.
+
+`claude mcp add infrawalk -- infrawalk mcp /경로`로 MCP 서버를 등록하면 AI가 지도를 읽고(`overview`·`list_resources`·
+`get_resource`), 검사·비교·동기화하고(`validate`·`plan`·`sync`), 이름·메모·묶음·연결·목표를 고칠 수 있습니다(`annotate`·
+`add_note`·`upsert_block`·`remove_block`·`add_move`). 고칠 때는 주석과 형식을 지키고, 비밀값처럼 보이는 값은 거부하며,
+observed 파일은 건드리지 않고, 검사를 깨뜨리는 수정은 되돌립니다.
 
 가짜 데이터로 만든 전체 예시는 [`examples/demo`](examples/demo)에 있습니다.
 
