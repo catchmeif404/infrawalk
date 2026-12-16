@@ -13,13 +13,15 @@ approves making it public. The workspace guide (`../CLAUDE.md`) applies on top. 
 - **Names, never secret values.** Secrets by name only, key IDs at most 8 characters; `internal/secrets` rejects
   anything that looks like a credential, and its diagnostics never echo the value.
 - **Web is read-only.** Edits go through files or MCP.
+- **Plugins only read and never hand over secrets.** Other providers are plugin executables (docs/PLUGINS.md);
+  tokens stay in environment variables named by `token_env`. Map onto shared kinds; do not add provider-only kinds.
 - Keep HCL as HCL: add blocks/attributes in `internal/lang/schema.go`, never new syntax.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `cmd/infrawalk` | CLI (cobra): `validate`, `sync`, `plan`, `serve`, `mcp` |
+| `cmd/infrawalk` | CLI (cobra): `validate`, `sync`, `plan`, `serve`, `mcp`, `plugins` |
 | `internal/lang` | Block schema, file loading, decoding to typed values with source ranges |
 | `internal/model` | Merge observed + hand-written blocks by `aws_id`, resolve references, parents, targets |
 | `internal/secrets` | Credential patterns |
@@ -33,6 +35,8 @@ approves making it public. The workspace guide (`../CLAUDE.md`) applies on top. 
 | `internal/syncer` | Shared sync run (sources → collector → observed files) for the CLI and MCP |
 | `internal/edit` | Safe edits of hand-written files (hclwrite; secret check; validate after write, roll back on new errors) |
 | `internal/mcpserver` | MCP tools over stdio (go-sdk); read tools, plan/sync, edit tools through `internal/edit` |
+| `plugin/` | Public SDK for collector plugins (protocol types, `Main`, GET-only `ReadOnlyClient`) |
+| `internal/pluginrun` | Finds `infrawalk-plugin-<type>` (INFRAWALK_PLUGIN_PATH, PATH), runs describe/collect, checks output against the schema |
 | `internal/validate` | `validate` checks and text/JSON output; golden cases in `testdata/cases/<name>/` |
 | `examples/demo` | Fake example: hand-written files + `observed/` |
 

@@ -1,0 +1,98 @@
+# Collector plugins
+
+`aws` is built into infrawalk. Everything else is read by a **plugin**: an executable named
+`infrawalk-plugin-<type>` that infrawalk runs for every `source "<type>" "<name>"` block. Plugins can be written
+in any language; Go plugins can use the [`plugin`](../plugin) package.
+
+```hcl
+source "cloudflare" "edge" {
+  token_env = "CLOUDFLARE_API_TOKEN"   # the NAME of the variable, never the token
+  config = {
+    account_id = "0123456789abcdef0123456789abcdef"
+  }
+}
+```
+
+```bash
+infrawalk plugins      # what is installed, and whether every source in this directory can run
+infrawalk sync         # runs aws and every plugin, writes observed/<type>.<account>.<scope>.iw.hcl
+```
+
+infrawalk looks in `$INFRAWALK_PLUGIN_PATH` first, then `PATH`.
+
+## Rules for plugins
+
+- **Read only.** Send only GET (or HEAD) requests. In Go, use `plugin.ReadOnlyClient`, which refuses anything else.
+- **Tokens stay in the environment.** Read the token from the variable `token_env` names (or your default). Ask
+  users for the narrowest read-only token the provider offers. Never print a token, and never put secret values,
+  environment variable values, connection strings or pre-signed URLs in the response: infrawalk checks every
+  value and refuses to write the files if one looks like a credential.
+- **Use the shared kinds.** Map resources onto infrawalk's kinds so maps work without the plugin installed:
+  `account` (with `provider`), `project`, `function`, `database`, `cache`, `kv`, `queue`, `bucket`, `dns_record`,
+  `external`, and `connection`. Attributes must exist in the schema (`internal/lang/schema.go`); `platform` says
+  which product it is (`d1`, `r2`, `cloudflare-workers`, ...).
+- **Labels are stable IDs** in the provider, unique per kind within the account. References between blocks (`account`,
+  `project`, connection `from`/`to`) are those labels as strings.
+- Progress and warnings go to **stderr**; partial failures (a permission missing for one product) belong in
+  `warnings`, not in a failed run.
+
+## Protocol (version 1)
+
+### `infrawalk-plugin-<type> describe`
+
+Prints a description:
+
+```json
+{
+  "protocol": 1,
+  "name": "cloudflare",
+  "version": "0.1.0",
+  "description": "Cloudflare: zones, DNS, Workers, D1, R2, KV, Queues, Pages (read-only)",
+  "token_env": "CLOUDFLARE_API_TOKEN",
+  "config": [{ "name": "account_id", "description": "Account to read", "required": false }]
+}
+```
+
+### `infrawalk-plugin-<type> collect`
+
+Reads a request on stdin:
+
+```json
+{ "protocol": 1, "source": { "name": "edge", "token_env": "CLOUDFLARE_API_TOKEN", "config": { "account_id": "…" } } }
+```
+
+Prints a response on stdout:
+
+```json
+{
+  "protocol": 1,
+  "account": "0123456789abcdef0123456789abcdef",
+  "files": [
+    {
+      "scope": "global",
+      "blocks": [
+        { "kind": "account", "label": "0123…", "attrs": [
+          { "name": "provider", "type": "string", "string": "cloudflare" },
+          { "name": "title", "type": "string", "string": "Demo" } ] },
+        { "kind": "function", "label": "api", "attrs": [
+          { "name": "account", "type": "string", "string": "0123…" },
+          { "name": "platform", "type": "string", "string": "cloudflare-workers" },
+          { "name": "secrets", "type": "list", "list": ["PAYMENT_KEY"] } ] },
+        { "kind": "connection", "label": "binding/api->orders", "attrs": [
+          { "name": "from", "type": "string", "string": "api" },
+          { "name": "to", "type": "string", "string": "4b1e…" },
+          { "name": "kind", "type": "string", "string": "sql" },
+          { "name": "via", "type": "string", "string": "binding" } ] }
+      ]
+    }
+  ],
+  "warnings": ["queues: the token cannot read Queues"]
+}
+```
+
+Value types: `string`, `bool`, `number`, `list` (of strings) and `map` (of strings). A non-zero exit status with a
+message on stderr fails the source; infrawalk shows the message.
+
+infrawalk checks the response before writing anything: protocol version, known kinds (no `system`, `note` or
+`target`), attributes allowed for the kind with the right type, no `aws_id`, unique labels, and file-name-safe
+`account` and `scope`. Then the usual secret check runs.

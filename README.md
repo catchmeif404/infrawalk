@@ -97,6 +97,12 @@ services use. It infers connections from security group references, NAT IPs, loa
 records. Secrets are recorded by name only. IAM policy, OIDC setup and what sync can see:
 [`docs/aws`](docs/aws/README.md).
 
+## Other providers: plugins
+
+AWS is built in. Other providers are read by plugins, executables named `infrawalk-plugin-<type>` that infrawalk
+runs for `source "<type>"` blocks; tokens stay in environment variables (`token_env`). See
+[docs/PLUGINS.md](docs/PLUGINS.md) for the protocol and the rules (read-only, no secret values, shared kinds).
+
 ## Plan
 
 ```bash
