@@ -5,6 +5,7 @@
       "Sid": "InfrawalkSyncReadOnly",
       "Effect": "Allow",
       "Action": [
+        "cloudfront:ListDistributions",
         "ec2:DescribeNatGateways",
         "ec2:DescribeRouteTables",
         "ec2:DescribeSecurityGroups",
@@ -23,6 +24,8 @@
         "elasticloadbalancing:DescribeRules",
         "iam:ListAccountAliases",
         "iam:ListRoles",
+        "lambda:ListEventSourceMappings",
+        "lambda:ListFunctions",
         "rds:DescribeDBInstances",
         "resource-explorer-2:GetDefaultView",
         "resource-explorer-2:ListResources",
@@ -33,6 +36,19 @@
         "tag:GetResources"
       ],
       "Resource": "*"
+    },
+    {
+      "Sid": "InfrawalkSyncApiGatewayReadOnly",
+      "Effect": "Allow",
+      "Action": [
+        "apigateway:GET"
+      ],
+      "Resource": [
+        "arn:aws:apigateway:*::/restapis",
+        "arn:aws:apigateway:*::/restapis/*/resources",
+        "arn:aws:apigateway:*::/apis",
+        "arn:aws:apigateway:*::/apis/*/integrations"
+      ]
     }
   ]
 }

@@ -9,11 +9,15 @@ package aws
 import (
 	"context"
 
+	"github.com/aws/aws-sdk-go-v2/service/apigateway"
+	"github.com/aws/aws-sdk-go-v2/service/apigatewayv2"
+	"github.com/aws/aws-sdk-go-v2/service/cloudfront"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/aws/aws-sdk-go-v2/service/ecs"
 	"github.com/aws/aws-sdk-go-v2/service/elasticache"
 	elbv2 "github.com/aws/aws-sdk-go-v2/service/elasticloadbalancingv2"
 	"github.com/aws/aws-sdk-go-v2/service/iam"
+	"github.com/aws/aws-sdk-go-v2/service/lambda"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
 	"github.com/aws/aws-sdk-go-v2/service/resourceexplorer2"
 	"github.com/aws/aws-sdk-go-v2/service/resourcegroupstaggingapi"
@@ -77,6 +81,31 @@ type IAMAPI interface {
 	ListAccountAliases(context.Context, *iam.ListAccountAliasesInput, ...func(*iam.Options)) (*iam.ListAccountAliasesOutput, error)
 }
 
+// LambdaAPI reads functions (with their VPC and environment) and their triggers.
+// Environment values are matched against known resources in memory and never
+// written down.
+type LambdaAPI interface {
+	ListFunctions(context.Context, *lambda.ListFunctionsInput, ...func(*lambda.Options)) (*lambda.ListFunctionsOutput, error)
+	ListEventSourceMappings(context.Context, *lambda.ListEventSourceMappingsInput, ...func(*lambda.Options)) (*lambda.ListEventSourceMappingsOutput, error)
+}
+
+// APIGatewayAPI reads REST APIs and what their methods integrate with.
+type APIGatewayAPI interface {
+	GetRestApis(context.Context, *apigateway.GetRestApisInput, ...func(*apigateway.Options)) (*apigateway.GetRestApisOutput, error)
+	GetResources(context.Context, *apigateway.GetResourcesInput, ...func(*apigateway.Options)) (*apigateway.GetResourcesOutput, error)
+}
+
+// APIGatewayV2API reads HTTP and WebSocket APIs and their integrations.
+type APIGatewayV2API interface {
+	GetApis(context.Context, *apigatewayv2.GetApisInput, ...func(*apigatewayv2.Options)) (*apigatewayv2.GetApisOutput, error)
+	GetIntegrations(context.Context, *apigatewayv2.GetIntegrationsInput, ...func(*apigatewayv2.Options)) (*apigatewayv2.GetIntegrationsOutput, error)
+}
+
+// CloudFrontAPI reads distributions and their origins.
+type CloudFrontAPI interface {
+	ListDistributions(context.Context, *cloudfront.ListDistributionsInput, ...func(*cloudfront.Options)) (*cloudfront.ListDistributionsOutput, error)
+}
+
 // ResourceExplorerAPI lists every resource through the region's default view.
 type ResourceExplorerAPI interface {
 	GetDefaultView(context.Context, *resourceexplorer2.GetDefaultViewInput, ...func(*resourceexplorer2.Options)) (*resourceexplorer2.GetDefaultViewOutput, error)
@@ -95,12 +124,15 @@ type STSAPI interface {
 
 // RegionalClients are the clients of one region.
 type RegionalClients struct {
-	Region      string
-	EC2         EC2API
-	ECS         ECSAPI
-	ELBv2       ELBv2API
-	RDS         RDSAPI
-	ElastiCache ElastiCacheAPI
+	Region       string
+	EC2          EC2API
+	ECS          ECSAPI
+	ELBv2        ELBv2API
+	RDS          RDSAPI
+	ElastiCache  ElastiCacheAPI
+	Lambda       LambdaAPI
+	APIGateway   APIGatewayAPI
+	APIGatewayV2 APIGatewayV2API
 	// Explorer and Tagging list the resources no other client reads.
 	Explorer ResourceExplorerAPI
 	Tagging  TaggingAPI
@@ -114,5 +146,6 @@ type Clients struct {
 	// S3 lists buckets; S3ForRegion reads one bucket's settings in its region.
 	S3          S3API
 	S3ForRegion func(region string) S3API
+	CloudFront  CloudFrontAPI
 	Regions     []RegionalClients
 }

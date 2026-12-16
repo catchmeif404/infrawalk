@@ -55,6 +55,18 @@ type collector struct {
 	connNames map[string]int
 	// short: AWS ID -> readable name for connection labels.
 	short map[string]string
+
+	// hosts: host name -> resource it reaches (load balancers, databases,
+	// caches, buckets, distributions, APIs).
+	hosts map[string]string
+	// names: queue, table, bucket and function names and queue URLs -> ID.
+	names map[string]string
+	// pending links found while reading, resolved by resolveLinks.
+	pending, pendingFrom []pendingLink
+	// env holds environment variables in memory only, for matching.
+	env []envVar
+	// pairs: "from\x00to" -> the connection block already written.
+	pairs map[string]linkRef
 }
 
 type sgRule struct {
@@ -78,6 +90,7 @@ func Collect(ctx context.Context, c Clients) (Result, error) {
 		natByIP: map[string]string{}, serviceByTargetGroup: map[string]string{}, lbByDNS: map[string]string{},
 		regionOf: map[string]string{}, usedRoles: map[string]bool{}, albForwards: map[string][]albForward{},
 		conns: map[string][]observed.Block{}, connNames: map[string]int{}, short: map[string]string{},
+		hosts: map[string]string{}, names: map[string]string{}, pairs: map[string]linkRef{},
 	}
 
 	var regions []string
@@ -87,11 +100,13 @@ func Collect(ctx context.Context, c Clients) (Result, error) {
 	}
 	col.accountBlock(ctx, c.IAM, regions)
 	col.buckets(ctx, c.S3, c.S3ForRegion, regions)
+	col.distributions(ctx, c.CloudFront)
 	col.dns(ctx, c.Route53)
 	col.roles(ctx, c.IAM)
 	col.inventory(ctx, c.Regions)
 	col.inferSecurityGroups()
 	col.inferLoadBalancers()
+	col.resolveLinks()
 
 	res := Result{Account: col.account, Warnings: col.warnings}
 	scopes := append([]string{observed.GlobalScope}, regions...)
@@ -148,6 +163,15 @@ func (c *collector) region(ctx context.Context, rc RegionalClients) {
 	if rc.ElastiCache != nil {
 		c.caches(ctx, r, rc.ElastiCache)
 	}
+	if rc.Lambda != nil {
+		c.lambdas(ctx, r, rc.Lambda)
+	}
+	if rc.APIGateway != nil {
+		c.restAPIs(ctx, r, rc.APIGateway)
+	}
+	if rc.APIGatewayV2 != nil {
+		c.httpAPIs(ctx, r, rc.APIGatewayV2)
+	}
 }
 
 // useSGs records that resource id uses these security groups.
@@ -173,6 +197,9 @@ func (c *collector) connection(scope string, from, to string, kind string, via s
 	attrs = observed.Str(attrs, lang.AttrVia, via)
 	attrs = observed.Str(attrs, "evidence", evidence)
 	c.conns[scope] = append(c.conns[scope], observed.Block{Kind: lang.KindConnection, Label: label, Attrs: attrs})
+	if _, seen := c.pairs[from+"\x00"+to]; !seen {
+		c.pairs[from+"\x00"+to] = linkRef{scope: scope, index: len(c.conns[scope]) - 1}
+	}
 }
 
 // shortID is the readable tail of an ARN or ID: service/core/api -> api.

@@ -27,6 +27,7 @@ func TestReadOnlyAPIs(t *testing.T) {
 		reflect.TypeFor[EC2API](), reflect.TypeFor[ECSAPI](), reflect.TypeFor[ELBv2API](), reflect.TypeFor[RDSAPI](),
 		reflect.TypeFor[ElastiCacheAPI](), reflect.TypeFor[S3API](), reflect.TypeFor[Route53API](), reflect.TypeFor[IAMAPI](),
 		reflect.TypeFor[STSAPI](), reflect.TypeFor[ResourceExplorerAPI](), reflect.TypeFor[TaggingAPI](),
+		reflect.TypeFor[LambdaAPI](), reflect.TypeFor[APIGatewayAPI](), reflect.TypeFor[APIGatewayV2API](), reflect.TypeFor[CloudFrontAPI](),
 	}
 	for _, api := range apis {
 		for i := range api.NumMethod() {
@@ -229,11 +230,20 @@ var iamActionPrefix = map[reflect.Type]string{
 	reflect.TypeFor[IAMAPI]():              "iam",
 	reflect.TypeFor[ResourceExplorerAPI](): "resource-explorer-2",
 	reflect.TypeFor[TaggingAPI]():          "tag",
+	reflect.TypeFor[LambdaAPI]():           "lambda",
+	reflect.TypeFor[CloudFrontAPI]():       "cloudfront",
+	reflect.TypeFor[APIGatewayAPI]():       "apigateway",
+	reflect.TypeFor[APIGatewayV2API]():     "apigateway",
 }
 
 var iamActionName = map[string]string{
 	"s3:ListBuckets":          "s3:ListAllMyBuckets",
 	"s3:GetPublicAccessBlock": "s3:GetBucketPublicAccessBlock",
+	// API Gateway authorizes reads with one action per HTTP verb.
+	"apigateway:GetRestApis":     "apigateway:GET",
+	"apigateway:GetResources":    "apigateway:GET",
+	"apigateway:GetApis":         "apigateway:GET",
+	"apigateway:GetIntegrations": "apigateway:GET",
 }
 
 // TestPolicyMatchesCode keeps docs/aws/readonly-policy.json in step with the

@@ -37,6 +37,9 @@ var deepTypes = []string{
 	"s3:bucket", "s3",
 	"route53:hostedzone",
 	"iam:role",
+	// Lambda, CloudFront and API Gateway are read in depth too, but with the
+	// same ARNs, so the inventory skips the ones already read (and still
+	// lists them when the role cannot read them in depth).
 }
 
 // noiseTypes would crowd the map without telling how the system is built.

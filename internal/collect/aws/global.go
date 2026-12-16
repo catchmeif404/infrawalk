@@ -70,7 +70,12 @@ func (c *collector) buckets(ctx context.Context, api S3API, forRegion func(strin
 					attrs = observed.Bool(attrs, "public_access_blocked", blocked)
 				}
 			}
-			c.add(global, observed.Block{Kind: lang.KindBucket, Label: "arn:aws:s3:::" + name, Attrs: attrs})
+			arn := "arn:aws:s3:::" + name
+			c.add(global, observed.Block{Kind: lang.KindBucket, Label: arn, Attrs: attrs})
+			c.host(name+".s3.amazonaws.com", arn)
+			if region != "" {
+				c.host(name+".s3."+region+".amazonaws.com", arn)
+			}
 		}
 		if token = out.ContinuationToken; token == nil {
 			return
@@ -153,7 +158,7 @@ func (c *collector) records(ctx context.Context, api Route53API, z r53types.Host
 			attrs = observed.Str(attrs, "zone", aws.ToString(z.Name))
 			attrs = observed.Str(attrs, "record", name)
 			attrs = observed.Str(attrs, "type", string(r.Type))
-			if lb, ok := c.lbByDNS[normalizeDNS(target)]; ok {
+			if lb, ok := c.hosts[normalizeDNS(target)]; ok {
 				attrs = observed.Str(attrs, "points_to", lb)
 				c.connection(global, label, lb, "dns", "dns", name+" → "+normalizeDNS(target))
 			} else {
