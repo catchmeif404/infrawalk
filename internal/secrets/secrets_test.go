@@ -6,7 +6,7 @@ func TestFind(t *testing.T) {
 	// Test strings are built at run time so the source file itself does not
 	// look like it holds credentials to secret scanners.
 	akid := "AKIA" + "ABCDEFGHIJKLMNOP"
-	secret := "wJalrXUtnFEMI/K7MDENG/bPxRfiCY" + "EXAMPLEKEY"
+	secret := "wJalrXUtnFEMI/K7MDENG/bPxRfiCY" + "EXAMPLEKEY" // AWS documentation example key. gitleaks:allow
 	cases := []struct {
 		name string
 		in   string
