@@ -252,7 +252,7 @@ func (d *decoder) source(b *hcl.Block) (Source, hcl.Diagnostics) {
 	}
 	if v, ok := body.Attrs[AttrToken]; ok && !envNamePattern.MatchString(v.Str) {
 		diags = append(diags, &hcl.Diagnostic{Severity: hcl.DiagError, Summary: "Invalid token_env",
-			Detail: "token_env is the NAME of an environment variable that holds the token (like CLOUDFLARE_API_TOKEN), never the token itself.",
+			Detail:  "token_env is the NAME of an environment variable that holds the token (like CLOUDFLARE_API_TOKEN), never the token itself.",
 			Subject: v.Range.Ptr()})
 	}
 	return s, diags

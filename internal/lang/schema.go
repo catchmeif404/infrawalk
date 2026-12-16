@@ -267,6 +267,7 @@ func resource(kind Kind, parents []Parent, parentRequired bool, attrs []AttrSpec
 
 var sgList = AttrSpec{Name: AttrSGs, Type: TypeRefList, RefKinds: []Kind{KindSecurityGroup}}
 var subnetList = AttrSpec{Name: AttrSubnets, Type: TypeRefList, RefKinds: []Kind{KindSubnet}}
+
 // Parent choices used by several kinds.
 var (
 	inAccount = Parent{Attr: AttrAccount, Kinds: []Kind{KindAccount}}
