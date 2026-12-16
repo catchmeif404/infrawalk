@@ -1,0 +1,47 @@
+# AWS access for `infrawalk sync`
+
+`sync` only reads. It calls the operations in [`readonly-policy.json`](readonly-policy.json) and nothing else;
+a test in `internal/collect/aws` fails if the code and this policy drift apart, and another fails if any
+operation the collector can reach is not a `Describe*`, `List*` or `Get*` call.
+
+No long-lived keys are needed.
+
+## Locally: an SSO profile
+
+1. Create a role (or an IAM Identity Center permission set) with `readonly-policy.json`.
+2. Add a profile for it to `~/.aws/config` and sign in with `aws sso login --profile <name>`.
+3. Put the profile name in your `source "aws"` block:
+
+```hcl
+source "aws" "prod" {
+  profile = "prod-infrawalk-readonly"
+  regions = ["ap-northeast-2", "us-east-1"]
+}
+```
+
+`role_arn` in the same block makes sync assume that role on top of the profile (useful when one SSO login
+reaches several accounts).
+
+## In CI: GitHub Actions OIDC
+
+The same idea Terraform Cloud uses with `app.terraform.io`: the workflow gets a short-lived token from GitHub,
+and AWS trades it for read-only credentials.
+
+1. In IAM, add the identity provider `token.actions.githubusercontent.com` (audience `sts.amazonaws.com`).
+2. Create a role with `readonly-policy.json` and the trust policy in
+   [`github-oidc-trust.json`](github-oidc-trust.json). Replace the account ID and the `sub` condition with
+   your repository and branch.
+3. In the workflow, give the job `permissions: id-token: write`, run
+   `aws-actions/configure-aws-credentials` with `role-to-assume`, then run
+   `infrawalk sync --env-credentials` so the profile in the `source` block is ignored.
+
+## What sync can see, and what it writes down
+
+- `ecs:DescribeTaskDefinition` returns container definitions, including plain environment variable values.
+  sync never writes environment variables to the observed files (only image, role names and secret
+  *names*), but the role can read them. Keep secrets in Secrets Manager or SSM Parameter Store.
+- Secrets are written by name (Secrets Manager names without the random suffix, SSM parameter paths).
+- Only `A`, `AAAA` and `CNAME` records are kept; `TXT` records often hold verification tokens.
+- Only roles that ECS services use, or that an OIDC provider can assume, are kept. Policies are never read.
+- Before writing, every value goes through the same credential check as `infrawalk validate`; if anything
+  looks like a secret, nothing is written.

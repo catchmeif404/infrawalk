@@ -5,8 +5,8 @@ inside boxes (account ⊃ VPC ⊃ subnet ⊃ cluster ⊃ service).
 
 [한국어](README.ko.md)
 
-> Status: early development. The language and `infrawalk validate` work today; `sync`, `plan`, the 3D viewer
-> and the MCP server are next.
+> Status: early development. The language, `infrawalk validate` and `infrawalk sync` work today; `plan`, the
+> 3D viewer and the MCP server are next.
 
 ## Why
 
@@ -76,6 +76,26 @@ No vpc named "mian". Did you mean "main"?
 
 `infrawalk validate --format json` prints the same diagnostics for CI and tools. Exit code 0 means valid
 (warnings allowed), 1 means errors.
+
+## Sync AWS
+
+```hcl
+source "aws" "prod" {
+  profile = "prod-infrawalk-readonly"   # an SSO profile with the read-only policy
+  regions = ["ap-northeast-2"]
+}
+```
+
+```bash
+infrawalk sync            # rewrites observed/<account>.<region>.iw.hcl, then validates
+infrawalk sync --env-credentials   # in CI, with GitHub Actions OIDC
+```
+
+sync reads VPCs, subnets (public or private from their route tables), NAT gateways, security groups, ECS
+clusters and services, load balancers and their rules, RDS, ElastiCache, S3, Route 53 and the IAM roles
+services use. It infers connections from security group references, NAT IPs, load balancer rules and DNS
+records. Secrets are recorded by name only. IAM policy, OIDC setup and what sync can see:
+[`docs/aws`](docs/aws/README.md).
 
 ## Files
 
