@@ -48,10 +48,23 @@ func Load(dir string) (*Config, hcl.Diagnostics) {
 		diags = append(diags, d.file(f, false)...)
 	}
 
-	obsDir := filepath.Join(dir, cfg.ObservedDir)
+	diags = append(diags, d.observedDir(parser, filepath.Join(dir, cfg.ObservedDir))...)
+	return cfg, diags
+}
+
+// LoadObserved reads only an observed directory, such as a fresh sync kept in
+// a temporary directory for `plan --refresh`.
+func LoadObserved(dir string) (*Config, hcl.Diagnostics) {
+	cfg := &Config{Dir: dir, Files: map[string]*hcl.File{}}
+	d := &decoder{cfg: cfg}
+	return cfg, d.observedDir(hclparse.NewParser(), dir)
+}
+
+func (d *decoder) observedDir(parser *hclparse.Parser, obsDir string) hcl.Diagnostics {
+	var diags hcl.Diagnostics
 	observed, err := listFiles(obsDir)
 	if err != nil && !os.IsNotExist(err) {
-		return cfg, diags.Append(&hcl.Diagnostic{Severity: hcl.DiagError, Summary: "Cannot read observed directory", Detail: err.Error()})
+		return diags.Append(&hcl.Diagnostic{Severity: hcl.DiagError, Summary: "Cannot read observed directory", Detail: err.Error()})
 	}
 	for _, path := range observed {
 		f, pd := parser.ParseHCLFile(path)
@@ -59,10 +72,10 @@ func Load(dir string) (*Config, hcl.Diagnostics) {
 		if f == nil {
 			continue
 		}
-		cfg.Files[path] = f
+		d.cfg.Files[path] = f
 		diags = append(diags, d.file(f, true)...)
 	}
-	return cfg, diags
+	return diags
 }
 
 func listFiles(dir string) ([]string, error) {
