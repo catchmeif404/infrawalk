@@ -37,6 +37,11 @@ const (
 	KindFunction Kind = "function"
 	KindKV       Kind = "kv"
 	KindQueue    Kind = "queue"
+	// KindResource is any other cloud resource: sync lists it (with its
+	// type, like "dynamodb:table" or "cloudfront:distribution") but does not
+	// know where it sits or what it talks to. People (or an AI through MCP)
+	// place it with a parent attribute and connect it with connections.
+	KindResource Kind = "resource"
 )
 
 // ProviderAWS is the provider of an account block without a provider attribute.
@@ -361,7 +366,7 @@ var Specs = []KindSpec{
 	resource(KindRole, []Parent{inAccount}, false, []AttrSpec{
 		{Name: "trusted_by", Type: TypeStringList},
 	}),
-	resource(KindFunction, []Parent{inProject, inAccount, inCluster}, false, []AttrSpec{
+	resource(KindFunction, []Parent{inProject, inAccount, inCluster, inVPC, inSubnet}, false, []AttrSpec{
 		platformAttr,
 		{Name: "runtime", Type: TypeString},
 		{Name: "status", Type: TypeString},
@@ -374,6 +379,12 @@ var Specs = []KindSpec{
 	}),
 	resource(KindQueue, []Parent{inProject, inAccount, inVPC}, false, []AttrSpec{
 		platformAttr,
+	}),
+	resource(KindResource, []Parent{inAccount, inProject, inVPC, inSubnet, inCluster}, false, []AttrSpec{
+		{Name: "type", Type: TypeString},
+		platformAttr,
+		{Name: "region", Type: TypeString},
+		{Name: "status", Type: TypeString},
 	}),
 	resource(KindExternal, nil, false, []AttrSpec{
 		{Name: AttrProv, Type: TypeString},

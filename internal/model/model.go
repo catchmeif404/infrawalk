@@ -43,6 +43,9 @@ type Node struct {
 	DeclRange hcl.Range
 	// failed names attributes that were written but did not decode.
 	failed map[string]bool
+	// declared names attributes a hand-written block set on a synced
+	// resource; a parent set there wins over the synced one.
+	declared map[string]bool
 	// skipParentCheck is set when the node is already reported as broken.
 	skipParentCheck bool
 }
