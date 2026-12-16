@@ -130,6 +130,20 @@ func TestEditTools(t *testing.T) {
 	if res.IsError || !e.Created || e.File != "annotations.iw.hcl" {
 		t.Fatalf("annotate: %s %+v", text(res), e)
 	}
+	// A resource sync only listed is moved into its VPC; a box it cannot sit in is refused.
+	const table = "arn:aws:dynamodb:ap-northeast-2:111122223333:table/demo-carts"
+	_, res = call[EditOutput](t, cs, "annotate", map[string]any{"id": table, "name": "carts", "in": "cluster.core"})
+	if !res.IsError || !strings.Contains(text(res), "cannot sit in a cluster") {
+		t.Errorf("wrong box was accepted: %s", text(res))
+	}
+	_, res = call[EditOutput](t, cs, "annotate", map[string]any{"id": table, "name": "carts", "title": "Carts", "in": "vpc.main"})
+	if res.IsError {
+		t.Fatalf("annotate in: %s", text(res))
+	}
+	placed, _ := call[Resource](t, cs, "get_resource", map[string]any{"ref": "database.carts"})
+	if !strings.HasPrefix(placed.Box, "vpc.main") {
+		t.Errorf("carts box %q, want one inside vpc.main", placed.Box)
+	}
 	_, res = call[EditOutput](t, cs, "add_note", map[string]any{"name": "edge-tls", "on": "load_balancer.edge", "text": "TLS ends here; certs renew via ACM."})
 	if res.IsError {
 		t.Fatalf("add_note: %s", text(res))
