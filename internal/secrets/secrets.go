@@ -28,6 +28,8 @@ var rules = []rule{
 	{name: "private key", re: regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`)},
 	{name: "GitHub token", re: regexp.MustCompile(`\b(ghp|gho|ghs|ghu|ghr|github_pat)_[A-Za-z0-9_]{20,}`)},
 	{name: "Slack token", re: regexp.MustCompile(`\bxox[abprs]-[A-Za-z0-9-]{10,}`)},
+	{name: "Supabase access token", re: regexp.MustCompile(`\bsbp_[a-f0-9]{40}\b`)},
+	{name: "Supabase secret key", re: regexp.MustCompile(`\bsb_secret_[A-Za-z0-9_-]{20,}`)},
 	{name: "JWT", re: regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}`)},
 	{name: "pre-signed URL", re: regexp.MustCompile(`(?i)X-Amz-(Signature|Credential)=`)},
 }
