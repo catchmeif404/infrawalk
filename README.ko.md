@@ -5,7 +5,7 @@
 
 [English](README.md)
 
-> 상태: 개발 초기입니다. 지금은 언어, `infrawalk validate`, `infrawalk sync`가 동작하고, `plan`·3D 뷰어·MCP 서버가 다음 차례입니다.
+> 상태: 개발 초기입니다. 지금은 언어, `validate`, `sync`, `plan`이 동작하고, 3D 뷰어와 MCP 서버가 다음 차례입니다.
 
 ## 특징
 
@@ -32,6 +32,11 @@ go run ./cmd/infrawalk validate examples/demo
 `infrawalk sync`는 `source "aws"` 블록의 프로필(SSO)로 계정을 읽어 `observed/`를 다시 씁니다. CI에서는
 `--env-credentials`로 GitHub Actions OIDC 자격 증명을 씁니다. 필요한 IAM 권한과 OIDC 설정은
 [`docs/aws`](docs/aws/README.md)에 있습니다.
+
+`infrawalk plan`은 직접 쓴 파일을 마지막 sync와 비교해 AWS에서 사라진 이름과 깨진 메모·연결을 보여 주고,
+`--refresh`를 붙이면 지금 AWS를 다시 읽어 마지막 sync 이후 바뀐 점(추가·삭제·변경)을 보여 줍니다(파일은 쓰지 않음).
+종료 코드 0은 변경 없음, 2는 변경 있음, 1은 오류입니다. 매일 아침 plan을 돌려 바뀌면 PR을 여는 예시는
+[`docs/aws/github-actions-sync.yml`](docs/aws/github-actions-sync.yml)에 있습니다.
 
 가짜 데이터로 만든 전체 예시는 [`examples/demo`](examples/demo)에 있습니다.
 

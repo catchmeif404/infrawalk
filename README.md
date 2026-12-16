@@ -5,8 +5,8 @@ inside boxes (account ⊃ VPC ⊃ subnet ⊃ cluster ⊃ service).
 
 [한국어](README.ko.md)
 
-> Status: early development. The language, `infrawalk validate` and `infrawalk sync` work today; `plan`, the
-> 3D viewer and the MCP server are next.
+> Status: early development. The language, `validate`, `sync` and `plan` work today; the 3D viewer and the MCP
+> server are next.
 
 ## Why
 
@@ -96,6 +96,27 @@ clusters and services, load balancers and their rules, RDS, ElastiCache, S3, Rou
 services use. It infers connections from security group references, NAT IPs, load balancer rules and DNS
 records. Secrets are recorded by name only. IAM policy, OIDC setup and what sync can see:
 [`docs/aws`](docs/aws/README.md).
+
+## Plan
+
+```bash
+infrawalk plan             # hand-written files vs the last sync: names whose aws_id is gone, broken notes
+infrawalk plan --refresh   # also AWS now vs the last sync, without writing anything
+```
+
+```
+AWS now, compared with the last sync:
+  + bucket "demo-new-111122223333"
+  - cache "demo-sessions"
+  ~ security_group "demo-data"
+      + inbound { cidr="0.0.0.0/0" ports="5432" protocol="tcp" }
+  ~ database.main
+      version: "16.4" → "16.6"
+```
+
+Exit code 0 means no changes, 2 means changes (like `terraform plan -detailed-exitcode`), 1 means errors.
+[`docs/aws/github-actions-sync.yml`](docs/aws/github-actions-sync.yml) runs it every morning and opens a pull
+request when AWS changed.
 
 ## Files
 

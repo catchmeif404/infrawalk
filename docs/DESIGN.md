@@ -279,7 +279,7 @@ infrawalk/
 | --- | --- | --- |
 | **1 (완료 2026-12-16)** | HCL 해석기 + 블록 스키마 + 예시 HCL + `validate` | `infrawalk validate examples/demo` 통과, 오류 사례 20개 golden 테스트 통과 |
 | **2 (완료 2026-12-16)** | `sync`(AWS 수집기) + observed 쓰기 + 읽기 전용 테스트 + IAM 정책·OIDC 예시 | 가짜 AWS 응답으로 observed 생성·validate 통과, 정책-코드 일치 테스트. 실제 계정 시험은 개인 테스트 계정이 생기면 |
-| 3 | `plan` | 드리프트 사례 테스트, 종료 코드 2 |
+| **3 (완료 2026-12-16)** | `plan` | 드리프트·빠진 이름·깨진 메모 golden 테스트, 종료 코드 2, 매일 plan→PR 워크플로 예시 |
 | 4 | `serve` + 뷰어 | 예시 데이터로 탐색·현재/목표 전환 |
 | 5 | `mcp` | 주석 보존 편집 테스트 |
 | 6 | 공개 준비 | README(EN·KO), 비밀값 기록 검사, GitHub 공개 전환(대표 승인) |
