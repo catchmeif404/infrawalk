@@ -225,31 +225,67 @@ func (b *builder) resolveNode(sc *scope, n *Node) {
 		b.resolveNested(sc, nb, spec.Nested)
 	}
 
-	if spec.ParentAttr != "" {
-		if keys := n.Refs[spec.ParentAttr]; len(keys) == 1 {
+	// The first parent attribute that resolved places the node. Hand-written
+	// blocks must set only one; a synced block named by a person keeps the
+	// synced parent unless the person set the same attribute.
+	var setAttrs []string
+	for _, attr := range spec.ParentAttrs() {
+		keys := n.Refs[attr]
+		if len(keys) != 1 {
+			continue
+		}
+		setAttrs = append(setAttrs, attr)
+		if !n.HasParent {
 			n.Parent, n.HasParent = keys[0], true
 		}
 	}
+	if len(setAttrs) > 1 && n.Origin == OriginDeclared {
+		b.errorf(n.DeclRange, "Too many parents", "%s %q sets %s; set only one, the box it sits in.", n.Kind, n.Name, strings.Join(setAttrs, " and "))
+	}
 	if spec.ParentRequired && !n.HasParent && !n.skipParentCheck {
-		if _, hasRef := n.Attrs[spec.ParentAttr]; hasRef || n.failed[spec.ParentAttr] {
-			return // the reference itself was reported
+		for _, attr := range spec.ParentAttrs() {
+			if _, hasRef := n.Attrs[attr]; hasRef || n.failed[attr] {
+				return // the reference itself was reported
+			}
 		}
+		first := spec.Parents[0]
+		where, how := parentWords(spec)
 		if n.Origin == OriginDeclared && n.AwsID != "" {
 			b.warnf(n.DeclRange, "Not placed yet",
-				"%s %q has aws_id but no %s, and no observed resource has that ID yet. Run `infrawalk sync`, or set %s = %s.<name>.",
-				n.Kind, n.Name, spec.ParentAttr, spec.ParentAttr, spec.ParentKinds[0])
+				"%s %q has aws_id but no %s, and no observed resource has that ID yet. Run `infrawalk sync`, or set %s.",
+				n.Kind, n.Name, first.Attr, how)
 			return
 		}
 		if n.Origin != OriginDeclared {
 			b.warnf(n.DeclRange, "Not placed",
-				"sync could not tell which %s %s %q is in, so it is shown at account level. Give it a name with aws_id and set %s = %s.<name> to place it.",
-				spec.ParentKinds[0], n.Kind, n.Name, spec.ParentAttr, spec.ParentKinds[0])
+				"sync could not tell which %s %s %q is in, so it is shown at account level. Give it a name with aws_id and set %s to place it.",
+				first.Kinds[0], n.Kind, n.Name, how)
 			return
 		}
-		b.errorf(n.DeclRange, "Missing "+spec.ParentAttr,
-			"%s %q must be inside a %s: set %s = %s.<name>, or set aws_id so the synced resource places it.",
-			n.Kind, n.Name, spec.ParentKinds[0], spec.ParentAttr, spec.ParentKinds[0])
+		b.errorf(n.DeclRange, "Missing "+first.Attr,
+			"%s %q must be inside %s: set %s, or set aws_id so the synced resource places it.",
+			n.Kind, n.Name, where, how)
 	}
+}
+
+// parentWords describes where a kind can sit: "a vpc, a project or an
+// account" and "vpc = vpc.<name>, project = project.<name> or ...".
+func parentWords(spec lang.KindSpec) (string, string) {
+	var where, how []string
+	for _, p := range spec.Parents {
+		for _, k := range p.Kinds {
+			where = append(where, article(string(k))+" "+string(k))
+			how = append(how, fmt.Sprintf("%s = %s.<name>", p.Attr, k))
+		}
+	}
+	return joinOr(where), joinOr(how)
+}
+
+func joinOr(items []string) string {
+	if len(items) <= 1 {
+		return strings.Join(items, "")
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " or " + items[len(items)-1]
 }
 
 func (b *builder) resolveNested(sc *scope, nb lang.Nested, specs []lang.NestedSpec) {
@@ -421,11 +457,11 @@ func (b *builder) target(t lang.Target) Target {
 			continue
 		}
 		spec, _ := lang.SpecFor(b.sc.nodes[node].Kind)
-		if spec.ParentAttr == "" {
+		if len(spec.Parents) == 0 {
 			b.errorf(mv.Resource.Range, "Cannot move", "A %s is a top-level box and cannot be moved.", spec.Kind)
 			continue
 		}
-		if to, ok := b.resolve(ts, mv.To, spec.ParentKinds, lang.AttrTo); ok {
+		if to, ok := b.resolve(ts, mv.To, spec.ParentKinds(), lang.AttrTo); ok {
 			out.Moves = append(out.Moves, Move{Node: node, NewParent: to})
 		}
 	}

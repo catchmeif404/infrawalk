@@ -1,0 +1,18 @@
+Error: Too many parents
+
+  on testdata/cases/too-many-parents/a.iw.hcl line 7, in database "db":
+   7: database "db" {
+
+database "db" sets project and account; set only one, the box it sits in.
+
+Error: Missing vpc
+
+  on testdata/cases/too-many-parents/a.iw.hcl line 12, in cache "orphan":
+  12: cache "orphan" {}
+
+cache "orphan" must be inside a vpc, a project or an account: set vpc =
+vpc.<name>, project = project.<name> or account = account.<name>, or set aws_id
+so the synced resource places it.
+
+
+2 error(s), 0 warning(s).

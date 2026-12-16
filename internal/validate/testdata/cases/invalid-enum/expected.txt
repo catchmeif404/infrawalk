@@ -3,8 +3,8 @@ Error: Invalid value
   on testdata/cases/invalid-enum/a.iw.hcl line 6, in connection "x":
    6:   kind = "htp"
 
-kind must be one of: http, sql, cache, s3, queue, dns, deploy, network_allow,
-other. Did you mean "http"?
+kind must be one of: http, sql, cache, s3, storage, kv, queue, dns, deploy,
+network_allow, other. Did you mean "http"?
 
 
 1 error(s), 0 warning(s).

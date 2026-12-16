@@ -1,0 +1,25 @@
+Error: Missing regions
+
+  on testdata/cases/source-rules/a.iw.hcl line 1, in source "aws" "prod":
+   1: source "aws" "prod" {
+
+An "aws" source needs regions, like regions = ["us-east-1"].
+
+Error: Invalid token_env
+
+  on testdata/cases/source-rules/a.iw.hcl line 13, in source "supabase" "data":
+  13:   token_env = "sbp_0123456789abcdef"
+
+token_env is the NAME of an environment variable that holds the token (like
+CLOUDFLARE_API_TOKEN), never the token itself.
+
+Error: Invalid source type
+
+  on testdata/cases/source-rules/a.iw.hcl line 16, in source "Bad_Type" "x":
+  16: source "Bad_Type" "x" {}
+
+Source type "Bad_Type" must be "aws" or a plugin name (lowercase letters, digits
+and -), run as the executable infrawalk-plugin-<type>.
+
+
+3 error(s), 0 warning(s).

@@ -14,6 +14,9 @@ import (
 	"github.com/zclconf/go-cty/cty/convert"
 )
 
+// envNamePattern is an environment variable name.
+var envNamePattern = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
+
 // namePattern is the rule for labels in hand-written files.
 var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
@@ -230,18 +233,29 @@ func (d *decoder) target(b *hcl.Block) (Target, hcl.Diagnostics) {
 func (d *decoder) source(b *hcl.Block) (Source, hcl.Diagnostics) {
 	s := Source{Type: b.Labels[0], Name: b.Labels[1], DeclRange: b.DefRange}
 	var diags hcl.Diagnostics
-	if !contains(SourceTypes, s.Type) {
+	if !sourceTypePattern.MatchString(s.Type) {
 		diags = append(diags, &hcl.Diagnostic{
 			Severity: hcl.DiagError,
-			Summary:  "Unsupported source type",
-			Detail:   fmt.Sprintf("Source type %q is not supported. Supported: %s.", s.Type, strings.Join(SourceTypes, ", ")),
-			Subject:  b.LabelRanges[0].Ptr(),
+			Summary:  "Invalid source type",
+			Detail: fmt.Sprintf("Source type %q must be %q or a plugin name (lowercase letters, digits and -), "+
+				"run as the executable infrawalk-plugin-<type>.", s.Type, SourceTypeAWS),
+			Subject: b.LabelRanges[0].Ptr(),
 		})
 	}
 	diags = append(diags, checkName(s.Name, Kind(BlockSource), false, b.LabelRanges[1])...)
 	body, bd := decodeBody(b.Body, sourceAttrs, nil, false)
 	s.Body = body
-	return s, append(diags, bd...)
+	diags = append(diags, bd...)
+	if s.Type == SourceTypeAWS && !body.Has(AttrRegions) && !body.Failed[AttrRegions] {
+		diags = append(diags, &hcl.Diagnostic{Severity: hcl.DiagError, Summary: "Missing regions",
+			Detail: `An "aws" source needs regions, like regions = ["us-east-1"].`, Subject: b.DefRange.Ptr()})
+	}
+	if v, ok := body.Attrs[AttrToken]; ok && !envNamePattern.MatchString(v.Str) {
+		diags = append(diags, &hcl.Diagnostic{Severity: hcl.DiagError, Summary: "Invalid token_env",
+			Detail: "token_env is the NAME of an environment variable that holds the token (like CLOUDFLARE_API_TOKEN), never the token itself.",
+			Subject: v.Range.Ptr()})
+	}
+	return s, diags
 }
 
 func (d *decoder) infrawalk(b *hcl.Block) hcl.Diagnostics {
