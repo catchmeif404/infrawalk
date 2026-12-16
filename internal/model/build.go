@@ -1,0 +1,460 @@
+package model
+
+import (
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/catchmeif404/infrawalk/internal/lang"
+	"github.com/hashicorp/hcl/v2"
+)
+
+var colorPattern = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
+
+// scope is what references can see.
+type scope struct {
+	// byName: hand-written names per kind.
+	byName map[lang.Kind]map[string]NodeKey
+	// byAwsID: AWS ID (observed label or aws_id attribute) to node.
+	byAwsID map[string]NodeKey
+	nodes   map[NodeKey]*Node
+	systems map[string]bool
+}
+
+func (s *scope) clone() *scope {
+	c := &scope{byName: map[lang.Kind]map[string]NodeKey{}, byAwsID: map[string]NodeKey{}, nodes: map[NodeKey]*Node{}, systems: s.systems}
+	for k, m := range s.byName {
+		c.byName[k] = map[string]NodeKey{}
+		for n, key := range m {
+			c.byName[k][n] = key
+		}
+	}
+	for id, key := range s.byAwsID {
+		c.byAwsID[id] = key
+	}
+	for key, n := range s.nodes {
+		c.nodes[key] = n
+	}
+	return c
+}
+
+func (s *scope) addName(kind lang.Kind, name string, key NodeKey) {
+	if s.byName[kind] == nil {
+		s.byName[kind] = map[string]NodeKey{}
+	}
+	s.byName[kind][name] = key
+}
+
+func namedKey(kind lang.Kind, name string) NodeKey { return NodeKey(string(kind) + "." + name) }
+
+func observedKey(kind lang.Kind, awsID string) NodeKey {
+	return NodeKey(fmt.Sprintf("%s[%q]", kind, awsID))
+}
+
+// Build merges and resolves cfg. Errors in diags mean the model is incomplete.
+func Build(cfg *lang.Config) (Model, hcl.Diagnostics) {
+	b := &builder{sc: &scope{byName: map[lang.Kind]map[string]NodeKey{}, byAwsID: map[string]NodeKey{}, nodes: map[NodeKey]*Node{}, systems: map[string]bool{}}}
+	var m Model
+	b.systems(cfg, &m)
+	order := b.nodes(cfg)
+	for _, key := range order {
+		b.resolveNode(b.sc, b.sc.nodes[key])
+	}
+	for _, key := range order {
+		m.Nodes = append(m.Nodes, *b.sc.nodes[key])
+	}
+	m.Edges = b.edges(b.sc, cfg.Items)
+	m.Notes = b.notes(cfg)
+	m.Targets = b.targets(cfg)
+	return m, b.diags
+}
+
+type builder struct {
+	sc    *scope
+	diags hcl.Diagnostics
+	// declRange remembers where each hand-written name was first declared.
+	declRange map[NodeKey]hcl.Range
+}
+
+func (b *builder) errorf(subject hcl.Range, summary, format string, args ...any) {
+	b.diags = append(b.diags, &hcl.Diagnostic{Severity: hcl.DiagError, Summary: summary, Detail: fmt.Sprintf(format, args...), Subject: subject.Ptr()})
+}
+
+func (b *builder) warnf(subject hcl.Range, summary, format string, args ...any) {
+	b.diags = append(b.diags, &hcl.Diagnostic{Severity: hcl.DiagWarning, Summary: summary, Detail: fmt.Sprintf(format, args...), Subject: subject.Ptr()})
+}
+
+func (b *builder) systems(cfg *lang.Config, m *Model) {
+	seen := map[string]hcl.Range{}
+	for _, it := range cfg.Items {
+		if it.Kind != lang.KindSystem {
+			continue
+		}
+		if prev, dup := seen[it.Name]; dup {
+			b.errorf(it.LabelRange, "Duplicate system", "system %q was already declared at %s.", it.Name, prev)
+			continue
+		}
+		seen[it.Name] = it.DeclRange
+		s := System{Name: it.Name, Title: it.Body.Attrs[lang.AttrTitle].Str, Color: it.Body.Attrs[lang.AttrColor].Str}
+		if v, ok := it.Body.Attrs[lang.AttrColor]; ok && !colorPattern.MatchString(v.Str) {
+			b.errorf(v.Range, "Invalid color", "color must be #RRGGBB, like \"#2F6BEB\".")
+		}
+		b.sc.systems[it.Name] = true
+		m.Systems = append(m.Systems, s)
+	}
+}
+
+// nodes creates one node per resource, merging hand-written blocks into
+// observed ones through aws_id. It returns the node keys in a stable order.
+func (b *builder) nodes(cfg *lang.Config) []NodeKey {
+	b.declRange = map[NodeKey]hcl.Range{}
+	observedByID := map[string]lang.Item{}
+	var order []NodeKey
+
+	for _, it := range cfg.Items {
+		if !it.Observed || !lang.IsResourceKind(it.Kind) {
+			continue
+		}
+		if prev, dup := observedByID[it.Name]; dup {
+			b.errorf(it.LabelRange, "Duplicate AWS ID", "%q is already in the observed files at %s.", it.Name, prev.DeclRange)
+			continue
+		}
+		observedByID[it.Name] = it
+	}
+
+	merged := map[string]bool{}
+	humanAwsID := map[string]hcl.Range{}
+	for _, it := range cfg.Items {
+		if it.Observed || !lang.IsResourceKind(it.Kind) {
+			continue
+		}
+		key := namedKey(it.Kind, it.Name)
+		if prev, dup := b.declRange[key]; dup {
+			b.errorf(it.LabelRange, "Duplicate "+string(it.Kind), "%s %q was already declared at %s.", it.Kind, it.Name, prev)
+			continue
+		}
+		b.declRange[key] = it.DeclRange
+		n := &Node{Key: key, Kind: it.Kind, Name: it.Name, Origin: OriginDeclared, Attrs: copyAttrs(it.Body.Attrs), Nested: it.Body.Nested, DeclRange: it.DeclRange, failed: it.Body.Failed}
+
+		if id, ok := it.AwsID(); ok {
+			idRange := it.Body.Attrs[lang.AttrAwsID].Range
+			if prev, dup := humanAwsID[id]; dup {
+				b.errorf(idRange, "Duplicate aws_id", "aws_id %q is already used at %s. One AWS resource can have only one name.", id, prev)
+			} else {
+				humanAwsID[id] = idRange
+				n.AwsID = id
+				if obs, found := observedByID[id]; found {
+					if obs.Kind != it.Kind {
+						b.errorf(idRange, "aws_id kind mismatch", "aws_id %q is a %s in the observed files, but this block is a %s.", id, obs.Kind, it.Kind)
+						n.skipParentCheck = true
+					} else {
+						n.Origin = OriginMerged
+						n.Attrs = overlay(obs.Body.Attrs, it.Body.Attrs)
+						if len(obs.Body.Nested) > 0 {
+							n.Nested = obs.Body.Nested
+						}
+						merged[id] = true
+					}
+				}
+				b.sc.byAwsID[id] = key
+			}
+		}
+		b.sc.addName(it.Kind, it.Name, key)
+		b.sc.nodes[key] = n
+		order = append(order, key)
+	}
+
+	var obsIDs []string
+	for id := range observedByID {
+		obsIDs = append(obsIDs, id)
+	}
+	sort.Strings(obsIDs)
+	for _, id := range obsIDs {
+		if merged[id] {
+			continue
+		}
+		obs := observedByID[id]
+		if _, claimed := humanAwsID[id]; claimed {
+			continue // kind mismatch already reported
+		}
+		key := observedKey(obs.Kind, id)
+		b.sc.nodes[key] = &Node{Key: key, Kind: obs.Kind, Name: id, AwsID: id, Origin: OriginObserved, Attrs: copyAttrs(obs.Body.Attrs), Nested: obs.Body.Nested, DeclRange: obs.DeclRange, failed: obs.Body.Failed}
+		b.sc.byAwsID[id] = key
+		order = append(order, key)
+	}
+	return order
+}
+
+func copyAttrs(in map[string]lang.Value) map[string]lang.Value {
+	out := make(map[string]lang.Value, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
+func overlay(base, top map[string]lang.Value) map[string]lang.Value {
+	out := copyAttrs(base)
+	for k, v := range top {
+		out[k] = v
+	}
+	return out
+}
+
+// resolveNode resolves every reference of n in sc and sets its parent.
+func (b *builder) resolveNode(sc *scope, n *Node) {
+	spec, _ := lang.SpecFor(n.Kind)
+	n.Refs = map[string][]NodeKey{}
+	for _, a := range spec.Attrs {
+		v, ok := n.Attrs[a.Name]
+		if !ok || (a.Type != lang.TypeRef && a.Type != lang.TypeRefList) {
+			continue
+		}
+		if a.Name == lang.AttrSystem {
+			b.resolveSystem(sc, n, v)
+			continue
+		}
+		for _, r := range v.Refs {
+			if key, ok := b.resolve(sc, r, a.RefKinds, a.Name); ok {
+				n.Refs[a.Name] = append(n.Refs[a.Name], key)
+			}
+		}
+	}
+	for _, nb := range n.Nested {
+		b.resolveNested(sc, nb, spec.Nested)
+	}
+
+	if spec.ParentAttr != "" {
+		if keys := n.Refs[spec.ParentAttr]; len(keys) == 1 {
+			n.Parent, n.HasParent = keys[0], true
+		}
+	}
+	if spec.ParentRequired && !n.HasParent && !n.skipParentCheck {
+		if _, hasRef := n.Attrs[spec.ParentAttr]; hasRef || n.failed[spec.ParentAttr] {
+			return // the reference itself was reported
+		}
+		if n.Origin == OriginDeclared && n.AwsID != "" {
+			b.warnf(n.DeclRange, "Not placed yet",
+				"%s %q has aws_id but no %s, and no observed resource has that ID yet. Run `infrawalk sync`, or set %s = %s.<name>.",
+				n.Kind, n.Name, spec.ParentAttr, spec.ParentAttr, spec.ParentKinds[0])
+			return
+		}
+		b.errorf(n.DeclRange, "Missing "+spec.ParentAttr,
+			"%s %q must be inside a %s: set %s = %s.<name>, or set aws_id so the synced resource places it.",
+			n.Kind, n.Name, spec.ParentKinds[0], spec.ParentAttr, spec.ParentKinds[0])
+	}
+}
+
+func (b *builder) resolveNested(sc *scope, nb lang.Nested, specs []lang.NestedSpec) {
+	for _, s := range specs {
+		if s.Type != nb.Type {
+			continue
+		}
+		for _, a := range s.Attrs {
+			if v, ok := nb.Body.Attrs[a.Name]; ok && (a.Type == lang.TypeRef || a.Type == lang.TypeRefList) {
+				for _, r := range v.Refs {
+					b.resolve(sc, r, a.RefKinds, a.Name)
+				}
+			}
+		}
+		for _, child := range nb.Body.Nested {
+			b.resolveNested(sc, child, s.Nested)
+		}
+	}
+}
+
+func (b *builder) resolveSystem(sc *scope, n *Node, v lang.Value) {
+	r := v.Refs[0]
+	if r.ByAwsID || r.Kind != lang.KindSystem {
+		b.errorf(r.Range, "Invalid system", "system must be a reference like system.store.")
+		return
+	}
+	if !sc.systems[r.Name] {
+		b.errorf(r.Range, "Unknown system", "No system named %q.%s", r.Name, lang.DidYouMean(r.Name, keys(sc.systems)))
+		return
+	}
+	n.System, n.HasSystem = r.Name, true
+}
+
+// resolve finds the node r points at and checks its kind.
+func (b *builder) resolve(sc *scope, r lang.Ref, allowed []lang.Kind, attr string) (NodeKey, bool) {
+	var key NodeKey
+	if r.ByAwsID {
+		k, ok := sc.byAwsID[r.AwsID]
+		if !ok {
+			b.warnf(r.Range, "Unknown AWS ID",
+				"%s points at %q, which is not in the observed files or any aws_id. It is left out until `infrawalk sync` finds it.", attr, r.AwsID)
+			return "", false
+		}
+		key = k
+	} else {
+		if !lang.IsResourceKind(r.Kind) {
+			b.errorf(r.Range, "Invalid reference", "%s must point at a resource, not a %s.", attr, r.Kind)
+			return "", false
+		}
+		k, ok := sc.byName[r.Kind][r.Name]
+		if !ok {
+			b.errorf(r.Range, "Unknown reference", "No %s named %q.%s", r.Kind, r.Name, lang.DidYouMean(r.Name, keys(sc.byName[r.Kind])))
+			return "", false
+		}
+		key = k
+	}
+	n := sc.nodes[key]
+	if len(allowed) > 0 && !kindIn(n.Kind, allowed) {
+		b.errorf(r.Range, "Wrong kind of reference", "%s must point at %s, but %s is %s %s.", attr, kindList(allowed), r, article(string(n.Kind)), n.Kind)
+		return "", false
+	}
+	return key, true
+}
+
+func (b *builder) edges(sc *scope, items []lang.Item) []Edge {
+	var out []Edge
+	seen := map[string]hcl.Range{}
+	for _, it := range items {
+		if it.Kind != lang.KindConnection {
+			continue
+		}
+		id := fmt.Sprintf("%t/%s", it.Observed, it.Name)
+		if prev, dup := seen[id]; dup {
+			b.errorf(it.LabelRange, "Duplicate connection", "connection %q was already declared at %s.", it.Name, prev)
+			continue
+		}
+		seen[id] = it.DeclRange
+		from, okFrom := b.resolveOne(sc, it.Body.Attrs[lang.AttrFrom], lang.AttrFrom)
+		to, okTo := b.resolveOne(sc, it.Body.Attrs[lang.AttrTo], lang.AttrTo)
+		if !okFrom || !okTo {
+			continue
+		}
+		out = append(out, Edge{
+			Name: it.Name, From: from, To: to, Observed: it.Observed,
+			Kind: it.Body.Attrs[lang.AttrKind].Str, Via: it.Body.Attrs[lang.AttrVia].Str, Note: it.Body.Attrs[lang.AttrNote].Str,
+		})
+	}
+	return out
+}
+
+func (b *builder) resolveOne(sc *scope, v lang.Value, attr string) (NodeKey, bool) {
+	if len(v.Refs) != 1 {
+		return "", false // missing required attribute, already reported by HCL
+	}
+	return b.resolve(sc, v.Refs[0], nil, attr)
+}
+
+func (b *builder) notes(cfg *lang.Config) []Note {
+	var out []Note
+	seen := map[string]hcl.Range{}
+	for _, it := range cfg.Items {
+		if it.Kind != lang.KindNote {
+			continue
+		}
+		if prev, dup := seen[it.Name]; dup {
+			b.errorf(it.LabelRange, "Duplicate note", "note %q was already declared at %s.", it.Name, prev)
+			continue
+		}
+		seen[it.Name] = it.DeclRange
+		on, ok := b.resolveOne(b.sc, it.Body.Attrs[lang.AttrOn], lang.AttrOn)
+		if !ok {
+			continue
+		}
+		out = append(out, Note{Name: it.Name, On: on, Text: it.Body.Attrs[lang.AttrText].Str})
+	}
+	return out
+}
+
+func (b *builder) targets(cfg *lang.Config) []Target {
+	var out []Target
+	seen := map[string]hcl.Range{}
+	for _, t := range cfg.Targets {
+		if prev, dup := seen[t.Name]; dup {
+			b.errorf(t.DeclRange, "Duplicate target", "target %q was already declared at %s.", t.Name, prev)
+			continue
+		}
+		seen[t.Name] = t.DeclRange
+		out = append(out, b.target(t))
+	}
+	return out
+}
+
+func (b *builder) target(t lang.Target) Target {
+	out := Target{Name: t.Name, Title: t.Title}
+	for _, r := range t.Remove {
+		if key, ok := b.resolve(b.sc, r, nil, lang.AttrRemove); ok {
+			out.Removed = append(out.Removed, key)
+		}
+	}
+
+	ts := b.sc.clone()
+	var added []*Node
+	for _, it := range t.Items {
+		if !lang.IsResourceKind(it.Kind) {
+			continue
+		}
+		if it.Body.Has(lang.AttrAwsID) {
+			b.errorf(it.Body.Attrs[lang.AttrAwsID].Range, "aws_id in target", "Resources in a target are planned and do not exist yet, so they cannot have aws_id.")
+		}
+		key := namedKey(it.Kind, it.Name)
+		if _, exists := ts.nodes[key]; exists {
+			b.errorf(it.LabelRange, "Already exists", "%s %q already exists in the current state. Use move {} to put it in another box, or pick a new name.", it.Kind, it.Name)
+			continue
+		}
+		n := &Node{Key: key, Kind: it.Kind, Name: it.Name, Origin: OriginDeclared, Attrs: copyAttrs(it.Body.Attrs), Nested: it.Body.Nested, DeclRange: it.DeclRange, failed: it.Body.Failed}
+		ts.addName(it.Kind, it.Name, key)
+		ts.nodes[key] = n
+		added = append(added, n)
+	}
+	for _, n := range added {
+		b.resolveNode(ts, n)
+		out.Added = append(out.Added, *n)
+	}
+
+	for _, mv := range t.Moves {
+		node, ok := b.resolve(b.sc, mv.Resource, nil, lang.AttrRes)
+		if !ok {
+			continue
+		}
+		spec, _ := lang.SpecFor(b.sc.nodes[node].Kind)
+		if spec.ParentAttr == "" {
+			b.errorf(mv.Resource.Range, "Cannot move", "A %s is a top-level box and cannot be moved.", spec.Kind)
+			continue
+		}
+		if to, ok := b.resolve(ts, mv.To, spec.ParentKinds, lang.AttrTo); ok {
+			out.Moves = append(out.Moves, Move{Node: node, NewParent: to})
+		}
+	}
+	out.Edges = b.edges(ts, t.Items)
+	return out
+}
+
+func keys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func kindIn(k lang.Kind, list []lang.Kind) bool {
+	for _, x := range list {
+		if x == k {
+			return true
+		}
+	}
+	return false
+}
+
+func kindList(list []lang.Kind) string {
+	names := make([]string, len(list))
+	for i, k := range list {
+		names[i] = article(string(k)) + " " + string(k)
+	}
+	return strings.Join(names, " or ")
+}
+
+func article(word string) string {
+	if word != "" && strings.ContainsRune("aeiou", rune(word[0])) {
+		return "an"
+	}
+	return "a"
+}
