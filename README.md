@@ -96,9 +96,11 @@ infrawalk sync --env-credentials   # in CI, with GitHub Actions OIDC
 ```
 
 sync reads VPCs, subnets (public or private from their route tables), NAT gateways, security groups, ECS
-clusters and services, load balancers and their rules, RDS, ElastiCache, S3, Route 53 and the IAM roles
-services use. It infers connections from security group references, NAT IPs, load balancer rules and DNS
-records. Secrets are recorded by name only. IAM policy, OIDC setup and what sync can see:
+clusters and services, load balancers and their rules, RDS, ElastiCache, S3, Route 53, Lambda, API Gateway,
+CloudFront and the IAM roles services use. It infers connections from what AWS configuration states:
+security group references, NAT IPs, load balancer rules, DNS records, Lambda triggers, API Gateway
+integrations, CloudFront origins, and **environment variables** of ECS tasks and Lambda functions whose value is a
+known queue URL, table, bucket, endpoint or ARN (the variable name is the evidence; values are never written). Secrets are recorded by name only. IAM policy, OIDC setup and what sync can see:
 [`docs/aws`](docs/aws/README.md).
 
 Every other resource in the account is **listed** too (Lambda, SQS, DynamoDB, CloudFront, API Gateway, ECR, ...):

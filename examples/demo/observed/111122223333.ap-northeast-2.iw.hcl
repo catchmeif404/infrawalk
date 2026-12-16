@@ -193,14 +193,25 @@ connection "security_group/demo-worker->demo-main" {
   evidence = "sg-0a30000000000000c allows tcp 5432 from sg-0a20000000000000b"
 }
 
-# Listed by the inventory (Resource Explorer): sync knows the type and region,
-# not where each one sits or what it talks to.
-
 function "arn:aws:lambda:ap-northeast-2:111122223333:function:demo-thumbs" {
-  title    = "demo-thumbs"
-  account  = "111122223333"
-  platform = "aws-lambda"
+  title           = "demo-thumbs"
+  vpc             = "vpc-0a1b2c3d4e5f60718"
+  platform        = "aws-lambda"
+  runtime         = "nodejs22.x"
+  task_role       = "demo-thumbs"
+  subnets         = ["subnet-0bb2222222222222b"]
+  security_groups = ["sg-0a20000000000000b"]
 }
+
+resource "arn:aws:apigateway:ap-northeast-2::/restapis/a1b2c3d4e5" {
+  title   = "demo-store"
+  account = "111122223333"
+  type    = "apigateway:restapis"
+  region  = "ap-northeast-2"
+}
+
+# Listed by the inventory (Resource Explorer): sync knows the type and region,
+# not what each one is for. Configuration links some of them below.
 
 queue "arn:aws:sqs:ap-northeast-2:111122223333:demo-orders" {
   title    = "demo-orders"
@@ -215,16 +226,41 @@ database "arn:aws:dynamodb:ap-northeast-2:111122223333:table/demo-carts" {
   engine   = "dynamodb"
 }
 
-resource "arn:aws:apigateway:ap-northeast-2::/restapis/a1b2c3d4e5" {
-  title   = "a1b2c3d4e5"
-  account = "111122223333"
-  type    = "apigateway:restapis"
-  region  = "ap-northeast-2"
-}
-
 resource "arn:aws:ecr:ap-northeast-2:111122223333:repository/demo-api" {
   title   = "demo-api"
   account = "111122223333"
   type    = "ecr:repository"
   region  = "ap-northeast-2"
+}
+
+connection "env/demo-api->demo-orders" {
+  from     = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
+  to       = "arn:aws:sqs:ap-northeast-2:111122223333:demo-orders"
+  kind     = "queue"
+  via      = "env"
+  evidence = "variable ORDERS_QUEUE_URL (task definition demo-api:7)"
+}
+
+connection "env/demo-api->demo-carts" {
+  from     = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
+  to       = "arn:aws:dynamodb:ap-northeast-2:111122223333:table/demo-carts"
+  kind     = "kv"
+  via      = "env"
+  evidence = "variable CARTS_TABLE (task definition demo-api:7)"
+}
+
+connection "env/demo-thumbs->demo-assets-111122223333" {
+  from     = "arn:aws:lambda:ap-northeast-2:111122223333:function:demo-thumbs"
+  to       = "arn:aws:s3:::demo-assets-111122223333"
+  kind     = "s3"
+  via      = "env"
+  evidence = "variable IMAGES_BUCKET (Lambda demo-thumbs)"
+}
+
+connection "integration/a1b2c3d4e5->demo-thumbs" {
+  from     = "arn:aws:apigateway:ap-northeast-2::/restapis/a1b2c3d4e5"
+  to       = "arn:aws:lambda:ap-northeast-2:111122223333:function:demo-thumbs"
+  kind     = "http"
+  via      = "integration"
+  evidence = "GET /thumbs/{key}"
 }

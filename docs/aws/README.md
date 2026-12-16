@@ -48,6 +48,11 @@ files when AWS changed: [`github-actions-sync.yml`](github-actions-sync.yml).
 - `ecs:DescribeTaskDefinition` returns container definitions, including plain environment variable values.
   sync never writes environment variables to the observed files (only image, role names and secret
   *names*), but the role can read them. Keep secrets in Secrets Manager or SSM Parameter Store.
+- `lambda:ListFunctions` returns Lambda environment variables too. Like task definition variables, their values
+  are only compared in memory with the resources sync knows (queue URLs, table and bucket names, endpoints, ARNs);
+  a match becomes a connection whose evidence is the variable *name*. No value is written.
+- `apigateway:GET` is limited to the API lists and their resources and integrations (see the second statement
+  of the policy), so the role cannot read API keys.
 - Secrets are written by name (Secrets Manager names without the random suffix, SSM parameter paths).
 - Only `A`, `AAAA` and `CNAME` records are kept; `TXT` records often hold verification tokens.
 - Only roles that ECS services use, or that an OIDC provider can assume, are kept. Policies are never read.
