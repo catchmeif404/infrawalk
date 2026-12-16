@@ -38,6 +38,7 @@ approves making it public. The workspace guide (`../CLAUDE.md`) applies on top. 
 | `plugin/` | Public SDK for collector plugins (protocol types, `Main`, GET-only `ReadOnlyClient`) |
 | `internal/pluginrun` | Finds `infrawalk-plugin-<type>` (INFRAWALK_PLUGIN_PATH, PATH), runs describe/collect, checks output against the schema |
 | `plugins/cloudflare`, `cmd/infrawalk-plugin-cloudflare` | Cloudflare plugin (GET-only client, bindings → connections); tests against a fake API |
+| `plugins/supabase`, `cmd/infrawalk-plugin-supabase` | Supabase plugin (organization → projects → Postgres, Edge Functions, Storage); never calls key/secret endpoints |
 | `internal/validate` | `validate` checks and text/JSON output; golden cases in `testdata/cases/<name>/` |
 | `examples/demo` | Fake example: hand-written files + `observed/` |
 
