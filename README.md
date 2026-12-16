@@ -168,17 +168,30 @@ infrawalk serve examples/demo   # http://127.0.0.1:4310
 - `/` searches names, IDs, images, roles and secret names. The address keeps the view, so links can be shared.
 - The page reloads when files change, and it is read-only: the server accepts only `GET`. English and Korean.
 
-## Let an AI edit the map (MCP)
+## Let an AI complete the map (MCP)
+
+Sync reads what is running; an AI can add what it means. Connect the MCP server to your AI tool:
 
 ```bash
+# Claude Code
 claude mcp add infrawalk -- infrawalk mcp /path/to/your/map
 ```
 
+```json
+// Claude Desktop (claude_desktop_config.json) or Cursor (.cursor/mcp.json)
+{ "mcpServers": { "infrawalk": { "command": "infrawalk", "args": ["mcp", "/path/to/your/map"] } } }
+```
+
+Then run the **`complete_map`** prompt (in Claude Code: `/mcp__infrawalk__complete_map app/ infra/`) with the
+folders to read. The AI lists the resources sync only listed, finds evidence in your config, IaC and docs, names
+and places them, adds connections (`connect`) with a note on the evidence, leaves a note where it is unsure, and validates.
+Try it on the demo: `examples/demo/app` is a made-up app whose config explains the demo's listed resources.
+
 | Tool | What it does |
 |---|---|
-| `overview`, `list_resources`, `get_resource` | Read the map: counts, unnamed resources, one resource with its rules, roles, notes and connections |
+| `overview`, `list_resources`, `get_resource` | Read the map: counts, unnamed and listed-only resources, one resource with its rules, roles, notes and connections |
 | `validate`, `plan`, `sync` | The same as the commands (`plan` can refresh from AWS; `sync` rewrites observed files only) |
-| `annotate`, `add_note` | Name a synced resource by its ID, add a note |
+| `annotate`, `add_note`, `connect` | Name a synced resource by its ID and place it (`in`), add a note, add a connection with its evidence |
 | `upsert_block`, `remove_block`, `add_move` | Any hand-written block, including systems, connections and targets |
 
 Edits keep comments and formatting, refuse values that look like credentials, never touch observed files, and

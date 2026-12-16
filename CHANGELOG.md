@@ -14,6 +14,8 @@ First version.
 - AWS inventory: every other resource is listed (Resource Explorer, or the tagging API when it is off) as
   `function`, `queue`, `database` or the new kind `resource`; people or an AI over MCP (`annotate` with `in`)
   place them, and a parent written by hand wins over the synced one.
+- MCP prompt `complete_map` and the `listed_only` filter: an AI names, places and connects the resources sync only
+  listed, from application config, IaC and docs, and notes what it could not settle. Demo app in `examples/demo/app`.
 - Collector plugins: executables named `infrawalk-plugin-<type>` read `source "<type>"` blocks (protocol and rules
   in `docs/PLUGINS.md`, Go SDK in `plugin/`); tokens stay in environment variables (`token_env`).
 - Provider-neutral kinds for plugins: `project`, `function`, `kv`, `queue`, `account.provider`; resources can be

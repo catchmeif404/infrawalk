@@ -260,6 +260,8 @@ AWS 액세스 키 ID 전체(`AKIA…`/`ASIA…`), 40자 시크릿 형태, 개인
 | `list_resources` / `get_resource` | 거르기 / 한 리소스의 합쳐진 값·연결·메모 |
 | `annotate` | 사람 파일에 `id` 블록을 만들거나 `title`·`system`·`in`(놓일 상자)을 고침(`hclwrite`로 주석 보존) |
 | `add_note` / `remove_note` | 메모 블록 |
+| `connect` | 손으로 적는 연결(`via = "manual"`, 근거는 `note`). 값을 평범한 글자로 받아 AI가 따옴표를 틀리지 않게 함 |
+| 프롬프트 `complete_map` | 목록만 읽은 리소스를 설정·IaC·문서 근거로 이름 짓고·놓고·잇게 하는 작업 순서. 근거가 없으면 메모만 남김 |
 | `upsert_target_change` | 목표 오버레이 고치기 |
 | `validate` / `plan` / `sync` | CLI와 같음 |
 

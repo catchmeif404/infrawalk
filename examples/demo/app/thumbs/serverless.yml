@@ -1,0 +1,22 @@
+# Thumbnail maker: makes product image thumbnails on request.
+service: demo-thumbs
+
+provider:
+  name: aws
+  region: ap-northeast-2
+  apiGateway:
+    restApiId: a1b2c3d4e5        # the store's REST API
+  vpc:
+    subnetIds:
+      - subnet-0bb2222222222222b # private subnet of the main VPC
+  environment:
+    IMAGES_BUCKET: demo-assets-111122223333
+
+functions:
+  thumbs:
+    name: demo-thumbs
+    handler: handler.thumbs
+    events:
+      - http:
+          path: /thumbs/{key}
+          method: get
