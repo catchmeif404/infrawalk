@@ -11,3 +11,10 @@ First version.
 - `plan`: hand-written files and AWS now against the last sync; exit code 2 on changes.
 - `serve`: read-only 3D box-in-box viewer with panels, targets, search, English and Korean.
 - `mcp`: MCP server to read the map, run plan and sync, and edit hand-written files safely.
+- Collector plugins: executables named `infrawalk-plugin-<type>` read `source "<type>"` blocks (protocol and rules
+  in `docs/PLUGINS.md`, Go SDK in `plugin/`); tokens stay in environment variables (`token_env`).
+- Provider-neutral kinds for plugins: `project`, `function`, `kv`, `queue`, `account.provider`; resources can be
+  placed in a VPC, a project or an account.
+- `infrawalk-plugin-cloudflare`: DNS, Workers (routes, custom domains, bindings), Pages, D1, R2, KV, Queues.
+- `infrawalk-plugin-supabase`: projects, Postgres, Edge Functions, Storage buckets.
+- `infrawalk plugins`: installed plugins and whether every source can run.
