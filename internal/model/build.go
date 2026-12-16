@@ -65,6 +65,7 @@ func Build(cfg *lang.Config) (Model, hcl.Diagnostics) {
 		m.Nodes = append(m.Nodes, *b.sc.nodes[key])
 	}
 	m.Edges = b.edges(b.sc, cfg.Items)
+	m.Edges = append(m.Edges, hostLinks(m.Nodes, m.Edges)...)
 	m.Notes = b.notes(cfg)
 	m.Targets = b.targets(cfg)
 	return m, b.diags
