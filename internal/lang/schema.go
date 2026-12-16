@@ -214,7 +214,7 @@ func (s KindSpec) ParentAttrFor(k Kind) (string, bool) {
 var ConnectionKinds = []string{"http", "sql", "cache", "s3", "storage", "kv", "queue", "dns", "deploy", "network_allow", "other"}
 
 // ConnectionVia values (connection.via): how sync inferred the connection.
-var ConnectionVias = []string{"security_group", "nat_ip", "alb_rule", "dns", "binding", "route", "manual"}
+var ConnectionVias = []string{"security_group", "nat_ip", "alb_rule", "dns", "binding", "route", "env", "trigger", "integration", "origin", "manual"}
 
 // LoadBalancerSchemes values (load_balancer.scheme).
 var LoadBalancerSchemes = []string{"internet-facing", "internal"}
@@ -373,6 +373,8 @@ var Specs = []KindSpec{
 		{Name: "url", Type: TypeString},
 		{Name: "routes", Type: TypeStringList},
 		{Name: "secrets", Type: TypeStringList},
+		{Name: "task_role", Type: TypeString},
+		subnetList, sgList,
 	}),
 	resource(KindKV, []Parent{inProject, inAccount}, false, []AttrSpec{
 		platformAttr,
