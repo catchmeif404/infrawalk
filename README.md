@@ -157,6 +157,11 @@ are undone if the directory would no longer validate.
 | `*.iw.hcl` | you (or an AI through MCP) | names, systems, notes, hand-written resources, targets, sync settings |
 | `observed/*.iw.hcl` | `infrawalk sync` only | what AWS has now; block labels are AWS IDs |
 
+## Contributing and security
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explains the setup and the rules every change follows (fake data only, AWS
+read-only, names never secrets). Report vulnerabilities privately: [SECURITY.md](SECURITY.md).
+
 ## License
 
 [Apache-2.0](LICENSE)
