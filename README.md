@@ -103,6 +103,9 @@ AWS is built in. Other providers are read by plugins, executables named `infrawa
 runs for `source "<type>"` blocks; tokens stay in environment variables (`token_env`). See
 [docs/PLUGINS.md](docs/PLUGINS.md) for the protocol and the rules (read-only, no secret values, shared kinds).
 
+Providers are linked by host name: a Cloudflare record whose name or CNAME target is a Railway service's domain
+becomes a connection to that service.
+
 | Plugin | Reads |
 |---|---|
 | `infrawalk-plugin-cloudflare` (this repo) | DNS, Workers (routes, custom domains, bindings), Pages, D1, R2, KV, Queues |
