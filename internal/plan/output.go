@@ -7,7 +7,6 @@ import (
 	"strings"
 )
 
-
 // WriteText prints the plan for people.
 func WriteText(w io.Writer, p Plan, showUnnamed bool) error {
 	var b strings.Builder
