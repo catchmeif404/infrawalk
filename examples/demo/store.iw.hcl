@@ -83,3 +83,12 @@ connection "api-to-reviews" {
   via  = "manual"
   note = "Reads approved reviews through a read-only database role."
 }
+
+# Product search runs on Railway (from the Railway plugin).
+connection "api-to-search" {
+  from = service.api
+  to   = "railway:project/prj-0001/service/svc-search"
+  kind = "http"
+  via  = "manual"
+  note = "Calls search-api over HTTPS with a shared key."
+}

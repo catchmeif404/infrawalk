@@ -101,7 +101,7 @@ func TestToolsListed(t *testing.T) {
 func TestReadTools(t *testing.T) {
 	cs := connect(t, copyDemo(t))
 	o, _ := call[Overview](t, cs, "overview", map[string]any{})
-	if o.Counts["service"] != 3 || len(o.Targets) != 1 || len(o.Errors) != 0 || o.Unnamed == 0 {
+	if o.Counts["service"] != 4 || len(o.Targets) != 1 || len(o.Errors) != 0 || o.Unnamed == 0 {
 		t.Errorf("overview: %+v", o)
 	}
 	l, _ := call[ListOutput](t, cs, "list_resources", map[string]any{"kind": "database", "query": "orders"})

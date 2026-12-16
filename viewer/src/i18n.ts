@@ -40,7 +40,7 @@ const en = {
     account: 'Account', project: 'Project', vpc: 'VPC', public: 'Public subnets', private: 'Private subnets',
     cluster: 'Cluster', global: 'Account-wide', outside: 'External',
   } as Record<string, string>,
-  provider: { aws: 'AWS account', cloudflare: 'Cloudflare account', supabase: 'Supabase organization' } as Record<string, string>,
+  provider: { aws: 'AWS account', cloudflare: 'Cloudflare account', supabase: 'Supabase organization', railway: 'Railway workspace' } as Record<string, string>,
   kind: {
     account: 'Account', vpc: 'VPC', subnet: 'Subnet', nat: 'NAT gateway', security_group: 'Security group',
     load_balancer: 'Load balancer', cluster: 'Cluster', service: 'Service', database: 'Database', cache: 'Cache',
@@ -87,7 +87,7 @@ const ko: Strings = {
     account: '계정', project: '프로젝트', vpc: 'VPC', public: '공개 서브넷', private: '사설 서브넷',
     cluster: '클러스터', global: '계정 전체', outside: '외부',
   },
-  provider: { aws: 'AWS 계정', cloudflare: 'Cloudflare 계정', supabase: 'Supabase 조직' },
+  provider: { aws: 'AWS 계정', cloudflare: 'Cloudflare 계정', supabase: 'Supabase 조직', railway: 'Railway 워크스페이스' },
   kind: {
     account: '계정', vpc: 'VPC', subnet: '서브넷', nat: 'NAT 게이트웨이', security_group: '보안 그룹',
     load_balancer: '로드 밸런서', cluster: '클러스터', service: '서비스', database: '데이터베이스', cache: '캐시',
