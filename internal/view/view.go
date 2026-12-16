@@ -80,6 +80,40 @@ type Info struct {
 	Credentials    *Credentials    `json:"credentials,omitempty"`
 	Notes          []string        `json:"notes,omitempty"`
 	Change         Change          `json:"change,omitempty"`
+	// Health is the resource's state as one word, from its status attribute.
+	Health Health `json:"health,omitempty"`
+}
+
+// Health summarizes a provider status for the map.
+type Health string
+
+const (
+	HealthUnknown Health = ""
+	HealthOK      Health = "ok"
+	HealthFailed  Health = "failed"
+	HealthPending Health = "pending"
+)
+
+// Status words providers use, lower case. Anything else is unknown.
+var (
+	okStatus      = map[string]bool{"success": true, "active": true, "active_healthy": true, "available": true, "running": true, "deployed": true, "healthy": true}
+	failedStatus  = map[string]bool{"failed": true, "crashed": true, "error": true, "removed": true, "unhealthy": true, "inactive": true}
+	pendingStatus = map[string]bool{"building": true, "deploying": true, "initializing": true, "queued": true, "waiting": true, "coming_up": true, "restoring": true, "paused": true, "sleeping": true}
+)
+
+// HealthOf reads a status attribute such as Railway's latest deployment or
+// Supabase's project status.
+func HealthOf(status string) Health {
+	s := strings.ToLower(strings.TrimSpace(status))
+	switch {
+	case okStatus[s]:
+		return HealthOK
+	case failedStatus[s]:
+		return HealthFailed
+	case pendingStatus[s]:
+		return HealthPending
+	}
+	return HealthUnknown
 }
 
 // Box is a container on the map.
@@ -465,6 +499,7 @@ func (b *builder) parentBox(n model.Node) (string, bool) {
 // info fills the panel data of n.
 func (b *builder) info(n model.Node) Info {
 	info := Info{Key: string(n.Key), Kind: n.Kind, Title: Title(n), ID: n.ID, Origin: originName(n.Origin),
+		Health: HealthOf(n.Attrs["status"].Str),
 		System: n.System, Notes: b.notes[n.Key], Change: b.change(n.Key), Details: []Detail{}}
 	spec, _ := lang.SpecFor(n.Kind)
 	for _, a := range spec.Attrs {
