@@ -13,11 +13,9 @@ import (
 	awscollect "github.com/catchmeif404/infrawalk/internal/collect/aws"
 	"github.com/catchmeif404/infrawalk/internal/lang"
 	"github.com/catchmeif404/infrawalk/internal/observed"
+	"github.com/catchmeif404/infrawalk/internal/pluginrun"
 	"github.com/catchmeif404/infrawalk/internal/validate"
 )
-
-// SourceTypeAWS is the only source type sync reads today.
-const SourceTypeAWS = "aws"
 
 const textWidth = 80
 
@@ -56,7 +54,7 @@ func Collect(ctx context.Context, dir string, f Options, log io.Writer) (*lang.C
 	cfg, diags := lang.Load(dir)
 	var sources []lang.Source
 	for _, s := range cfg.Sources {
-		if s.Type == SourceTypeAWS && (f.Source == "" || s.Name == f.Source) {
+		if f.Source == "" || s.Name == f.Source {
 			sources = append(sources, s)
 		}
 	}
@@ -65,41 +63,76 @@ func Collect(ctx context.Context, dir string, f Options, log io.Writer) (*lang.C
 			_ = validate.WriteText(log, validate.Result{Config: cfg, Diags: diags}, textWidth, false)
 		}
 		if f.Source != "" {
-			return cfg, nil, fmt.Errorf("no source \"aws\" %q block in %s", f.Source, dir)
+			return cfg, nil, fmt.Errorf("no source block named %q in %s", f.Source, dir)
 		}
-		return cfg, nil, fmt.Errorf("no source \"aws\" block in %s; add one, for example:\n\n  source \"aws\" \"prod\" {\n    profile = \"my-readonly\"\n    regions = [\"us-east-1\"]\n  }", dir)
+		return cfg, nil, fmt.Errorf("no source block in %s; add one, for example:\n\n  source \"aws\" \"prod\" {\n    profile = \"my-readonly\"\n    regions = [\"us-east-1\"]\n  }", dir)
 	}
 
 	var files []observed.File
 	for _, s := range sources {
-		opts := awscollect.Options{
-			Profile: s.Body.Attrs[lang.AttrProfile].Str,
-			RoleARN: s.Body.Attrs[lang.AttrRoleARN].Str,
-			Regions: s.Body.Attrs[lang.AttrRegions].List,
+		var (
+			got []observed.File
+			err error
+		)
+		if s.Type == lang.SourceTypeAWS {
+			got, err = collectAWS(ctx, s, f, log)
+		} else {
+			got, err = collectPlugin(ctx, s, log)
 		}
-		if f.Profile != "" {
-			opts.Profile = f.Profile
-		}
-		if f.EnvCredentials {
-			opts.Profile = ""
-		}
-		if len(f.Regions) > 0 {
-			opts.Regions = f.Regions
-		}
-		fmt.Fprintf(log, "Reading source %q (%s)...\n", s.Name, strings.Join(opts.Regions, ", "))
-		clients, err := awscollect.NewClients(ctx, opts)
 		if err != nil {
-			return cfg, nil, fmt.Errorf("source %q: %w", s.Name, err)
+			return cfg, nil, fmt.Errorf("source %s %q: %w", s.Type, s.Name, err)
 		}
-		res, err := awscollect.Collect(ctx, clients)
-		if err != nil {
-			return cfg, nil, fmt.Errorf("source %q: %w", s.Name, err)
-		}
-		for _, w := range res.Warnings {
-			fmt.Fprintf(log, "  warning: could not read %s\n", w)
-		}
-		files = append(files, res.Files...)
-		fmt.Fprintf(log, "  account %s: %d files\n", res.Account, len(res.Files))
+		files = append(files, got...)
 	}
 	return cfg, files, nil
+}
+
+func collectAWS(ctx context.Context, s lang.Source, f Options, log io.Writer) ([]observed.File, error) {
+	opts := awscollect.Options{
+		Profile: s.Body.Attrs[lang.AttrProfile].Str,
+		RoleARN: s.Body.Attrs[lang.AttrRoleARN].Str,
+		Regions: s.Body.Attrs[lang.AttrRegions].List,
+	}
+	if f.Profile != "" {
+		opts.Profile = f.Profile
+	}
+	if f.EnvCredentials {
+		opts.Profile = ""
+	}
+	if len(f.Regions) > 0 {
+		opts.Regions = f.Regions
+	}
+	fmt.Fprintf(log, "Reading source aws %q (%s)...\n", s.Name, strings.Join(opts.Regions, ", "))
+	clients, err := awscollect.NewClients(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	res, err := awscollect.Collect(ctx, clients)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range res.Warnings {
+		fmt.Fprintf(log, "  warning: could not read %s\n", w)
+	}
+	fmt.Fprintf(log, "  account %s: %d files\n", res.Account, len(res.Files))
+	return res.Files, nil
+}
+
+// collectPlugin runs infrawalk-plugin-<type>. The token stays in the
+// environment variable token_env names; infrawalk never reads it.
+func collectPlugin(ctx context.Context, s lang.Source, log io.Writer) ([]observed.File, error) {
+	fmt.Fprintf(log, "Reading source %s %q with %s%s...\n", s.Type, s.Name, pluginrun.Prefix, s.Type)
+	res, err := pluginrun.Collect(ctx, pluginrun.Source{
+		Type: s.Type, Name: s.Name,
+		TokenEnv: s.Body.Attrs[lang.AttrToken].Str,
+		Config:   s.Body.Attrs[lang.AttrConfig].Map,
+	}, log)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range res.Warnings {
+		fmt.Fprintf(log, "  warning: %s\n", w)
+	}
+	fmt.Fprintf(log, "  account %s: %d files\n", res.Account, len(res.Files))
+	return res.Files, nil
 }
