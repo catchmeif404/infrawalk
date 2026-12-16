@@ -1,0 +1,8 @@
+Error: Secret value
+
+testdata/cases/secret-value/a.iw.hcl:2,9 holds what looks like a pre-signed URL.
+infrawalk files keep names only; remove the value (and rotate it if it was ever
+committed).
+
+
+1 error(s), 0 warning(s).

@@ -1,0 +1,9 @@
+Error: Unsupported argument
+
+  on testdata/cases/unknown-attribute/a.iw.hcl line 2, in vpc "main":
+   2:   cidrr = "10.0.0.0/16"
+
+An argument named "cidrr" is not expected here. Did you mean "cidr"?
+
+
+1 error(s), 0 warning(s).

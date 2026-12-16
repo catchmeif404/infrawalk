@@ -1,0 +1,1 @@
+Valid: 3 resources (0 observed only, 0 named and synced, 3 hand-written only), 0 connections, 0 systems, 0 notes, 1 targets.

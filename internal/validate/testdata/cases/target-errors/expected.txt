@@ -1,0 +1,24 @@
+Error: Already exists
+
+  on testdata/cases/target-errors/a.iw.hcl line 9, in target "next":
+   9:   cluster "core" {
+
+cluster "core" already exists in the current state. Use move {} to put it in
+another box, or pick a new name.
+
+Error: Wrong kind of reference
+
+  on testdata/cases/target-errors/a.iw.hcl line 14, in target "next":
+  14:     to       = vpc.main
+
+to must point at a cluster, but vpc.main is a vpc.
+
+Error: Wrong kind of reference
+
+  on testdata/cases/target-errors/a.iw.hcl line 18, in target "next":
+  18:     to       = cluster.core
+
+to must point at an account, but cluster.core is a cluster.
+
+
+3 error(s), 0 warning(s).

@@ -1,0 +1,9 @@
+Error: Unsupported block type
+
+  on testdata/cases/unknown-block/a.iw.hcl line 1, in servce "api":
+   1: servce "api" {}
+
+Blocks of type "servce" are not expected here. Did you mean "service"?
+
+
+1 error(s), 0 warning(s).

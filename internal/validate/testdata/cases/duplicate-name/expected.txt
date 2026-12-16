@@ -1,0 +1,10 @@
+Error: Duplicate vpc
+
+  on testdata/cases/duplicate-name/a.iw.hcl line 2, in vpc "main":
+   2: vpc "main" {}
+
+vpc "main" was already declared at
+testdata/cases/duplicate-name/a.iw.hcl:1,1-11.
+
+
+1 error(s), 0 warning(s).

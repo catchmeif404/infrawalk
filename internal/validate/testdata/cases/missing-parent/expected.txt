@@ -1,0 +1,10 @@
+Error: Missing vpc
+
+  on testdata/cases/missing-parent/a.iw.hcl line 1, in subnet "a":
+   1: subnet "a" {
+
+subnet "a" must be inside a vpc: set vpc = vpc.<name>, or set aws_id so the
+synced resource places it.
+
+
+1 error(s), 0 warning(s).

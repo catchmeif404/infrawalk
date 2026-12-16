@@ -1,0 +1,10 @@
+Error: aws_id kind mismatch
+
+  on testdata/cases/aws-id-kind-mismatch/a.iw.hcl line 2, in database "main":
+   2:   aws_id = "vpc-0123456789abcdef0"
+
+aws_id "vpc-0123456789abcdef0" is a vpc in the observed files, but this block is
+a database.
+
+
+1 error(s), 0 warning(s).

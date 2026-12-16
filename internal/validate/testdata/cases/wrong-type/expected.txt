@@ -1,0 +1,9 @@
+Error: Incorrect attribute value type
+
+  on testdata/cases/wrong-type/a.iw.hcl line 4, in subnet "a":
+   4:   internet = "yes"
+
+internet must be a bool.
+
+
+1 error(s), 0 warning(s).

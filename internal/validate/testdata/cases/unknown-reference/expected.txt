@@ -1,0 +1,9 @@
+Error: Unknown reference
+
+  on testdata/cases/unknown-reference/a.iw.hcl line 3, in cluster "core":
+   3:   vpc = vpc.mian
+
+No vpc named "mian". Did you mean "main"?
+
+
+1 error(s), 0 warning(s).

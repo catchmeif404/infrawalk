@@ -1,0 +1,18 @@
+Warning: Not placed yet
+
+  on testdata/cases/not-synced-yet/a.iw.hcl line 1, in subnet "a":
+   1: subnet "a" {
+
+subnet "a" has aws_id but no vpc, and no observed resource has that ID yet. Run
+`infrawalk sync`, or set vpc = vpc.<name>.
+
+Warning: Unknown AWS ID
+
+  on testdata/cases/not-synced-yet/a.iw.hcl line 7, in connection "x":
+   7:   to   = "arn:aws:rds:ap-northeast-2:111122223333:db:missing"
+
+to points at "arn:aws:rds:ap-northeast-2:111122223333:db:missing", which is not
+in the observed files or any aws_id. It is left out until `infrawalk sync` finds
+it.
+
+Valid: 2 resources (0 observed only, 0 named and synced, 2 hand-written only), 0 connections, 0 systems, 0 notes, 0 targets.

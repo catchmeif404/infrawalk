@@ -1,0 +1,11 @@
+Error: Invalid name
+
+  on testdata/cases/invalid-name/a.iw.hcl line 1, in vpc "Main VPC":
+   1: vpc "Main VPC" {}
+
+"Main VPC" is not a valid vpc name. Use lowercase letters, digits, - and _,
+starting with a letter or digit. To point at an AWS resource, keep a short name
+here and set aws_id.
+
+
+1 error(s), 0 warning(s).

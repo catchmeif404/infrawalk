@@ -1,0 +1,16 @@
+Error: Invalid color
+
+  on testdata/cases/unknown-system/a.iw.hcl line 2, in system "store":
+   2:   color = "blue"
+
+color must be #RRGGBB, like "#2F6BEB".
+
+Error: Unknown system
+
+  on testdata/cases/unknown-system/a.iw.hcl line 5, in external "a":
+   5:   system = system.stoer
+
+No system named "stoer". Did you mean "store"?
+
+
+2 error(s), 0 warning(s).

@@ -1,0 +1,10 @@
+Error: Unclosed configuration block
+
+  on testdata/cases/syntax-error/a.iw.hcl line 1, in vpc "main":
+   1: vpc "main" {
+
+There is no closing brace for this block before the end of the file. This may be
+caused by incorrect brace nesting elsewhere in this file.
+
+
+1 error(s), 0 warning(s).
