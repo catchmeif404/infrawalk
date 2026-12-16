@@ -35,6 +35,10 @@ type fakeAPI struct {
 	mu      sync.Mutex
 	queries []string
 	other   bool // a second workspace is visible
+	// wsToken behaves like a workspace token: no `me`, projects without a
+	// workspace ID. Otherwise it behaves like an account token or CLI login:
+	// `me` works and projects needs a workspace ID.
+	wsToken bool
 }
 
 func (f *fakeAPI) handler() http.Handler {
@@ -45,15 +49,31 @@ func (f *fakeAPI) handler() http.Handler {
 		}
 		body, _ := io.ReadAll(r.Body)
 		var req struct {
-			Query string `json:"query"`
+			Query     string         `json:"query"`
+			Variables map[string]any `json:"variables"`
 		}
 		_ = json.Unmarshal(body, &req)
 		f.mu.Lock()
 		f.queries = append(f.queries, req.Query)
 		f.mu.Unlock()
 		var data string
+		notAuthorized := `{"data":null,"errors":[{"message":"Not Authorized"}]}`
 		switch {
+		case strings.Contains(req.Query, "query Workspaces"):
+			if f.wsToken {
+				_, _ = w.Write([]byte(notAuthorized))
+				return
+			}
+			other := ""
+			if f.other {
+				other = `,{"id":"ws-9","name":"Other"}`
+			}
+			data = `{"me":{"workspaces":[{"id":"` + ws + `","name":"Demo"}` + other + `]}}`
 		case strings.Contains(req.Query, "query Projects"):
+			if _, named := req.Variables["workspaceId"]; !named && !f.wsToken {
+				_, _ = w.Write([]byte(notAuthorized))
+				return
+			}
 			other := ""
 			if f.other {
 				other = `,{"node":{"id":"prj-9","name":"elsewhere","workspace":{"id":"ws-9","name":"Other"}}}`
@@ -143,6 +163,16 @@ func TestEnvironmentAndWorkspaceChoice(t *testing.T) {
 		if strings.Contains(b.Label, "prj-9") {
 			t.Error("a project of another workspace was included")
 		}
+	}
+}
+
+func TestWorkspaceToken(t *testing.T) {
+	res, err := collect(t, &fakeAPI{wsToken: true}, map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Account != ws {
+		t.Errorf("account %q", res.Account)
 	}
 }
 

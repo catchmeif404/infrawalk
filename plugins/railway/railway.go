@@ -78,6 +78,9 @@ func (p Plugin) Describe() plugin.Description {
 // Queries. They name only the fields the map needs; never variables,
 // config, tokens or anything that could carry a secret value.
 const (
+	queryWorkspaces = `query Workspaces {
+  me { workspaces { id name } }
+}`
 	queryProjects = `query Projects($workspaceId: String, $first: Int) {
   projects(workspaceId: $workspaceId, first: $first) {
     edges { node { id name workspace { id name } } }
@@ -136,6 +139,7 @@ func (c *client) query(ctx context.Context, q string, vars map[string]any, out a
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "infrawalk-plugin-railway")
 	res, err := c.http.Do(req)
 	if err != nil {
 		return err
@@ -324,7 +328,23 @@ func (p Plugin) projects(ctx context.Context, c *client, src plugin.Source) ([]p
 		return []projectNode{r.Project}, nil
 	}
 	vars := map[string]any{"first": pageSize}
-	if ws := src.Config[ConfigWorkspace]; ws != "" {
+	ws := src.Config[ConfigWorkspace]
+	if ws == "" {
+		// Account tokens and CLI logins only list projects of a named
+		// workspace; a workspace token may not answer `me` and lists its own.
+		found, err := workspaces(ctx, c)
+		switch {
+		case err == nil && len(found) == 1:
+			ws = found[0].ID
+		case err == nil && len(found) > 1:
+			var names []string
+			for _, w := range found {
+				names = append(names, fmt.Sprintf("%s (%s)", w.Name, w.ID))
+			}
+			return nil, fmt.Errorf("the token sees several workspaces; set config { %s = \"...\" } to one of: %s", ConfigWorkspace, strings.Join(names, ", "))
+		}
+	}
+	if ws != "" {
 		vars["workspaceId"] = ws
 	}
 	var r struct {
@@ -336,6 +356,18 @@ func (p Plugin) projects(ctx context.Context, c *client, src plugin.Source) ([]p
 	out := r.Projects.nodes()
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
+}
+
+func workspaces(ctx context.Context, c *client) ([]workspace, error) {
+	var r struct {
+		Me struct {
+			Workspaces []workspace `json:"workspaces"`
+		} `json:"me"`
+	}
+	if err := c.query(ctx, queryWorkspaces, nil, &r); err != nil {
+		return nil, err
+	}
+	return r.Me.Workspaces, nil
 }
 
 func pickWorkspace(projects []projectNode, want string) (workspace, error) {
