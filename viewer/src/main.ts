@@ -21,7 +21,6 @@ const API_EVENTS = './api/events';
 const CURRENT = 'current';
 const FLY_MS = 450;
 const DIM = 0.14;
-const LABEL_ZOOM = 1.6;
 
 
 // ── state ───────────────────────────────────────────────────────────────────
@@ -104,15 +103,17 @@ function clearWorld() {
   world.clear();
   $('labels').querySelectorAll('.bl,.nl').forEach(el => el.remove());
   nodeObjs = new Map(); boxObjs = new Map(); edgeObjs = []; pickables = []; lineMats = [];
+  hovered = '';
 }
 
-function addLabel(cls: string, html: string, pos: THREE.Vector3, onClick: () => void): HTMLDivElement {
+function addLabel(cls: string, html: string, pos: THREE.Vector3, onClick: () => void, anchorX = 0.5): HTMLDivElement {
   const div = document.createElement('div');
   div.className = cls;
   div.innerHTML = html;
   div.addEventListener('pointerdown', e => e.stopPropagation());
   div.addEventListener('click', e => { e.stopPropagation(); onClick(); });
   const o = new CSS2DObject(div);
+  o.center.set(anchorX, 0.5);
   o.position.copy(pos);
   world.add(o);
   return div;
@@ -211,7 +212,7 @@ function build() {
     }
     const change = b.change ? ` ${b.change}` : '';
     const label = addLabel(`bl${change}`, boxLabel(b, stats.get(b.id), edgeColor),
-      new THREE.Vector3(r.x0 + 0.25, r.floor + 0.02, r.z0 + 0.7), () => goTo(b.id, b.info ? b.id : ''));
+      new THREE.Vector3(r.x0 + 0.25, r.floor + 0.02, r.z0 + 0.7), () => goTo(b.id, b.info ? b.id : ''), 0);
     boxObjs.set(b.id, { box: b, rect: r, mats, label, slab });
   }
 
@@ -355,12 +356,11 @@ function applyFocus() {
       if (e.to === sel) neighbors.add(e.from);
     }
   }
-  const zoomed = camera.zoom >= LABEL_ZOOM;
   for (const [key, o] of nodeObjs) {
     const inFocus = inside(o.node.box, st.focus);
     const lit = (sel ? neighbors.has(key) : inFocus) && matches(o.node, st.query);
     setOpacity(o.mats, lit ? 1 : DIM);
-    const showLabel = sel ? neighbors.has(key) : (inFocus && (st.focus !== '' || zoomed)) || (st.query !== '' && lit);
+    const showLabel = sel ? neighbors.has(key) : inFocus || (st.query !== '' && lit);
     o.label.classList.toggle('hide', !showLabel);
     o.label.classList.toggle('sel', key === sel);
   }
@@ -381,6 +381,7 @@ function applyFocus() {
     });
     setOpacity(o.mats, sel ? (touches ? 1.6 : 0.12) : inView ? 1 : 0.15);
   }
+  labelsDirty = true;
 }
 
 function select(key: string) {
@@ -461,16 +462,75 @@ function resize() {
 }
 new ResizeObserver(resize).observe(stage);
 
-let lastZoomed = false;
-controls.addEventListener('change', () => {
-  const zoomed = camera.zoom >= LABEL_ZOOM;
-  if (zoomed !== lastZoomed) { lastZoomed = zoomed; applyFocus(); }
-});
+// ── label declutter ─────────────────────────────────────────────────────────
+// Labels that would cover each other are not all shown: the more important one
+// wins, the rest fade out until zooming in makes room (as map apps do).
+// Order: selected or hovered resource, the focused box and its parents,
+// shallower boxes, search matches, failed resources, the other resources.
+let labelsDirty = true;
+let hovered = '';
+let lastView = '';
+const LABEL_GAP = 4;
+
+interface LabelItem { el: HTMLDivElement; p: number; box: boolean }
+
+function labelOrder(): LabelItem[] {
+  const items: LabelItem[] = [];
+  const path = new Set(ancestors(st.focus));
+  for (const [id, o] of boxObjs) {
+    if (o.label.classList.contains('hide')) continue;
+    const depth = lay.depth.get(id) ?? 0;
+    items.push({ el: o.label, p: id === st.focus ? 900 : path.has(id) ? 800 - depth : 600 - depth * 10, box: true });
+  }
+  for (const [key, o] of nodeObjs) {
+    if (o.label.classList.contains('hide') && key !== hovered) continue;
+    let p = key === st.selected ? 1000 : key === hovered ? 950 : 300;
+    if (p === 300) {
+      if (st.query && matches(o.node, st.query)) p += 100;
+      if (o.node.health === 'failed') p += 60;
+      else if (o.node.health === 'pending') p += 30;
+    }
+    items.push({ el: o.label, p, box: false });
+  }
+  return items.sort((a, b) => b.p - a.p);
+}
+
+interface Area { left: number; right: number; top: number; bottom: number }
+
+// Before hiding a label, try moving it one row up or down (box labels) or one
+// row down (resource labels, which sit under their icon).
+function declutter() {
+  const placed: Area[] = [];
+  const g = LABEL_GAP;
+  const free = (a: Area) => !placed.some(q => a.left < q.right + g && a.right + g > q.left && a.top < q.bottom + g && a.bottom + g > q.top);
+  for (const { el, box } of labelOrder()) {
+    const r = el.getBoundingClientRect();
+    if (!r.width) continue;
+    const shift = parseFloat(el.style.marginTop) || 0;
+    const row = r.height + g;
+    const tries = box ? [0, -row, row] : [0, row];
+    const at = tries.find(dy => free({ left: r.left, right: r.right, top: r.top - shift + dy, bottom: r.bottom - shift + dy }));
+    el.classList.toggle('clutter', at === undefined);
+    el.style.marginTop = at ? `${at}px` : '';
+    if (at !== undefined) placed.push({ left: r.left, right: r.right, top: r.top - shift + at, bottom: r.bottom - shift + at });
+  }
+}
+
+function setHovered(key: string) {
+  if (key === hovered) return;
+  nodeObjs.get(hovered)?.label.classList.remove('hover');
+  hovered = key;
+  nodeObjs.get(hovered)?.label.classList.add('hover');
+  labelsDirty = true;
+}
 
 renderer.setAnimationLoop(() => {
   controls.update();
   renderer.render(world3, camera);
   labelRenderer.render(world3, camera);
+  const view = `${camera.position.toArray().map(v => v.toFixed(3))}|${camera.zoom.toFixed(4)}|${stage.clientWidth}x${stage.clientHeight}`;
+  if (view !== lastView) { lastView = view; labelsDirty = true; }
+  if (labelsDirty) { labelsDirty = false; declutter(); }
 });
 
 // ── picking ─────────────────────────────────────────────────────────────────
@@ -500,7 +560,9 @@ renderer.domElement.addEventListener('pointermove', ev => {
   if (!st.doc) return;
   const hit = pick(ev);
   renderer.domElement.style.cursor = hit.node || hit.box ? 'pointer' : '';
+  setHovered(hit.node ?? '');
 });
+renderer.domElement.addEventListener('pointerleave', () => setHovered(''));
 renderer.domElement.addEventListener('pointerup', ev => {
   if (!st.doc || !downAt || Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) > 5) return;
   const hit = pick(ev);

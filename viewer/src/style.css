@@ -115,8 +115,12 @@ td:first-child { color: var(--muted); width: 36%; padding-right: 10px; }
 .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
 
 /* box labels (CSS2DRenderer): kind chip, name, count, failed badge */
+.bl, .nl { transition: opacity .15s ease, visibility .15s; }
+.bl.clutter, .nl.clutter { opacity: 0; visibility: hidden; pointer-events: none; }
+.nl.hide.hover { display: inline-flex; }
+.nl.hover { z-index: 2; outline: 2px solid var(--accent); }
 .bl { pointer-events: auto; cursor: pointer; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
-  padding: 3px 8px 3px 3px; border-radius: 8px; background: var(--label-bg); box-shadow: var(--label-shadow); transform: translate(0, -50%); }
+  padding: 3px 8px 3px 3px; border-radius: 8px; background: var(--label-bg); box-shadow: var(--label-shadow); }
 .bl .k { color: #fff; background: var(--c); padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; }
 .bl b { font-weight: 600; }
 .bl .n { color: var(--muted); font-size: 11px; }
@@ -129,7 +133,7 @@ td:first-child { color: var(--muted); width: 36%; padding-right: 10px; }
 
 /* resource labels */
 .nl { pointer-events: auto; cursor: pointer; font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 999px; background: var(--label-bg);
-  box-shadow: var(--label-shadow); white-space: nowrap; transform: translate(-50%, 0); display: inline-flex; align-items: center; gap: 5px; }
+  box-shadow: var(--label-shadow); white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
 .nl .hd { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 .nl .hd.ok { background: var(--ok); }
 .nl .hd.failed { background: var(--failed); }
