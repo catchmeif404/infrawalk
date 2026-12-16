@@ -42,10 +42,7 @@ func newSyncCmd() *cobra.Command {
 			return runSync(cmd.Context(), dir, f)
 		},
 	}
-	cmd.Flags().StringVar(&f.source, "source", "", "sync only this source block (by name)")
-	cmd.Flags().StringVar(&f.profile, "profile", "", "AWS profile to use instead of the source's profile")
-	cmd.Flags().BoolVar(&f.envCredentials, "env-credentials", false, "ignore profiles and use the SDK default chain (CI, OIDC)")
-	cmd.Flags().StringSliceVar(&f.regions, "region", nil, "regions to read instead of the source's regions")
+	addSyncFlags(cmd, &f)
 	return cmd
 }
 
@@ -58,6 +55,29 @@ func dirArg(args []string) (string, error) {
 }
 
 func runSync(ctx context.Context, dir string, f syncFlags) error {
+	cfg, files, err := collectSources(ctx, dir, f)
+	if err != nil {
+		return err
+	}
+	obsDir := filepath.Join(dir, cfg.ObservedDir)
+	if err := observed.Write(obsDir, files); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "Wrote %d observed files to %s\n\n", len(files), obsDir)
+
+	res := validate.Run(dir)
+	if err := validate.WriteText(os.Stdout, res, defaultWidth, false); err != nil {
+		return err
+	}
+	if res.Diags.HasErrors() {
+		return exitInvalid
+	}
+	return nil
+}
+
+// collectSources reads every selected source "aws" block of dir from AWS.
+// Progress and warnings go to stderr.
+func collectSources(ctx context.Context, dir string, f syncFlags) (*lang.Config, []observed.File, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -73,9 +93,9 @@ func runSync(ctx context.Context, dir string, f syncFlags) error {
 			_ = validate.WriteText(os.Stderr, validate.Result{Config: cfg, Diags: diags}, defaultWidth, false)
 		}
 		if f.source != "" {
-			return fmt.Errorf("no source \"aws\" %q block in %s", f.source, dir)
+			return cfg, nil, fmt.Errorf("no source \"aws\" %q block in %s", f.source, dir)
 		}
-		return fmt.Errorf("no source \"aws\" block in %s; add one, for example:\n\n  source \"aws\" \"prod\" {\n    profile = \"my-readonly\"\n    regions = [\"us-east-1\"]\n  }", dir)
+		return cfg, nil, fmt.Errorf("no source \"aws\" block in %s; add one, for example:\n\n  source \"aws\" \"prod\" {\n    profile = \"my-readonly\"\n    regions = [\"us-east-1\"]\n  }", dir)
 	}
 
 	var files []observed.File
@@ -97,11 +117,11 @@ func runSync(ctx context.Context, dir string, f syncFlags) error {
 		fmt.Fprintf(os.Stderr, "Reading source %q (%s)...\n", s.Name, strings.Join(opts.Regions, ", "))
 		clients, err := awscollect.NewClients(ctx, opts)
 		if err != nil {
-			return fmt.Errorf("source %q: %w", s.Name, err)
+			return cfg, nil, fmt.Errorf("source %q: %w", s.Name, err)
 		}
 		res, err := awscollect.Collect(ctx, clients)
 		if err != nil {
-			return fmt.Errorf("source %q: %w", s.Name, err)
+			return cfg, nil, fmt.Errorf("source %q: %w", s.Name, err)
 		}
 		for _, w := range res.Warnings {
 			fmt.Fprintf(os.Stderr, "  warning: could not read %s\n", w)
@@ -109,19 +129,13 @@ func runSync(ctx context.Context, dir string, f syncFlags) error {
 		files = append(files, res.Files...)
 		fmt.Fprintf(os.Stderr, "  account %s: %d files\n", res.Account, len(res.Files))
 	}
+	return cfg, files, nil
+}
 
-	obsDir := filepath.Join(dir, cfg.ObservedDir)
-	if err := observed.Write(obsDir, files); err != nil {
-		return err
-	}
-	fmt.Fprintf(os.Stderr, "Wrote %d observed files to %s\n\n", len(files), obsDir)
-
-	res := validate.Run(dir)
-	if err := validate.WriteText(os.Stdout, res, defaultWidth, false); err != nil {
-		return err
-	}
-	if res.Diags.HasErrors() {
-		return exitInvalid
-	}
-	return nil
+// addSyncFlags registers the flags sync and plan --refresh share.
+func addSyncFlags(cmd *cobra.Command, f *syncFlags) {
+	cmd.Flags().StringVar(&f.source, "source", "", "read only this source block (by name)")
+	cmd.Flags().StringVar(&f.profile, "profile", "", "AWS profile to use instead of the source's profile")
+	cmd.Flags().BoolVar(&f.envCredentials, "env-credentials", false, "ignore profiles and use the SDK default chain (CI, OIDC)")
+	cmd.Flags().StringSliceVar(&f.regions, "region", nil, "regions to read instead of the source's regions")
 }

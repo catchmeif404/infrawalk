@@ -1,0 +1,54 @@
+# Example workflow for the repository that holds your *.iw.hcl files.
+# Every morning it reads AWS (read-only, through OIDC), rewrites observed/,
+# and opens a pull request when anything changed, with `infrawalk plan` as
+# the description. Copy it to .github/workflows/infrawalk-sync.yml.
+name: infrawalk sync
+
+on:
+  schedule:
+    - cron: "0 0 * * *"   # 09:00 KST
+  workflow_dispatch:
+
+permissions:
+  id-token: write        # OIDC token for AWS
+  contents: write        # commit observed/ to a branch
+  pull-requests: write   # open the pull request
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+
+      - name: Install infrawalk
+        run: go install github.com/catchmeif404/infrawalk/cmd/infrawalk@latest
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::111122223333:role/infrawalk-readonly   # your read-only role
+          aws-region: ap-northeast-2
+
+      - name: Plan against AWS now
+        id: plan
+        run: |
+          set +e
+          infrawalk plan --refresh --env-credentials > plan.txt
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          cat plan.txt
+
+      - name: Sync
+        if: steps.plan.outputs.exit == '2'
+        run: infrawalk sync --env-credentials
+
+      - uses: peter-evans/create-pull-request@v7
+        if: steps.plan.outputs.exit == '2'
+        with:
+          branch: infrawalk/sync
+          title: "infrawalk: AWS changed"
+          body-path: plan.txt
+          add-paths: observed/
+          commit-message: "chore: infrawalk sync"

@@ -19,13 +19,14 @@ approves making it public. The workspace guide (`../CLAUDE.md`) applies on top. 
 
 | Path | What |
 |---|---|
-| `cmd/infrawalk` | CLI (cobra): `validate`, `sync`; `plan`, `serve`, `mcp` follow |
+| `cmd/infrawalk` | CLI (cobra): `validate`, `sync`, `plan`; `serve`, `mcp` follow |
 | `internal/lang` | Block schema, file loading, decoding to typed values with source ranges |
 | `internal/model` | Merge observed + hand-written blocks by `aws_id`, resolve references, parents, targets |
 | `internal/secrets` | Credential patterns |
 | `internal/observed` | Observed file model, HCL rendering (hclwrite), secret check before write |
 | `internal/collect/aws` | Read-only AWS collector behind Describe/List/Get-only interfaces; fakes and golden output in tests |
 | `docs/aws` | IAM read-only policy (kept in step with the code by a test), OIDC trust example |
+| `internal/plan` | Drift (last sync vs AWS now) and hand-written checks (missing aws_id, broken notes); exit 2 on changes |
 | `internal/validate` | `validate` checks and text/JSON output; golden cases in `testdata/cases/<name>/` |
 | `examples/demo` | Fake example: hand-written files + `observed/` |
 
@@ -37,5 +38,5 @@ go test ./internal/validate -update        # rewrite golden expected.txt after a
 go run ./cmd/infrawalk validate examples/demo
 ```
 
-Status: stages 1 (language + `validate`) and 2 (`sync`) done 2026-12-16. Next: `plan`, viewer, MCP.
+Status: stages 1 (language + `validate`), 2 (`sync`) and 3 (`plan`) done 2026-12-16. Next: viewer, MCP.
 sync is tested with fake AWS responses only; never point it at an employer account from this repo.

@@ -35,6 +35,9 @@ and AWS trades it for read-only credentials.
    `aws-actions/configure-aws-credentials` with `role-to-assume`, then run
    `infrawalk sync --env-credentials` so the profile in the `source` block is ignored.
 
+A complete example that runs `plan --refresh` every morning and opens a pull request with the new observed
+files when AWS changed: [`github-actions-sync.yml`](github-actions-sync.yml).
+
 ## What sync can see, and what it writes down
 
 - `ecs:DescribeTaskDefinition` returns container definitions, including plain environment variable values.
