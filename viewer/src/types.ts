@@ -3,6 +3,7 @@
 export type BoxKind = 'account' | 'project' | 'vpc' | 'public' | 'private' | 'cluster' | 'global' | 'outside';
 export type Change = '' | 'added' | 'removed' | 'moved';
 export type Origin = 'observed' | 'named' | 'written';
+export type Health = '' | 'ok' | 'failed' | 'pending';
 
 export interface Detail { label: string; value: string }
 
@@ -32,6 +33,7 @@ export interface Info {
   credentials?: Credentials;
   notes?: string[];
   change?: Change;
+  health?: Health;
 }
 
 export interface Box {

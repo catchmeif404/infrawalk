@@ -48,6 +48,10 @@ const en = {
     project: 'Project', function: 'Function', kv: 'Key-value store', queue: 'Queue',
   } as Record<string, string>,
   language: '한국어',
+  failedCount: (n: number) => `${n} failed`,
+  health: { ok: 'Healthy', failed: 'Failed', pending: 'In progress' } as Record<string, string>,
+  themeDark: 'Dark',
+  themeLight: 'Light',
 };
 
 type Strings = typeof en;
@@ -95,6 +99,10 @@ const ko: Strings = {
     project: '프로젝트', function: '함수', kv: '키-값 저장소', queue: '큐',
   },
   language: 'English',
+  failedCount: (n: number) => `실패 ${n}`,
+  health: { ok: '정상', failed: '실패', pending: '진행 중' },
+  themeDark: '어둡게',
+  themeLight: '밝게',
 };
 
 const tables: Record<Lang, Strings> = { en, ko };

@@ -13,8 +13,8 @@ export interface Layout {
   depth: Map<string, number>;
 }
 
-const CELL_X = 3.6;
-const CELL_Z = 3.2;
+const CELL_X = 4.0;
+const CELL_Z = 3.8;
 const PAD = 1.0;
 const HEAD = 2.0;
 const GAP = 1.4;
