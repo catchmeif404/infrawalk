@@ -5,7 +5,7 @@
 
 [English](README.md)
 
-> 상태: 개발 초기입니다. 지금은 언어, `validate`, `sync`, `plan`이 동작하고, 3D 뷰어와 MCP 서버가 다음 차례입니다.
+> 상태: 개발 초기입니다. 지금은 언어, `validate`, `sync`, `plan`, 3D 뷰어(`serve`)가 동작하고, MCP 서버가 다음 차례입니다.
 
 ## 특징
 
@@ -37,6 +37,11 @@ go run ./cmd/infrawalk validate examples/demo
 `--refresh`를 붙이면 지금 AWS를 다시 읽어 마지막 sync 이후 바뀐 점(추가·삭제·변경)을 보여 줍니다(파일은 쓰지 않음).
 종료 코드 0은 변경 없음, 2는 변경 있음, 1은 오류입니다. 매일 아침 plan을 돌려 바뀌면 PR을 여는 예시는
 [`docs/aws/github-actions-sync.yml`](docs/aws/github-actions-sync.yml)에 있습니다.
+
+`infrawalk serve examples/demo`로 3D 지도를 엽니다(http://127.0.0.1:4310). 상자(계정 ⊃ VPC ⊃ 공개/사설 서브넷 ⊃
+클러스터 ⊃ 서비스)를 누르면 안으로 들어가고, 리소스를 누르면 정보·보안 그룹 규칙·역할과 시크릿 이름·메모·연결(sync가
+추정한 근거 포함)이 보이며 연결된 리소스가 밝아집니다. `T`로 현재와 각 목표(target)를 바꿔 보고(삭제 빨강·이동 파랑·
+추가 노랑), `/`로 찾습니다. 파일이 바뀌면 화면이 다시 그려지고, 서버는 `GET`만 받는 읽기 전용입니다. 영어·한국어를 지원합니다.
 
 가짜 데이터로 만든 전체 예시는 [`examples/demo`](examples/demo)에 있습니다.
 

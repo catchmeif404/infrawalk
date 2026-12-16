@@ -5,8 +5,8 @@ inside boxes (account ⊃ VPC ⊃ subnet ⊃ cluster ⊃ service).
 
 [한국어](README.ko.md)
 
-> Status: early development. The language, `validate`, `sync` and `plan` work today; the 3D viewer and the MCP
-> server are next.
+> Status: early development. The language, `validate`, `sync`, `plan` and the 3D viewer (`serve`) work today;
+> the MCP server is next.
 
 ## Why
 
@@ -117,6 +117,22 @@ AWS now, compared with the last sync:
 Exit code 0 means no changes, 2 means changes (like `terraform plan -detailed-exitcode`), 1 means errors.
 [`docs/aws/github-actions-sync.yml`](docs/aws/github-actions-sync.yml) runs it every morning and opens a pull
 request when AWS changed.
+
+## Walk the map
+
+```bash
+infrawalk serve examples/demo   # http://127.0.0.1:4310
+```
+
+- Boxes inside boxes: account ⊃ VPC ⊃ public/private subnets ⊃ cluster ⊃ service. Account-wide resources (S3,
+  DNS, IAM roles) sit in their own box, things outside AWS in another.
+- Click a box to walk into it, a resource to see its panel: details, security group rules, role and secret
+  names, notes, and every connection with the reason sync inferred it. Its connections light up; click one to
+  follow it.
+- Switch between the current state and each `target` (or press `T`): removed resources are red, moved ones
+  blue, new ones yellow.
+- `/` searches names, IDs, images, roles and secret names. The address keeps the view, so links can be shared.
+- The page reloads when files change, and it is read-only: the server accepts only `GET`. English and Korean.
 
 ## Files
 
