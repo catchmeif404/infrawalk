@@ -1,2 +1,7 @@
 # AWS documentation example secret key used as a test fixture in internal/secrets.
 bb8773829aecb7549094e4c37bc0c91e385fcdf7:internal/secrets/secrets_test.go:generic-api-key:9
+# Fake token-shaped value in a validate test case that checks token_env rejects pasted tokens.
+a348281f2f584a8eb632a391c4d5c270faafa1ae:internal/validate/testdata/cases/source-rules/a.iw.hcl:generic-api-key:13
+a348281f2f584a8eb632a391c4d5c270faafa1ae:internal/validate/testdata/cases/source-rules/expected.txt:generic-api-key:11
+2d2ca24b476b211002698ff37aa9ec65e13ae18a:internal/validate/testdata/cases/source-rules/a.iw.hcl:generic-api-key:13
+2d2ca24b476b211002698ff37aa9ec65e13ae18a:internal/validate/testdata/cases/source-rules/expected.txt:generic-api-key:11
