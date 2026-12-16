@@ -35,6 +35,7 @@ const nodeColors: Record<string, string> = {
   kv: '#14b8a6',
   queue: '#84cc16',
   external: '#94a3b8',
+  resource: '#64748b',
   subnet: '#cbd5e1',
 };
 

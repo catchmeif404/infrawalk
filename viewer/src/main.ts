@@ -246,7 +246,9 @@ function build() {
     pickables.push(picker);
     world.add(group);
     const dot = n.health ? `<i class="hd ${n.health}"></i>` : '';
-    const label = addLabel(`nl ${n.change ?? ''}`, dot + esc(n.title), new THREE.Vector3(p.x, p.y, p.z + 0.95), () => select(n.key));
+    const svc = n.kind === 'resource' ? (n.details.find(d => d.label === 'type')?.value.split(':')[0] ?? '') : '';
+    const tag = svc ? `<span class="ty">${esc(svc)}</span>` : '';
+    const label = addLabel(`nl ${n.change ?? ''}`, dot + tag + esc(n.title), new THREE.Vector3(p.x, p.y, p.z + 0.95), () => select(n.key));
     nodeObjs.set(n.key, { node: n, group, mats, label, picker });
   }
 

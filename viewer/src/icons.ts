@@ -166,6 +166,14 @@ export function makeIcon(kind: string, color: string, theme: Theme): Icon {
       top = y0 + 0.5;
       break;
     }
+    case 'resource': {
+      // a parcel: listed by sync, not yet placed or explained
+      g.add(mesh(rbox(0.95, 0.8, 0.95, 0.1), body, 0, y0 + 0.4, 0));
+      g.add(mesh(rbox(0.98, 0.06, 0.24, 0.02), trim, 0, y0 + 0.81, 0));
+      g.add(mesh(rbox(0.24, 0.06, 0.98, 0.02), trim, 0, y0 + 0.81, 0));
+      top = y0 + 0.84;
+      break;
+    }
     case 'external': {
       for (const [x, y, r] of [[-0.32, 0.38, 0.3], [0.05, 0.5, 0.42], [0.4, 0.36, 0.3], [0, 0.3, 0.32]] as const) {
         g.add(mesh(new THREE.SphereGeometry(r, 24, 16), body, x, y0 + y, 0));

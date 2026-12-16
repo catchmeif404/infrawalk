@@ -138,6 +138,8 @@ td:first-child { color: var(--muted); width: 36%; padding-right: 10px; }
 .nl .hd.ok { background: var(--ok); }
 .nl .hd.failed { background: var(--failed); }
 .nl .hd.pending { background: var(--pending); }
+.nl .ty { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .03em; }
+.nl.sel .ty { color: inherit; opacity: .75; }
 .nl.hide { display: none; }
 .nl.sel { background: var(--accent); color: var(--accent-ink); }
 .nl.added { color: var(--added); }
