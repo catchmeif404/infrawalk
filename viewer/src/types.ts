@@ -1,0 +1,71 @@
+// Mirrors internal/view (Go). The server builds these; the viewer only draws.
+
+export type BoxKind = 'account' | 'vpc' | 'public' | 'private' | 'cluster' | 'global' | 'outside';
+export type Change = '' | 'added' | 'removed' | 'moved';
+export type Origin = 'observed' | 'named' | 'written';
+
+export interface Detail { label: string; value: string }
+
+export interface Rule {
+  protocol: string;
+  ports: string;
+  from?: string;
+  fromKey?: string;
+  cidr?: string;
+  description?: string;
+}
+
+export interface SecurityGroup { key: string; title: string; inbound: Rule[] | null }
+
+export interface Credentials { taskRole?: string; executionRole?: string; secrets?: string[] }
+
+export interface Info {
+  key: string;
+  kind: string;
+  title: string;
+  awsId?: string;
+  origin: Origin;
+  system?: string;
+  details: Detail[];
+  securityGroups?: SecurityGroup[];
+  inbound?: Rule[];
+  credentials?: Credentials;
+  notes?: string[];
+  change?: Change;
+}
+
+export interface Box {
+  id: string;
+  kind: BoxKind;
+  title: string;
+  parent?: string;
+  info?: Info;
+  change?: Change;
+}
+
+export interface Node extends Info { box: string; hidden?: boolean }
+
+export interface Edge {
+  id: string;
+  from: string;
+  to: string;
+  kind: string;
+  via?: string;
+  note?: string;
+  evidence?: string;
+  observed: boolean;
+  change?: Change;
+}
+
+export interface Scene { name: string; title: string; boxes: Box[]; nodes: Node[]; edges: Edge[] }
+
+export interface System { name: string; title: string; color: string }
+
+export interface Document {
+  title: string;
+  current: Scene;
+  targets: Scene[];
+  systems: System[] | null;
+  errors: string[];
+  warnings: number;
+}
