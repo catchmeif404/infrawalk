@@ -5,8 +5,8 @@ inside boxes (account ⊃ VPC ⊃ subnet ⊃ cluster ⊃ service).
 
 [한국어](README.ko.md)
 
-> Status: early development. The language, `validate`, `sync`, `plan` and the 3D viewer (`serve`) work today;
-> the MCP server is next.
+> Status: early development. Everything in this README works: the language, `validate`, `sync`, `plan`, the 3D
+> viewer and the MCP server. It has been tested with fake AWS responses, not yet against a real account.
 
 ## Why
 
@@ -133,6 +133,22 @@ infrawalk serve examples/demo   # http://127.0.0.1:4310
   blue, new ones yellow.
 - `/` searches names, IDs, images, roles and secret names. The address keeps the view, so links can be shared.
 - The page reloads when files change, and it is read-only: the server accepts only `GET`. English and Korean.
+
+## Let an AI edit the map (MCP)
+
+```bash
+claude mcp add infrawalk -- infrawalk mcp /path/to/your/map
+```
+
+| Tool | What it does |
+|---|---|
+| `overview`, `list_resources`, `get_resource` | Read the map: counts, unnamed resources, one resource with its rules, roles, notes and connections |
+| `validate`, `plan`, `sync` | The same as the commands (`plan` can refresh from AWS; `sync` rewrites observed files only) |
+| `annotate`, `add_note` | Name a synced resource by its AWS ID, add a note |
+| `upsert_block`, `remove_block`, `add_move` | Any hand-written block, including systems, connections and targets |
+
+Edits keep comments and formatting, refuse values that look like credentials, never touch observed files, and
+are undone if the directory would no longer validate.
 
 ## Files
 
