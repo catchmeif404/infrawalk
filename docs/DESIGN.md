@@ -89,6 +89,7 @@ observed 파일은 비밀값이 없으므로 git에 넣어도 됩니다. 그러�
 | `function` | `project`·`account`·`cluster` 중 하나 | Cloudflare Worker·Pages, Supabase Edge Function 등. `platform`, `runtime`, `routes`, `secrets`(이름만) |
 | `kv` | `project`·`account` 중 하나 | 키-값 저장소(Workers KV 등) |
 | `queue` | `project`·`account`·`vpc` 중 하나 | 큐 |
+| `resource` | `account`·`project`·`vpc`·`subnet`·`cluster` 중 하나 | 그 밖의 모든 리소스. sync가 목록으로만 읽음(`type` 예: `cloudfront:distribution`, `region`) |
 
 `account`에는 `provider`(aws·cloudflare·supabase …, 없으면 aws)가 있습니다. `database`·`cache`는 `vpc`·`project`·`account` 중 **하나**에, `bucket`은 `account`·`project` 중 하나에 놓입니다(2026-12-16 플러그인용으로 넓힘). 두 개를 동시에 적으면 오류입니다. `platform`은 어느 제품인지(예: `d1`, `r2`, `cloudflare-workers`) 적습니다.
 
@@ -219,6 +220,8 @@ AWS 액세스 키 ID 전체(`AKIA…`/`ASIA…`), 40자 시크릿 형태, 개인
 - 연결 추정: 보안 그룹 참조(A의 SG가 B의 inbound에 있음), NAT 공인 IP 허용, ALB 규칙, DNS 레코드가 가리키는 대상.
 - 자격 증명: 로컬은 `--profile`(SSO), CI는 GitHub Actions OIDC로 읽기 전용 역할을 맡습니다(`aws-actions/configure-aws-credentials` 또는 SDK 환경 변수). 저장소에 `docs/aws/readonly-policy.json`(필요한 Describe/List 권한만)과 OIDC 신뢰 정책 예시, 매일 sync하고 `plan` 결과를 PR로 올리는 워크플로 예시를 둡니다.
 - 시크릿은 이름만, 키 ID는 앞 8자까지만 기록합니다.
+- 목록 수집(2026-12-16): 깊게 읽지 않는 나머지 리소스는 Resource Explorer(리전 기본 보기가 있을 때, 전부) 또는 태그 API(태그 붙은 것만)로 목록만 읽습니다. Lambda는 `function`, SQS는 `queue`, DynamoDB는 `database`, 나머지는 `resource`로 계정 상자에 둡니다. 스냅샷·로그 그룹·태스크 정의 같은 잡음과 이미 깊게 읽은 종류는 뺍니다.
+- 위치와 연결은 사람이나 AI(MCP)가 적습니다. 사람 파일이 `id`로 연결한 리소스에 부모 속성을 적으면 sync가 찾은 부모보다 우선합니다.
 
 ## 7. CLI
 
@@ -255,7 +258,7 @@ AWS 액세스 키 ID 전체(`AKIA…`/`ASIA…`), 40자 시크릿 형태, 개인
 | --- | --- |
 | `overview` | 계정·VPC·개수, 이름 안 붙은 리소스, 목표 요약 |
 | `list_resources` / `get_resource` | 거르기 / 한 리소스의 합쳐진 값·연결·메모 |
-| `annotate` | 사람 파일에 `id` 블록을 만들거나 `title`·`system`을 고침(`hclwrite`로 주석 보존) |
+| `annotate` | 사람 파일에 `id` 블록을 만들거나 `title`·`system`·`in`(놓일 상자)을 고침(`hclwrite`로 주석 보존) |
 | `add_note` / `remove_note` | 메모 블록 |
 | `upsert_target_change` | 목표 오버레이 고치기 |
 | `validate` / `plan` / `sync` | CLI와 같음 |

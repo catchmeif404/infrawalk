@@ -101,6 +101,19 @@ services use. It infers connections from security group references, NAT IPs, loa
 records. Secrets are recorded by name only. IAM policy, OIDC setup and what sync can see:
 [`docs/aws`](docs/aws/README.md).
 
+Every other resource in the account is **listed** too (Lambda, SQS, DynamoDB, CloudFront, API Gateway, ECR, ...):
+through Resource Explorer when the region has a default view, otherwise through the tagging API (tagged resources
+only). Sync knows their type and region, not where they sit or what they talk to, so they start in the account-wide
+box. Place them by hand or let an AI do it over MCP: `annotate` with `in` moves one into its VPC, subnet, cluster or
+project, and `upsert_block` adds its connections. A parent written by hand wins over the one sync found.
+
+```hcl
+function "thumbs" {
+  id  = "arn:aws:lambda:ap-northeast-2:111122223333:function:demo-thumbs"
+  vpc = vpc.main
+}
+```
+
 ## Other providers: plugins
 
 AWS is built in. Other providers are read by plugins, executables named `infrawalk-plugin-<type>` that infrawalk

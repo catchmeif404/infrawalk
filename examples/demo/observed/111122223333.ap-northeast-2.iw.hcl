@@ -192,3 +192,39 @@ connection "security_group/demo-worker->demo-main" {
   via      = "security_group"
   evidence = "sg-0a30000000000000c allows tcp 5432 from sg-0a20000000000000b"
 }
+
+# Listed by the inventory (Resource Explorer): sync knows the type and region,
+# not where each one sits or what it talks to.
+
+function "arn:aws:lambda:ap-northeast-2:111122223333:function:demo-thumbs" {
+  title    = "demo-thumbs"
+  account  = "111122223333"
+  platform = "aws-lambda"
+}
+
+queue "arn:aws:sqs:ap-northeast-2:111122223333:demo-orders" {
+  title    = "demo-orders"
+  account  = "111122223333"
+  platform = "sqs"
+}
+
+database "arn:aws:dynamodb:ap-northeast-2:111122223333:table/demo-carts" {
+  title    = "demo-carts"
+  account  = "111122223333"
+  platform = "dynamodb"
+  engine   = "dynamodb"
+}
+
+resource "arn:aws:apigateway:ap-northeast-2::/restapis/a1b2c3d4e5" {
+  title   = "a1b2c3d4e5"
+  account = "111122223333"
+  type    = "apigateway:restapis"
+  region  = "ap-northeast-2"
+}
+
+resource "arn:aws:ecr:ap-northeast-2:111122223333:repository/demo-api" {
+  title   = "demo-api"
+  account = "111122223333"
+  type    = "ecr:repository"
+  region  = "ap-northeast-2"
+}
