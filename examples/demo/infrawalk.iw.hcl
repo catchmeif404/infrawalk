@@ -18,6 +18,11 @@ source "cloudflare" "edge" {
   token_env = "CLOUDFLARE_API_TOKEN"
 }
 
+# Read by infrawalk-plugin-supabase with a scoped, read-only access token.
+source "supabase" "data" {
+  token_env = "SUPABASE_ACCESS_TOKEN"
+}
+
 system "store" {
   title = "Store"
   color = "#2F6BEB"
