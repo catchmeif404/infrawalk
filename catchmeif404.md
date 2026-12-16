@@ -37,6 +37,7 @@ approves making it public. The workspace guide (`../CLAUDE.md`) applies on top. 
 | `internal/mcpserver` | MCP tools over stdio (go-sdk); read tools, plan/sync, edit tools through `internal/edit` |
 | `plugin/` | Public SDK for collector plugins (protocol types, `Main`, GET-only `ReadOnlyClient`) |
 | `internal/pluginrun` | Finds `infrawalk-plugin-<type>` (INFRAWALK_PLUGIN_PATH, PATH), runs describe/collect, checks output against the schema |
+| `plugins/cloudflare`, `cmd/infrawalk-plugin-cloudflare` | Cloudflare plugin (GET-only client, bindings → connections); tests against a fake API |
 | `internal/validate` | `validate` checks and text/JSON output; golden cases in `testdata/cases/<name>/` |
 | `examples/demo` | Fake example: hand-written files + `observed/` |
 
