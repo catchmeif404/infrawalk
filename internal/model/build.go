@@ -240,6 +240,12 @@ func (b *builder) resolveNode(sc *scope, n *Node) {
 				n.Kind, n.Name, spec.ParentAttr, spec.ParentAttr, spec.ParentKinds[0])
 			return
 		}
+		if n.Origin != OriginDeclared {
+			b.warnf(n.DeclRange, "Not placed",
+				"sync could not tell which %s %s %q is in, so it is shown at account level. Give it a name with aws_id and set %s = %s.<name> to place it.",
+				spec.ParentKinds[0], n.Kind, n.Name, spec.ParentAttr, spec.ParentKinds[0])
+			return
+		}
 		b.errorf(n.DeclRange, "Missing "+spec.ParentAttr,
 			"%s %q must be inside a %s: set %s = %s.<name>, or set aws_id so the synced resource places it.",
 			n.Kind, n.Name, spec.ParentKinds[0], spec.ParentAttr, spec.ParentKinds[0])
