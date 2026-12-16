@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/catchmeif404/infrawalk/plugin"
 )
@@ -56,8 +57,10 @@ func (p Plugin) Describe() plugin.Description {
 		Version:     p.Version,
 		Description: "Cloudflare: DNS, Workers (routes, custom domains, bindings), Pages, D1, R2, KV, Queues. GET requests only.",
 		TokenEnv:    TokenEnv,
-		Config: []plugin.ConfigField{{Name: ConfigAccountID,
-			Description: "account to read; needed only when the token can see several accounts"}},
+		Config: []plugin.ConfigField{
+			{Name: ConfigAccountID, Description: "account to read; needed only when the token can see several accounts"},
+			{Name: ConfigAuth, Description: `"token" (default: the token_env variable) or "wrangler" to borrow this machine's wrangler login`},
+		},
 	}
 }
 
@@ -78,7 +81,16 @@ type collector struct {
 
 // Collect implements plugin.Plugin.
 func (p Plugin) Collect(ctx context.Context, src plugin.Source) (plugin.CollectResponse, error) {
-	token, err := plugin.Token(src, TokenEnv)
+	var token string
+	var err error
+	switch src.Config[ConfigAuth] {
+	case AuthWrangler:
+		token, err = wranglerLogin(time.Now())
+	case "", "token":
+		token, err = plugin.Token(src, TokenEnv)
+	default:
+		err = fmt.Errorf("config %s must be \"token\" or %q", ConfigAuth, AuthWrangler)
+	}
 	if err != nil {
 		return plugin.CollectResponse{}, err
 	}

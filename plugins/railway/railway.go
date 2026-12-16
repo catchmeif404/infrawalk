@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/catchmeif404/infrawalk/plugin"
 )
@@ -69,6 +70,7 @@ func (p Plugin) Describe() plugin.Description {
 			{Name: ConfigWorkspace, Description: "workspace to read; needed only when the token can see several"},
 			{Name: ConfigProject, Description: "read only this project"},
 			{Name: ConfigEnvironment, Description: "environment to read in each project (default production)"},
+			{Name: ConfigAuth, Description: `"token" (default: the token_env variable) or "railway-cli" to borrow this machine's Railway CLI login`},
 		},
 	}
 }
@@ -224,7 +226,16 @@ type serviceInstance struct {
 
 // Collect implements plugin.Plugin.
 func (p Plugin) Collect(ctx context.Context, src plugin.Source) (plugin.CollectResponse, error) {
-	token, err := plugin.Token(src, TokenEnv)
+	var token string
+	var err error
+	switch src.Config[ConfigAuth] {
+	case AuthCLI:
+		token, err = cliLogin(time.Now())
+	case "", "token":
+		token, err = plugin.Token(src, TokenEnv)
+	default:
+		err = fmt.Errorf("config %s must be \"token\" or %q", ConfigAuth, AuthCLI)
+	}
 	if err != nil {
 		return plugin.CollectResponse{}, err
 	}

@@ -49,6 +49,10 @@ expiry and client IP filtering if you can:
 | Account | Account Settings: Read, Workers Scripts: Read, D1: Read, Workers R2 Storage: Read, Workers KV Storage: Read, Queues: Read, Cloudflare Pages: Read |
 | Zone (all zones of the account) | Zone: Read, DNS: Read, Workers Routes: Read |
 
+On your own machine you can borrow the wrangler login instead of creating a token: `config = { auth = "wrangler" }`.
+That login can write, so prefer a read-only token for anything shared or scheduled; the plugin still sends only GET.
+Its OAuth scopes may not include DNS or R2 reads; those products are then skipped with a warning.
+
 A missing permission is not fatal: that product is skipped with a warning. Put the token in `CLOUDFLARE_API_TOKEN`
 (or the variable `token_env` names). If the token can see several accounts, set `config = { account_id = "…" }`.
 Cloudflare has no GitHub OIDC federation for its API yet, so CI needs the token as a repository secret.
@@ -93,6 +97,9 @@ Railway's API is GraphQL, and its tokens cannot be limited to reading. The plugi
 `plugin.GraphQLQueryOnlyClient`, which only lets GraphQL **queries** reach the API and refuses mutations and
 subscriptions. It never asks for variables or environment config, because those return secret values; for the
 same reason it cannot see which service talks to which, so write those connections by hand.
+
+On your own machine you can borrow the Railway CLI login instead: `config = { auth = "railway-cli" }` (run
+`railway whoami` first if it has expired).
 
 Use an **account or workspace token** (Account Settings → Tokens; pick the workspace to limit it) in
 `RAILWAY_API_TOKEN`. Project tokens only see one environment and are not supported yet. Set `workspace_id` when
