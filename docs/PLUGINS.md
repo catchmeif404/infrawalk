@@ -45,6 +45,31 @@ A missing permission is not fatal: that product is skipped with a warning. Put t
 (or the variable `token_env` names). If the token can see several accounts, set `config = { account_id = "…" }`.
 Cloudflare has no GitHub OIDC federation for its API yet, so CI needs the token as a repository secret.
 
+### `supabase`
+
+```bash
+go install github.com/catchmeif404/infrawalk/cmd/infrawalk-plugin-supabase@latest
+```
+
+Reads one organization: each project as a box, with its Postgres database (version), Edge Functions and
+Storage buckets (public or not). It never calls the endpoints that return API keys or secrets. Connections
+between your app and Supabase are not visible to the API; write them by hand (the demo has one).
+
+Use a **scoped personal access token** (Account → Access Tokens), limited to the organization or project, with
+read-only permissions:
+
+| Permission | Access |
+|---|---|
+| Organization (to list it) | Read only |
+| Project settings / Projects | Read only |
+| Edge Functions | Read only |
+| Storage | Read only |
+
+Do not use a legacy token (it has your whole account's rights). A missing permission skips that product with a
+warning. Put the token in `SUPABASE_ACCESS_TOKEN` (or the variable `token_env` names). Set
+`config = { organization_id = "…" }` when the token sees several organizations, and `project_ref` to read one
+project only. Supabase has no GitHub OIDC for the Management API yet, so CI needs the token as a secret.
+
 ## Rules for plugins
 
 - **Read only.** Send only GET (or HEAD) requests. In Go, use `plugin.ReadOnlyClient`, which refuses anything else.
