@@ -420,7 +420,7 @@ func (b *builder) boxFor(n model.Node) string {
 			return b.tierBox(n, BoxPublic)
 		}
 		return b.tierBox(n, BoxPrivate)
-	case lang.KindDatabase, lang.KindCache, lang.KindFunction, lang.KindKV, lang.KindQueue:
+	case lang.KindDatabase, lang.KindCache, lang.KindFunction, lang.KindKV, lang.KindQueue, lang.KindBucket:
 		if id, ok := b.parentBox(n); ok {
 			return id
 		}
