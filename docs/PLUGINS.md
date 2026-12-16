@@ -70,9 +70,31 @@ warning. Put the token in `SUPABASE_ACCESS_TOKEN` (or the variable `token_env` n
 `config = { organization_id = "…" }` when the token sees several organizations, and `project_ref` to read one
 project only. Supabase has no GitHub OIDC for the Management API yet, so CI needs the token as a secret.
 
+### `railway`
+
+```bash
+go install github.com/catchmeif404/infrawalk/cmd/infrawalk-plugin-railway@latest
+```
+
+Reads one workspace: each project as a box and, in one environment (`production` unless
+`config = { environment = "…" }`), its services. A service whose image is Postgres, MySQL, MariaDB or MongoDB
+becomes a `database`, Redis, Valkey, Dragonfly or KeyDB a `cache`, anything else a `service` with its image or
+repository, region, replicas, latest deployment status and domains. Railway Buckets become `bucket`.
+
+Railway's API is GraphQL, and its tokens cannot be limited to reading. The plugin therefore uses
+`plugin.GraphQLQueryOnlyClient`, which only lets GraphQL **queries** reach the API and refuses mutations and
+subscriptions. It never asks for variables or environment config, because those return secret values; for the
+same reason it cannot see which service talks to which, so write those connections by hand.
+
+Use an **account or workspace token** (Account Settings → Tokens; pick the workspace to limit it) in
+`RAILWAY_API_TOKEN`. Project tokens only see one environment and are not supported yet. Set `workspace_id` when
+the token sees several workspaces, `project_id` to read one project. Railway has no OIDC for its API, so CI needs
+the token as a secret.
+
 ## Rules for plugins
 
-- **Read only.** Send only GET (or HEAD) requests. In Go, use `plugin.ReadOnlyClient`, which refuses anything else.
+- **Read only.** Send only GET (or HEAD) requests; in Go, use `plugin.ReadOnlyClient`, which refuses anything else.
+  For a GraphQL API, send only queries: `plugin.GraphQLQueryOnlyClient` refuses mutations and subscriptions.
 - **Tokens stay in the environment.** Read the token from the variable `token_env` names (or your default). Ask
   users for the narrowest read-only token the provider offers. Never print a token, and never put secret values,
   environment variable values, connection strings or pre-signed URLs in the response: infrawalk checks every
