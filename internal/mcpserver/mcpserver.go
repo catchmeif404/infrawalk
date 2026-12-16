@@ -17,6 +17,7 @@ import (
 
 	"github.com/catchmeif404/infrawalk/internal/edit"
 	"github.com/catchmeif404/infrawalk/internal/lang"
+	"github.com/catchmeif404/infrawalk/internal/model"
 	"github.com/catchmeif404/infrawalk/internal/plan"
 	"github.com/catchmeif404/infrawalk/internal/syncer"
 	"github.com/catchmeif404/infrawalk/internal/validate"
@@ -38,9 +39,13 @@ var refPattern = regexp.MustCompile(`^[a-z_]+\.[a-z0-9][a-z0-9_-]*$`)
 // New builds the server for dir. log receives sync progress.
 func New(dir, version string, log io.Writer) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: ServerName, Version: version}, &mcp.ServerOptions{
-		Instructions: "infrawalk maps AWS infrastructure written in HCL (*.iw.hcl). observed/*.iw.hcl is written only by sync " +
-			"(read-only AWS reads); hand-written files name synced resources through id and add systems, notes, connections " +
-			"and targets. Start with overview, find resources with list_resources, read one with get_resource. Edits keep " +
+		Instructions: "infrawalk maps infrastructure written in HCL (*.iw.hcl). observed/*.iw.hcl is written only by sync " +
+			"(read-only reads of AWS and plugin providers); hand-written files name synced resources through id and add systems, notes, connections " +
+			"and targets. Start with overview, find resources with list_resources, read one with get_resource. " +
+			"Sync reads some services in depth (VPCs, subnets, ECS, load balancers, RDS, ElastiCache, S3, Route 53) and only lists the rest " +
+			"(kind resource, plus Lambda functions, SQS queues and DynamoDB tables) at account level: it does not know where they sit or what they talk to. " +
+			"Complete the map from what you can read (application config, IaC, docs): annotate with `in` moves a resource into its VPC, subnet, " +
+			"cluster or project, and upsert_block with block_type connection adds a connection. Edits keep " +
 			"comments, refuse secret values and are undone if they break validation. Never write secret values: names only.",
 	})
 	h := &handlers{dir: dir, log: log}
@@ -60,7 +65,7 @@ func New(dir, version string, log io.Writer) *mcp.Server {
 	mcp.AddTool(s, &mcp.Tool{Name: "sync", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
 		Description: "Read AWS (Describe/List/Get only) and replace the generated observed files. Hand-written files are not touched."}, h.sync)
 	mcp.AddTool(s, &mcp.Tool{Name: "annotate", Annotations: writes,
-		Description: "Give a synced resource a name, title and system: creates or updates a hand-written block with its id."}, h.annotate)
+		Description: "Give a synced resource a name, title, system and box (`in`: the VPC, subnet, cluster or project it sits in): creates or updates a hand-written block with its id. The box set here wins over the one sync found."}, h.annotate)
 	mcp.AddTool(s, &mcp.Tool{Name: "add_note", Annotations: writes,
 		Description: "Add or replace a note on a resource."}, h.addNote)
 	mcp.AddTool(s, &mcp.Tool{Name: "upsert_block", Annotations: writes,
@@ -361,6 +366,7 @@ type AnnotateInput struct {
 	Name   string `json:"name" jsonschema:"short hand-written name: lowercase letters, digits, - and _"`
 	Title  string `json:"title,omitempty" jsonschema:"display name"`
 	System string `json:"system,omitempty" jsonschema:"name of an existing system block"`
+	In     string `json:"in,omitempty" jsonschema:"box to place it in: a reference like vpc.main or the ID of a synced VPC, subnet, cluster, project or account"`
 	File   string `json:"file,omitempty" jsonschema:"file for a new block, default annotations.iw.hcl"`
 }
 
@@ -382,6 +388,20 @@ func (h *handlers) annotate(_ context.Context, _ *mcp.CallToolRequest, in Annota
 	if in.System != "" {
 		set[lang.AttrSystem] = "system." + in.System
 	}
+	var unset []string
+	if in.In != "" {
+		attr, expr, err := placement(res.Model.Nodes, kind, in.In)
+		if err != nil {
+			return nil, EditOutput{}, err
+		}
+		set[attr] = expr
+		spec, _ := lang.SpecFor(kind)
+		for _, a := range spec.ParentAttrs() {
+			if a != attr {
+				unset = append(unset, a)
+			}
+		}
+	}
 	// An existing block for this id keeps its name.
 	labels := []string{in.Name}
 	for _, it := range res.Config.Items {
@@ -389,7 +409,31 @@ func (h *handlers) annotate(_ context.Context, _ *mcp.CallToolRequest, in Annota
 			labels = []string{it.Name}
 		}
 	}
-	return h.apply(edit.Upsert{BlockType: string(kind), Labels: labels, Set: set, File: in.File})
+	return h.apply(edit.Upsert{BlockType: string(kind), Labels: labels, Set: set, Unset: unset, File: in.File})
+}
+
+// placement finds the box `in` names (a key like vpc.main or a synced ID) and
+// returns the parent attribute a resource of kind sets to sit in it.
+func placement(nodes []model.Node, kind lang.Kind, in string) (string, string, error) {
+	for _, n := range nodes {
+		if string(n.Key) != in && n.ID != in {
+			continue
+		}
+		spec, _ := lang.SpecFor(kind)
+		attr, ok := spec.ParentAttrFor(n.Kind)
+		if !ok {
+			var kinds []string
+			for _, k := range spec.ParentKinds() {
+				kinds = append(kinds, string(k))
+			}
+			return "", "", fmt.Errorf("a %s cannot sit in a %s; it can sit in: %s", kind, n.Kind, strings.Join(kinds, ", "))
+		}
+		if n.Origin == model.OriginObserved {
+			return attr, quote(n.ID), nil
+		}
+		return attr, string(n.Key), nil
+	}
+	return "", "", fmt.Errorf("no box %q; use a reference like vpc.main or a synced ID from list_resources", in)
 }
 
 type NoteInput struct {
