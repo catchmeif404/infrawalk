@@ -12,6 +12,12 @@ source "aws" "demo" {
   regions = ["ap-northeast-2"]
 }
 
+# Read by the plugin infrawalk-plugin-cloudflare (see docs/PLUGINS.md). The
+# token stays in the environment variable; only its name is written here.
+source "cloudflare" "edge" {
+  token_env = "CLOUDFLARE_API_TOKEN"
+}
+
 system "store" {
   title = "Store"
   color = "#2F6BEB"

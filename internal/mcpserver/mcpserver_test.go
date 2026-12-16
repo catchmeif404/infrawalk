@@ -104,7 +104,7 @@ func TestReadTools(t *testing.T) {
 	if o.Counts["service"] != 3 || len(o.Targets) != 1 || len(o.Errors) != 0 || o.Unnamed == 0 {
 		t.Errorf("overview: %+v", o)
 	}
-	l, _ := call[ListOutput](t, cs, "list_resources", map[string]any{"kind": "database"})
+	l, _ := call[ListOutput](t, cs, "list_resources", map[string]any{"kind": "database", "query": "orders"})
 	if len(l.Items) != 1 || l.Items[0].Key != "database.main" {
 		t.Errorf("list_resources: %+v", l)
 	}

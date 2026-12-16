@@ -1,23 +1,19 @@
-# Things outside the AWS account, written by hand.
-
-external "cloudflare" {
-  title    = "Cloudflare"
-  provider = "Cloudflare"
-  url      = "https://www.cloudflare.com"
-}
+# Things no collector reads, written by hand.
 
 external "github" {
   title    = "GitHub Actions"
   provider = "GitHub"
 }
 
-# A reference can also be an AWS ID string: this load balancer has no
-# hand-written name, so it is pointed at by its ARN.
-connection "cdn-to-alb" {
-  from = external.cloudflare
+# The edge Worker comes from the Cloudflare plugin (observed/cloudflare.*).
+# Hand-written: it forwards API traffic to the AWS load balancer. A reference
+# can be an ID string, as here for both ends.
+connection "edge-to-origin" {
+  from = "cloudflare:0123456789abcdef0123456789abcdef:worker/demo-edge-api"
   to   = "arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/app/demo-alb/0f1e2d3c4b5a6978"
   kind = "http"
   via  = "manual"
+  note = "Signs requests with ORIGIN_SHARED_KEY; the ALB only accepts Cloudflare IPs."
 }
 
 connection "deploy-api" {
