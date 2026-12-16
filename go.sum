@@ -40,6 +40,10 @@ github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.0 h1:2jkp+gLAc500vT
 github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.0/go.mod h1:3djBtWgWTzWxI7/MXDv+zEGz+mByFEp3iOwbz4zcw/s=
 github.com/aws/aws-sdk-go-v2/service/rds v1.139.0 h1:av4sVwmRRkSoL0Ahhc4Noeysd/Un2v0fqpFptpFFy18=
 github.com/aws/aws-sdk-go-v2/service/rds v1.139.0/go.mod h1:q0pHq9iEH12kQucGkFmg/j+FmkqmNdkQtMcdoQq8nmg=
+github.com/aws/aws-sdk-go-v2/service/resourceexplorer2 v1.35.1 h1:FNW+7nYatkQTmIl/5zRhqyA+PJ6R0LYauv08CLTXXPY=
+github.com/aws/aws-sdk-go-v2/service/resourceexplorer2 v1.35.1/go.mod h1:v3UhqVgXCePUQr324y+QNcOVN19Kgbd4CqERmXpEpCc=
+github.com/aws/aws-sdk-go-v2/service/resourcegroupstaggingapi v1.44.1 h1:2vYJxVE6KLjUhcZDGOh2/adVY/DDT70FOdvBYrbPSDs=
+github.com/aws/aws-sdk-go-v2/service/resourcegroupstaggingapi v1.44.1/go.mod h1:+nYAI+fBRWPbUqZRqYhS2EaH5M6XuJUALryNV6m/oJQ=
 github.com/aws/aws-sdk-go-v2/service/route53 v1.75.1 h1:3lFmp1qxV9DGkGQ3WNs1L9syPGvHuquYXP1Azx5bKlg=
 github.com/aws/aws-sdk-go-v2/service/route53 v1.75.1/go.mod h1:MJZXCmBdoeklvCpqPH2EGTq36yW/wqgnOoQYEoilkso=
 github.com/aws/aws-sdk-go-v2/service/s3 v1.119.1 h1:2FGIOPdYXmUA2rhzlvwH/ZNpE7kz+ho6lgb+MDb8BIw=

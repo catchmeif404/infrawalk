@@ -15,6 +15,8 @@ import (
 	elbv2 "github.com/aws/aws-sdk-go-v2/service/elasticloadbalancingv2"
 	"github.com/aws/aws-sdk-go-v2/service/iam"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
+	"github.com/aws/aws-sdk-go-v2/service/resourceexplorer2"
+	"github.com/aws/aws-sdk-go-v2/service/resourcegroupstaggingapi"
 	"github.com/aws/aws-sdk-go-v2/service/route53"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
@@ -75,6 +77,17 @@ type IAMAPI interface {
 	ListAccountAliases(context.Context, *iam.ListAccountAliasesInput, ...func(*iam.Options)) (*iam.ListAccountAliasesOutput, error)
 }
 
+// ResourceExplorerAPI lists every resource through the region's default view.
+type ResourceExplorerAPI interface {
+	GetDefaultView(context.Context, *resourceexplorer2.GetDefaultViewInput, ...func(*resourceexplorer2.Options)) (*resourceexplorer2.GetDefaultViewOutput, error)
+	ListResources(context.Context, *resourceexplorer2.ListResourcesInput, ...func(*resourceexplorer2.Options)) (*resourceexplorer2.ListResourcesOutput, error)
+}
+
+// TaggingAPI lists resources that have tags, when Resource Explorer is off.
+type TaggingAPI interface {
+	GetResources(context.Context, *resourcegroupstaggingapi.GetResourcesInput, ...func(*resourcegroupstaggingapi.Options)) (*resourcegroupstaggingapi.GetResourcesOutput, error)
+}
+
 // STSAPI tells which account the credentials belong to.
 type STSAPI interface {
 	GetCallerIdentity(context.Context, *sts.GetCallerIdentityInput, ...func(*sts.Options)) (*sts.GetCallerIdentityOutput, error)
@@ -88,6 +101,9 @@ type RegionalClients struct {
 	ELBv2       ELBv2API
 	RDS         RDSAPI
 	ElastiCache ElastiCacheAPI
+	// Explorer and Tagging list the resources no other client reads.
+	Explorer ResourceExplorerAPI
+	Tagging  TaggingAPI
 }
 
 // Clients is everything Collect needs for one account.

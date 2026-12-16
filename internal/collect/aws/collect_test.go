@@ -26,7 +26,7 @@ func TestReadOnlyAPIs(t *testing.T) {
 	apis := []reflect.Type{
 		reflect.TypeFor[EC2API](), reflect.TypeFor[ECSAPI](), reflect.TypeFor[ELBv2API](), reflect.TypeFor[RDSAPI](),
 		reflect.TypeFor[ElastiCacheAPI](), reflect.TypeFor[S3API](), reflect.TypeFor[Route53API](), reflect.TypeFor[IAMAPI](),
-		reflect.TypeFor[STSAPI](),
+		reflect.TypeFor[STSAPI](), reflect.TypeFor[ResourceExplorerAPI](), reflect.TypeFor[TaggingAPI](),
 	}
 	for _, api := range apis {
 		for i := range api.NumMethod() {
@@ -219,14 +219,16 @@ func TestWriteRefusesSecretsAndRemovesStale(t *testing.T) {
 // iamActionPrefix maps each API interface to its IAM action prefix, and
 // iamActionName renames the operations whose IAM action has another name.
 var iamActionPrefix = map[reflect.Type]string{
-	reflect.TypeFor[EC2API]():         "ec2",
-	reflect.TypeFor[ECSAPI]():         "ecs",
-	reflect.TypeFor[ELBv2API]():       "elasticloadbalancing",
-	reflect.TypeFor[RDSAPI]():         "rds",
-	reflect.TypeFor[ElastiCacheAPI](): "elasticache",
-	reflect.TypeFor[S3API]():          "s3",
-	reflect.TypeFor[Route53API]():     "route53",
-	reflect.TypeFor[IAMAPI]():         "iam",
+	reflect.TypeFor[EC2API]():              "ec2",
+	reflect.TypeFor[ECSAPI]():              "ecs",
+	reflect.TypeFor[ELBv2API]():            "elasticloadbalancing",
+	reflect.TypeFor[RDSAPI]():              "rds",
+	reflect.TypeFor[ElastiCacheAPI]():      "elasticache",
+	reflect.TypeFor[S3API]():               "s3",
+	reflect.TypeFor[Route53API]():          "route53",
+	reflect.TypeFor[IAMAPI]():              "iam",
+	reflect.TypeFor[ResourceExplorerAPI](): "resource-explorer-2",
+	reflect.TypeFor[TaggingAPI]():          "tag",
 }
 
 var iamActionName = map[string]string{

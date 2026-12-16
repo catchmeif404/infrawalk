@@ -89,6 +89,7 @@ func Collect(ctx context.Context, c Clients) (Result, error) {
 	col.buckets(ctx, c.S3, c.S3ForRegion, regions)
 	col.dns(ctx, c.Route53)
 	col.roles(ctx, c.IAM)
+	col.inventory(ctx, c.Regions)
 	col.inferSecurityGroups()
 	col.inferLoadBalancers()
 
