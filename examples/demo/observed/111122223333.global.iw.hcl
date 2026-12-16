@@ -41,3 +41,9 @@ connection "dns/api.demo.example->demo-alb" {
   via      = "dns"
   evidence = "api.demo.example. → demo-alb-123456789.ap-northeast-2.elb.amazonaws.com"
 }
+
+resource "arn:aws:cloudfront::111122223333:distribution/E2DEMO0000000" {
+  title   = "E2DEMO0000000"
+  account = "111122223333"
+  type    = "cloudfront:distribution"
+}

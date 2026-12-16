@@ -40,6 +40,11 @@ files when AWS changed: [`github-actions-sync.yml`](github-actions-sync.yml).
 
 ## What sync can see, and what it writes down
 
+- Besides the services it reads in depth, sync **lists** every other resource of the regions it syncs:
+  `resource-explorer-2:ListResources` through the region's default view when there is one (every resource), otherwise
+  `tag:GetResources` (only resources that have or had a tag; sync warns). For the complete list, turn on Resource
+  Explorer once in the console (that is a write, so sync never does it). Listed resources get their ARN, type,
+  region and `Name` tag only; snapshots, log groups, task definitions and similar are left out.
 - `ecs:DescribeTaskDefinition` returns container definitions, including plain environment variable values.
   sync never writes environment variables to the observed files (only image, role names and secret
   *names*), but the role can read them. Keep secrets in Secrets Manager or SSM Parameter Store.

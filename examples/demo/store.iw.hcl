@@ -92,3 +92,35 @@ connection "api-to-search" {
   via  = "manual"
   note = "Calls search-api over HTTPS with a shared key."
 }
+
+# Sync only listed these (no VPC, no connections). Placing them is what a
+# person, or an AI through the MCP tools annotate (`in`) and upsert_block,
+# writes here.
+
+function "thumbs" {
+  id     = "arn:aws:lambda:ap-northeast-2:111122223333:function:demo-thumbs"
+  title  = "Thumbnail maker"
+  vpc    = vpc.main
+  system = system.store
+}
+
+queue "orders" {
+  id     = "arn:aws:sqs:ap-northeast-2:111122223333:demo-orders"
+  title  = "Order queue"
+  system = system.store
+}
+
+connection "api_sends_orders" {
+  from = service.api
+  to   = queue.orders
+  kind = "queue"
+  via  = "manual"
+  note = "POST /orders puts a message; see store-api config ORDERS_QUEUE_URL."
+}
+
+connection "worker_reads_orders" {
+  from = queue.orders
+  to   = service.worker
+  kind = "queue"
+  via  = "manual"
+}

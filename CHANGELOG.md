@@ -11,6 +11,9 @@ First version.
 - `plan`: hand-written files and AWS now against the last sync; exit code 2 on changes.
 - `serve`: read-only 3D box-in-box viewer with panels, targets, search, English and Korean.
 - `mcp`: MCP server to read the map, run plan and sync, and edit hand-written files safely.
+- AWS inventory: every other resource is listed (Resource Explorer, or the tagging API when it is off) as
+  `function`, `queue`, `database` or the new kind `resource`; people or an AI over MCP (`annotate` with `in`)
+  place them, and a parent written by hand wins over the synced one.
 - Collector plugins: executables named `infrawalk-plugin-<type>` read `source "<type>"` blocks (protocol and rules
   in `docs/PLUGINS.md`, Go SDK in `plugin/`); tokens stay in environment variables (`token_env`).
 - Provider-neutral kinds for plugins: `project`, `function`, `kv`, `queue`, `account.provider`; resources can be
