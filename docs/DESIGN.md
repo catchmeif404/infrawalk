@@ -83,7 +83,13 @@ observed 파일은 비밀값이 없으므로 git에 넣어도 됩니다. 그러�
 | `bucket` | `account`(VPC 밖) | `region`, `public_access_blocked` (bool) |
 | `dns_record` | `account` | `zone`, `record`, `type`, `points_to` (ref), `value` (문자열) |
 | `role` | `account` | IAM 역할 이름, `trusted_by`(서비스·OIDC 공급자 이름) |
-| `external` | 최상위 | AWS 밖의 것(Cloudflare, GitHub, 인터넷). 손으로 적음 |
+| `external` | 최상위 | 수집기가 없는 바깥 것(GitHub, 인터넷 등). 손으로 적음 |
+| `project` | `account` | 상자. Supabase 프로젝트 같은 묶음. `platform`, `region`, `status`, `url` |
+| `function` | `project`·`account`·`cluster` 중 하나 | Cloudflare Worker·Pages, Supabase Edge Function 등. `platform`, `runtime`, `routes`, `secrets`(이름만) |
+| `kv` | `project`·`account` 중 하나 | 키-값 저장소(Workers KV 등) |
+| `queue` | `project`·`account`·`vpc` 중 하나 | 큐 |
+
+`account`에는 `provider`(aws·cloudflare·supabase …, 없으면 aws)가 있습니다. `database`·`cache`는 `vpc`·`project`·`account` 중 **하나**에, `bucket`은 `account`·`project` 중 하나에 놓입니다(2026-12-16 플러그인용으로 넓힘). 두 개를 동시에 적으면 오류입니다. `platform`은 어느 제품인지(예: `d1`, `r2`, `cloudflare-workers`) 적습니다.
 
 부모는 속성으로 적습니다(`vpc = vpc.main`, `cluster = cluster.core`). 화면의 상자 안의 상자(계정 ⊃ VPC ⊃ 서브넷 ⊃ 클러스터 ⊃ 서비스)는 이 부모 관계로 만듭니다.
 
@@ -152,6 +158,17 @@ source "aws" "prod" {
 ```
 
 자격 증명 값(키·토큰)을 적는 속성은 스키마에 없습니다. 적으면 검증에서 오류가 납니다.
+
+`aws` 말고 다른 `source` 종류는 플러그인입니다(§15). 플러그인 source에는 토큰이 든 **환경 변수 이름**(`token_env`)과 `config`(문자열 맵)만 적습니다.
+
+```hcl
+source "cloudflare" "edge" {
+  token_env = "CLOUDFLARE_API_TOKEN"   # 값이 아니라 이름. 값을 적으면 오류
+  config = {
+    account_id = "0123456789abcdef0123456789abcdef"
+  }
+}
+```
 
 ### 4.6 예시: 사람이 쓰는 파일과 observed가 합쳐지는 모습
 
