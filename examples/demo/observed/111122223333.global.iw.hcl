@@ -22,6 +22,12 @@ dns_record "Z0DEMO000000000/api.demo.example./A" {
   points_to = "arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/app/demo-alb/0f1e2d3c4b5a6978"
 }
 
+role "arn:aws:iam::111122223333:role/demo-thumbs" {
+  title      = "demo-thumbs"
+  account    = "111122223333"
+  trusted_by = ["lambda.amazonaws.com"]
+}
+
 role "arn:aws:iam::111122223333:role/demo-api-task" {
   title      = "demo-api-task"
   account    = "111122223333"
@@ -43,7 +49,24 @@ connection "dns/api.demo.example->demo-alb" {
 }
 
 resource "arn:aws:cloudfront::111122223333:distribution/E2DEMO0000000" {
-  title   = "E2DEMO0000000"
+  title   = "shop.demo.example"
   account = "111122223333"
   type    = "cloudfront:distribution"
+  status  = "deployed"
+}
+
+connection "origin/shop.demo.example->demo-alb" {
+  from     = "arn:aws:cloudfront::111122223333:distribution/E2DEMO0000000"
+  to       = "arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/app/demo-alb/0f1e2d3c4b5a6978"
+  kind     = "http"
+  via      = "origin"
+  evidence = "origin web"
+}
+
+connection "origin/shop.demo.example->demo-assets-111122223333" {
+  from     = "arn:aws:cloudfront::111122223333:distribution/E2DEMO0000000"
+  to       = "arn:aws:s3:::demo-assets-111122223333"
+  kind     = "s3"
+  via      = "origin"
+  evidence = "origin images"
 }

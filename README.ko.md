@@ -18,6 +18,9 @@ Terraform의 코드는 인프라를 만들고, infrawalk의 코드는 인프라�
   `service`, `database`, `cache`, `bucket`, `security_group`, `connection` 등)만 정의합니다.
 - **읽기 전용.** `sync`는 AWS의 `Describe`/`List`/`Get` API만 부릅니다. 로컬은 SSO 프로필, CI는 GitHub Actions
   OIDC 역할을 씁니다. 오래 쓰는 키는 필요 없습니다.
+- **연결은 AWS 설정에서.** 보안 그룹, 로드 밸런서 규칙, DNS뿐 아니라 Lambda 트리거, API Gateway 연동, CloudFront
+  원본, ECS·Lambda **환경 변수**(값이 알려진 큐 URL·테이블·버킷·엔드포인트·ARN이면 연결)로 연결을 찾습니다.
+  근거로는 변수 이름만 남기고 값은 파일에 쓰지 않습니다.
 - **깊게 읽지 않는 서비스도 빠짐없이.** Lambda, SQS, DynamoDB, CloudFront, API Gateway 같은 나머지 리소스도 목록으로
   읽어 계정 상자에 둡니다(Resource Explorer가 켜져 있으면 전부, 아니면 태그가 붙은 것만). 어디에 놓이고 무엇과
   이어지는지는 사람이나 AI가 MCP(`annotate`의 `in`, `upsert_block`)로 적고, 손으로 적은 위치가 sync보다 우선합니다.
