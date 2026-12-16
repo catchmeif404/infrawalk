@@ -454,12 +454,16 @@ func (b *builder) boxFor(n model.Node) string {
 			return b.tierBox(n, BoxPublic)
 		}
 		return b.tierBox(n, BoxPrivate)
-	case lang.KindDatabase, lang.KindCache, lang.KindFunction, lang.KindKV, lang.KindQueue, lang.KindBucket:
+	case lang.KindDatabase, lang.KindCache, lang.KindFunction, lang.KindKV, lang.KindQueue, lang.KindBucket, lang.KindResource:
 		if id, ok := b.parentBox(n); ok {
 			return id
 		}
 		if _, inVPC := b.vpcOf(n); inVPC {
-			t, _ := b.subnetTier(n.Refs[lang.AttrSubnets])
+			subnets := n.Refs[lang.AttrSubnets]
+			if p, ok := b.byKey[n.Parent]; ok && n.HasParent && p.Kind == lang.KindSubnet {
+				subnets = []model.NodeKey{p.Key}
+			}
+			t, _ := b.subnetTier(subnets)
 			return b.tierBox(n, t)
 		}
 	case lang.KindSecurityGroup:

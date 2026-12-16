@@ -152,6 +152,10 @@ func (b *builder) nodes(cfg *lang.Config) []NodeKey {
 					} else {
 						n.Origin = OriginMerged
 						n.Attrs = overlay(obs.Body.Attrs, it.Body.Attrs)
+						n.declared = map[string]bool{}
+						for k := range it.Body.Attrs {
+							n.declared[k] = true
+						}
 						if len(obs.Body.Nested) > 0 {
 							n.Nested = obs.Body.Nested
 						}
@@ -227,10 +231,23 @@ func (b *builder) resolveNode(sc *scope, n *Node) {
 	}
 
 	// The first parent attribute that resolved places the node. Hand-written
-	// blocks must set only one; a synced block named by a person keeps the
-	// synced parent unless the person set the same attribute.
+	// blocks must set only one. On a synced resource named by a person, the
+	// parent the person set wins over the synced one (so a resource sync
+	// could only list can be moved into its VPC, project or cluster).
 	var setAttrs []string
-	for _, attr := range spec.ParentAttrs() {
+	order := spec.ParentAttrs()
+	if n.Origin == OriginMerged {
+		var mine, rest []string
+		for _, attr := range order {
+			if n.declared[attr] {
+				mine = append(mine, attr)
+			} else {
+				rest = append(rest, attr)
+			}
+		}
+		order = append(mine, rest...)
+	}
+	for _, attr := range order {
 		keys := n.Refs[attr]
 		if len(keys) != 1 {
 			continue
