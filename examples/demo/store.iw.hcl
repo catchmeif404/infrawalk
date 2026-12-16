@@ -68,3 +68,18 @@ note "db-backups" {
   on   = database.main
   text = "Automated backups are kept 7 days. Restore drills run once a quarter."
 }
+
+# Product reviews live in Supabase (from the Supabase plugin).
+project "reviews" {
+  aws_id = "supabase:project/abcdefghijklmnopqrst"
+  title  = "Reviews backend"
+  system = system.store
+}
+
+connection "api-to-reviews" {
+  from = service.api
+  to   = "supabase:project/abcdefghijklmnopqrst/database"
+  kind = "sql"
+  via  = "manual"
+  note = "Reads approved reviews through a read-only database role."
+}
