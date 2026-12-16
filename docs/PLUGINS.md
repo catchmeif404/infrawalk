@@ -20,6 +20,14 @@ infrawalk sync         # runs aws and every plugin, writes observed/<type>.<acco
 
 infrawalk looks in `$INFRAWALK_PLUGIN_PATH` first, then `PATH`.
 
+## Across providers
+
+Each plugin reads one provider, so infrawalk links them afterwards by host name: a DNS record (from Route 53 or
+the Cloudflare plugin) is connected to the service or function whose domains (`routes`) contain the record's name,
+or the host its CNAME points at. A Cloudflare record `api.example.com` → `x.up.railway.app` therefore links to the
+Railway service with that domain. These links are derived when the map is read, never written to a file, and
+wildcard routes are not used. Anything else across providers is a hand-written `connection`.
+
 ## Plugins in this repository
 
 ### `cloudflare`
@@ -28,7 +36,7 @@ infrawalk looks in `$INFRAWALK_PLUGIN_PATH` first, then `PATH`.
 go install github.com/catchmeif404/infrawalk/cmd/infrawalk-plugin-cloudflare@latest
 ```
 
-Reads one account: DNS records (A, AAAA, CNAME; proxied records show no origin), Workers with their routes,
+Reads one account: DNS records (A, AAAA, CNAME; proxied A/AAAA records hide the origin IP, CNAME targets are kept), Workers with their routes,
 custom domains and bindings (D1, R2, KV, Queues, service bindings, secret **names**), Pages projects, D1
 databases, R2 buckets, KV namespaces and Queues. Connections come from bindings and from routes/custom domains
 that match a DNS record. Plain-text Worker variables are never written, not even their names.

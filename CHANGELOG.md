@@ -18,5 +18,6 @@ First version.
 - `infrawalk-plugin-cloudflare`: DNS, Workers (routes, custom domains, bindings), Pages, D1, R2, KV, Queues.
 - `infrawalk-plugin-supabase`: projects, Postgres, Edge Functions, Storage buckets.
 - `infrawalk-plugin-railway`: projects, services, databases and caches by image, domains, buckets.
+- Connections across providers by host name (a DNS record to the service or function with that domain).
 - `aws_id` is now `id`: it links a hand-written block to a synced resource of any provider.
 - `infrawalk plugins`: installed plugins and whether every source can run.

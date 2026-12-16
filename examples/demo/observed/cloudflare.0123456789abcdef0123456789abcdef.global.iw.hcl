@@ -26,7 +26,7 @@ dns_record "cloudflare:0123456789abcdef0123456789abcdef:dns/demo.example/rec1" {
   zone    = "demo.example"
   record  = "edge.demo.example"
   type    = "CNAME"
-  value   = "proxied by Cloudflare"
+  value   = "demo-edge-api.demo-edge.workers.dev"
 }
 
 dns_record "cloudflare:0123456789abcdef0123456789abcdef:dns/demo.example/rec4" {
@@ -35,7 +35,16 @@ dns_record "cloudflare:0123456789abcdef0123456789abcdef:dns/demo.example/rec4" {
   zone    = "demo.example"
   record  = "www.demo.example"
   type    = "CNAME"
-  value   = "proxied by Cloudflare"
+  value   = "demo-site.pages.dev"
+}
+
+dns_record "cloudflare:0123456789abcdef0123456789abcdef:dns/demo.example/rec5" {
+  title   = "search.demo.example CNAME"
+  account = "0123456789abcdef0123456789abcdef"
+  zone    = "demo.example"
+  record  = "search.demo.example"
+  type    = "CNAME"
+  value   = "search-demo.up.railway.app"
 }
 
 function "cloudflare:0123456789abcdef0123456789abcdef:pages/demo-site" {
