@@ -8,7 +8,7 @@
 ```
  AWS 계정 ──(읽기 전용: SSO 프로필 / GitHub OIDC)──▶ infrawalk sync ──▶ observed/*.iw.hcl   (자동 생성, 매번 덮어씀)
                                                                               │
- 사람이 쓰는 *.iw.hcl (이름·묶음·메모·목표) ────────────────────────────────────┤ aws_id로 연결
+ 사람이 쓰는 *.iw.hcl (이름·묶음·메모·목표) ────────────────────────────────────┤ id로 연결
                                                                               ▼
                                       infrawalk validate / plan / serve / mcp
                                                                               │
@@ -41,27 +41,27 @@
 
 | 파일 | 누가 쓰나 | 내용 |
 | --- | --- | --- |
-| `observed/<account>.<region>.iw.hcl` | `infrawalk sync`만 씀(매번 통째로 덮어씀, 첫 줄에 `DO NOT EDIT`) | AWS에서 읽은 리소스와 추정한 연결. 블록 이름표는 AWS ID |
+| `observed/<account>.<region>.iw.hcl` | `infrawalk sync`만 씀(매번 통째로 덮어씀, 첫 줄에 `DO NOT EDIT`) | AWS에서 읽은 리소스와 추정한 연결. 블록 이름표는 ID |
 | `*.iw.hcl`(사람) | 사람·MCP | 친근한 이름, 묶음(`system`), 메모(`note`), 손으로 적는 리소스(AWS 밖 것), 목표(`target`), 수집 설정(`source`) |
 | `.infrawalk/` | 도구 | 캐시. git에 넣지 않음 |
 
-**연결 규칙**: 사람 파일의 리소스 블록에 `aws_id`가 있으면, 같은 ID를 가진 observed 리소스와 **합쳐집니다**(사람 값이 화면 이름·묶음·메모를 덮고, 관측값은 관측값대로 남음). `sync`는 observed 폴더만 덮어쓰므로 사람이 쓴 내용은 그대로 남습니다.
+**연결 규칙**: 사람 파일의 리소스 블록에 `id`가 있으면, 같은 ID를 가진 observed 리소스와 **합쳐집니다**(사람 값이 화면 이름·묶음·메모를 덮고, 관측값은 관측값대로 남음). `sync`는 observed 폴더만 덮어쓰므로 사람이 쓴 내용은 그대로 남습니다.
 
-- `aws_id`가 없는 사람 블록 = 손으로 적은 리소스(Cloudflare, GitHub, 아직 sync하지 않은 것 등)
-- `aws_id`가 있는데 observed에 없음 = `plan`에 "AWS에서 사라짐"으로 나옵니다
+- `id`가 없는 사람 블록 = 손으로 적은 리소스(Cloudflare, GitHub, 아직 sync하지 않은 것 등)
+- `id`가 있는데 observed에 없음 = `plan`에 "AWS에서 사라짐"으로 나옵니다
 - observed에만 있음 = 화면에는 AWS 이름으로 나오고, `plan`에서 "이름 안 붙음"으로 셉니다(정보 수준)
 
 observed 파일은 비밀값이 없으므로 git에 넣어도 됩니다. 그러면 sync 사이에 무엇이 바뀌었는지 `git diff`로도 볼 수 있습니다.
 
 ## 4. 블록 스키마 초안
 
-모든 리소스 블록의 형식: `<종류> "<이름>" { ... }`. 이름은 종류 안에서 고유합니다(`[a-z0-9][a-z0-9_-]*`). 참조는 Terraform처럼 `vpc.main`, `cluster.core` 형식의 식(traversal)이고, observed 안에서는 AWS ID 문자열로 가리킵니다.
+모든 리소스 블록의 형식: `<종류> "<이름>" { ... }`. 이름은 종류 안에서 고유합니다(`[a-z0-9][a-z0-9_-]*`). 참조는 Terraform처럼 `vpc.main`, `cluster.core` 형식의 식(traversal)이고, observed 안에서는 ID 문자열로 가리킵니다.
 
 ### 4.1 공통 속성 (모든 리소스)
 
 | 속성 | 타입 | 설명 |
 | --- | --- | --- |
-| `aws_id` | string | ARN 또는 리소스 ID. observed와 연결하는 열쇠 |
+| `id` | string | ARN 또는 리소스 ID. observed와 연결하는 열쇠 |
 | `title` | string | 화면에 보일 이름 |
 | `system` | ref(system) | 속한 묶음 |
 | `tags` | map(string) | 자유 태그 |
@@ -183,7 +183,7 @@ service "arn:aws:ecs:ap-northeast-2:111122223333:service/core/api" {
 
 # store.iw.hcl  (사람이 씀)
 service "api" {
-  aws_id = "arn:aws:ecs:ap-northeast-2:111122223333:service/core/api"
+  id = "arn:aws:ecs:ap-northeast-2:111122223333:service/core/api"
   title  = "Store API"
   system = system.store
 }
@@ -194,7 +194,7 @@ service "api" {
 1. 디렉터리의 `*.iw.hcl`과 `observed/*.iw.hcl`을 `hclparse`로 읽습니다(문법 오류는 HCL이 위치와 함께 알려 줌).
 2. 블록 스키마(`hcl.BodySchema`)로 알 수 없는 블록·속성, 빠진 필수 속성, 타입 오류를 잡습니다.
 3. 참조 해석: `vpc.main` 같은 식을 `hcl.AbsTraversalForExpr`로 읽어 없는 대상, 잘못된 종류(예: `vpc = subnet.a`), 부모 순환을 잡습니다.
-4. `aws_id` 중복, 같은 종류 안의 이름 중복을 잡습니다.
+4. `id` 중복, 같은 종류 안의 이름 중복을 잡습니다.
 5. 비밀값 검사: 모든 문자열 값에 패턴 검사(아래). 걸리면 오류입니다.
 
 출력 예:
@@ -232,7 +232,7 @@ AWS 액세스 키 ID 전체(`AKIA…`/`ASIA…`), 40자 시크릿 형태, 개인
 `plan` 출력 예:
 
 ```
-  - service.worker      aws_id not found in AWS (removed?)
+  - service.worker      id not found in AWS (removed?)
   ~ database.main       engine_version 16.4 → 16.6
   ! note.callback       points at service.old, which no longer exists
   + 3 observed resources have no name yet (infrawalk plan --show-unnamed)
@@ -254,7 +254,7 @@ AWS 액세스 키 ID 전체(`AKIA…`/`ASIA…`), 40자 시크릿 형태, 개인
 | --- | --- |
 | `overview` | 계정·VPC·개수, 이름 안 붙은 리소스, 목표 요약 |
 | `list_resources` / `get_resource` | 거르기 / 한 리소스의 합쳐진 값·연결·메모 |
-| `annotate` | 사람 파일에 `aws_id` 블록을 만들거나 `title`·`system`을 고침(`hclwrite`로 주석 보존) |
+| `annotate` | 사람 파일에 `id` 블록을 만들거나 `title`·`system`을 고침(`hclwrite`로 주석 보존) |
 | `add_note` / `remove_note` | 메모 블록 |
 | `upsert_target_change` | 목표 오버레이 고치기 |
 | `validate` / `plan` / `sync` | CLI와 같음 |
@@ -312,14 +312,14 @@ GitHub OIDC로 토큰 없이 인증하는 방법은 Cloudflare·Supabase 모두 
 ## 13. 정한 것 (2026-12-16)
 
 1. Go 1.27을 설치해 씁니다.
-2. observed 블록 이름표는 AWS ID(ARN 또는 리소스 ID)입니다. 이름은 사람이 쓰는 파일에서 붙입니다.
+2. observed 블록 이름표는 ID(ARN 또는 리소스 ID)입니다. 이름은 사람이 쓰는 파일에서 붙입니다.
 
 ## 14. 1단계에서 정한 세부 규칙
 
-- **참조**: 사람 파일은 `kind.name` 또는 AWS ID 문자열을 쓸 수 있고, observed 파일은 AWS ID 문자열만 씁니다.
-- **없는 대상**: `kind.name`이 없으면 오류(비슷한 이름 제안), AWS ID 문자열이 없으면 경고입니다(아직 sync하지 않은 리소스일 수 있음).
-- **부모**: 부모가 필요한 종류(서브넷·클러스터·서비스 등)는 합친 뒤에도 부모가 없으면 오류입니다. 단 `aws_id`가 있는데 observed에 아직 없으면 경고("Not placed yet")입니다.
-- **observed 파일**: `system`·`note`·`target`·`source`·`infrawalk` 블록과 `aws_id` 속성, `kind.name` 참조를 쓸 수 없습니다.
-- **target**: 안의 리소스는 계획이라 `aws_id`를 가질 수 없고, 현재 있는 이름과 겹치면 오류입니다(`move {}`를 쓰라고 안내).
+- **참조**: 사람 파일은 `kind.name` 또는 ID 문자열을 쓸 수 있고, observed 파일은 ID 문자열만 씁니다.
+- **없는 대상**: `kind.name`이 없으면 오류(비슷한 이름 제안), ID 문자열이 없으면 경고입니다(아직 sync하지 않은 리소스일 수 있음).
+- **부모**: 부모가 필요한 종류(서브넷·클러스터·서비스 등)는 합친 뒤에도 부모가 없으면 오류입니다. 단 `id`가 있는데 observed에 아직 없으면 경고("Not placed yet")입니다.
+- **observed 파일**: `system`·`note`·`target`·`source`·`infrawalk` 블록과 `id` 속성, `kind.name` 참조를 쓸 수 없습니다.
+- **target**: 안의 리소스는 계획이라 `id`를 가질 수 없고, 현재 있는 이름과 겹치면 오류입니다(`move {}`를 쓰라고 안내).
 - **비밀값 오류**는 위치만 알려 주고 해당 줄을 출력하지 않습니다(CI 로그에 값이 남지 않게).
 - **40자 시크릿 패턴**은 `[A-Za-z0-9/+]` 40자이면서 대문자·소문자·숫자가 섞인 경우만 잡습니다(긴 경로 오탐 방지, `KEY=값` 형태도 잡음).

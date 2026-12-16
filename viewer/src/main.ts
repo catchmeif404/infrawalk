@@ -290,7 +290,7 @@ function titleOf(key: string): string {
 // ── focus, selection, search ────────────────────────────────────────────────
 function matches(info: Info, q: string): boolean {
   if (!q) return true;
-  const hay = [info.title, info.key, info.awsId, ...info.details.map(d => d.value), info.credentials?.taskRole,
+  const hay = [info.title, info.key, info.id, ...info.details.map(d => d.value), info.credentials?.taskRole,
     info.credentials?.executionRole, ...(info.credentials?.secrets ?? [])].join(' ').toLowerCase();
   return hay.includes(q.toLowerCase());
 }
@@ -495,7 +495,7 @@ function renderPanel() {
   if (info.change) badges.push(`<span class="badge ${info.change}">${esc(tr.change[info.change])}</span>`);
   const sys = st.doc?.systems?.find(s => s.name === info.system);
   let html = `<h2>${esc(info.title)}</h2><div class="badges">${badges.join('')}</div>`;
-  if (info.awsId) html += `<div class="awsid"><code>${esc(info.awsId)}</code><button data-copy="${esc(info.awsId)}">${tr.copy}</button></div>`;
+  if (info.id) html += `<div class="awsid"><code>${esc(info.id)}</code><button data-copy="${esc(info.id)}">${tr.copy}</button></div>`;
   if (sys) html += `<p><span class="swatch" style="background:${esc(sys.color)}"></span>${tr.system}: ${esc(sys.title || sys.name)}</p>`;
   if (info.notes?.length) html += `<h3>${tr.notes}</h3>${info.notes.map(n => `<div class="note">${esc(n)}</div>`).join('')}`;
   if (info.details.length) {

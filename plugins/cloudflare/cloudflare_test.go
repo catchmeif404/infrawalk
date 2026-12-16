@@ -169,7 +169,7 @@ func TestSyncAndValidate(t *testing.T) {
 }
 
 function "api" {
-  aws_id = "cloudflare:` + acct + `:worker/demo-api"
+  id = "cloudflare:` + acct + `:worker/demo-api"
   title  = "Edge API"
 }
 `

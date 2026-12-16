@@ -8,7 +8,7 @@ AWS now, compared with the last sync:
       version: "16.4" → "16.6"
 
 Hand-written files, compared with the last sync:
-  Every aws_id is found and every note and connection points at something that exists.
+  Every id is found and every note and connection points at something that exists.
 
 4 observed resources have no hand-written name (--show-unnamed lists them).
 

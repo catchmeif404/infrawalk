@@ -16,22 +16,22 @@ var colorPattern = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
 type scope struct {
 	// byName: hand-written names per kind.
 	byName map[lang.Kind]map[string]NodeKey
-	// byAwsID: AWS ID (observed label or aws_id attribute) to node.
-	byAwsID map[string]NodeKey
+	// byID: ID (observed label or id attribute) to node.
+	byID map[string]NodeKey
 	nodes   map[NodeKey]*Node
 	systems map[string]bool
 }
 
 func (s *scope) clone() *scope {
-	c := &scope{byName: map[lang.Kind]map[string]NodeKey{}, byAwsID: map[string]NodeKey{}, nodes: map[NodeKey]*Node{}, systems: s.systems}
+	c := &scope{byName: map[lang.Kind]map[string]NodeKey{}, byID: map[string]NodeKey{}, nodes: map[NodeKey]*Node{}, systems: s.systems}
 	for k, m := range s.byName {
 		c.byName[k] = map[string]NodeKey{}
 		for n, key := range m {
 			c.byName[k][n] = key
 		}
 	}
-	for id, key := range s.byAwsID {
-		c.byAwsID[id] = key
+	for id, key := range s.byID {
+		c.byID[id] = key
 	}
 	for key, n := range s.nodes {
 		c.nodes[key] = n
@@ -54,7 +54,7 @@ func observedKey(kind lang.Kind, awsID string) NodeKey {
 
 // Build merges and resolves cfg. Errors in diags mean the model is incomplete.
 func Build(cfg *lang.Config) (Model, hcl.Diagnostics) {
-	b := &builder{sc: &scope{byName: map[lang.Kind]map[string]NodeKey{}, byAwsID: map[string]NodeKey{}, nodes: map[NodeKey]*Node{}, systems: map[string]bool{}}}
+	b := &builder{sc: &scope{byName: map[lang.Kind]map[string]NodeKey{}, byID: map[string]NodeKey{}, nodes: map[NodeKey]*Node{}, systems: map[string]bool{}}}
 	var m Model
 	b.systems(cfg, &m)
 	order := b.nodes(cfg)
@@ -106,7 +106,7 @@ func (b *builder) systems(cfg *lang.Config, m *Model) {
 }
 
 // nodes creates one node per resource, merging hand-written blocks into
-// observed ones through aws_id. It returns the node keys in a stable order.
+// observed ones through id. It returns the node keys in a stable order.
 func (b *builder) nodes(cfg *lang.Config) []NodeKey {
 	b.declRange = map[NodeKey]hcl.Range{}
 	observedByID := map[string]lang.Item{}
@@ -117,14 +117,14 @@ func (b *builder) nodes(cfg *lang.Config) []NodeKey {
 			continue
 		}
 		if prev, dup := observedByID[it.Name]; dup {
-			b.errorf(it.LabelRange, "Duplicate AWS ID", "%q is already in the observed files at %s.", it.Name, prev.DeclRange)
+			b.errorf(it.LabelRange, "Duplicate ID", "%q is already in the observed files at %s.", it.Name, prev.DeclRange)
 			continue
 		}
 		observedByID[it.Name] = it
 	}
 
 	merged := map[string]bool{}
-	humanAwsID := map[string]hcl.Range{}
+	humanID := map[string]hcl.Range{}
 	for _, it := range cfg.Items {
 		if it.Observed || !lang.IsResourceKind(it.Kind) {
 			continue
@@ -137,16 +137,16 @@ func (b *builder) nodes(cfg *lang.Config) []NodeKey {
 		b.declRange[key] = it.DeclRange
 		n := &Node{Key: key, Kind: it.Kind, Name: it.Name, Origin: OriginDeclared, Attrs: copyAttrs(it.Body.Attrs), Nested: it.Body.Nested, DeclRange: it.DeclRange, failed: it.Body.Failed}
 
-		if id, ok := it.AwsID(); ok {
-			idRange := it.Body.Attrs[lang.AttrAwsID].Range
-			if prev, dup := humanAwsID[id]; dup {
-				b.errorf(idRange, "Duplicate aws_id", "aws_id %q is already used at %s. One AWS resource can have only one name.", id, prev)
+		if id, ok := it.ID(); ok {
+			idRange := it.Body.Attrs[lang.AttrID].Range
+			if prev, dup := humanID[id]; dup {
+				b.errorf(idRange, "Duplicate id", "id %q is already used at %s. One synced resource can have only one name.", id, prev)
 			} else {
-				humanAwsID[id] = idRange
-				n.AwsID = id
+				humanID[id] = idRange
+				n.ID = id
 				if obs, found := observedByID[id]; found {
 					if obs.Kind != it.Kind {
-						b.errorf(idRange, "aws_id kind mismatch", "aws_id %q is a %s in the observed files, but this block is a %s.", id, obs.Kind, it.Kind)
+						b.errorf(idRange, "id kind mismatch", "id %q is a %s in the observed files, but this block is a %s.", id, obs.Kind, it.Kind)
 						n.skipParentCheck = true
 					} else {
 						n.Origin = OriginMerged
@@ -157,7 +157,7 @@ func (b *builder) nodes(cfg *lang.Config) []NodeKey {
 						merged[id] = true
 					}
 				}
-				b.sc.byAwsID[id] = key
+				b.sc.byID[id] = key
 			}
 		}
 		b.sc.addName(it.Kind, it.Name, key)
@@ -175,12 +175,12 @@ func (b *builder) nodes(cfg *lang.Config) []NodeKey {
 			continue
 		}
 		obs := observedByID[id]
-		if _, claimed := humanAwsID[id]; claimed {
+		if _, claimed := humanID[id]; claimed {
 			continue // kind mismatch already reported
 		}
 		key := observedKey(obs.Kind, id)
-		b.sc.nodes[key] = &Node{Key: key, Kind: obs.Kind, Name: id, AwsID: id, Origin: OriginObserved, Attrs: copyAttrs(obs.Body.Attrs), Nested: obs.Body.Nested, DeclRange: obs.DeclRange, failed: obs.Body.Failed}
-		b.sc.byAwsID[id] = key
+		b.sc.nodes[key] = &Node{Key: key, Kind: obs.Kind, Name: id, ID: id, Origin: OriginObserved, Attrs: copyAttrs(obs.Body.Attrs), Nested: obs.Body.Nested, DeclRange: obs.DeclRange, failed: obs.Body.Failed}
+		b.sc.byID[id] = key
 		order = append(order, key)
 	}
 	return order
@@ -250,20 +250,20 @@ func (b *builder) resolveNode(sc *scope, n *Node) {
 		}
 		first := spec.Parents[0]
 		where, how := parentWords(spec)
-		if n.Origin == OriginDeclared && n.AwsID != "" {
+		if n.Origin == OriginDeclared && n.ID != "" {
 			b.warnf(n.DeclRange, "Not placed yet",
-				"%s %q has aws_id but no %s, and no observed resource has that ID yet. Run `infrawalk sync`, or set %s.",
+				"%s %q has id but no %s, and no observed resource has that ID yet. Run `infrawalk sync`, or set %s.",
 				n.Kind, n.Name, first.Attr, how)
 			return
 		}
 		if n.Origin != OriginDeclared {
 			b.warnf(n.DeclRange, "Not placed",
-				"sync could not tell which %s %s %q is in, so it is shown at account level. Give it a name with aws_id and set %s to place it.",
+				"sync could not tell which %s %s %q is in, so it is shown at account level. Give it a name with id and set %s to place it.",
 				first.Kinds[0], n.Kind, n.Name, how)
 			return
 		}
 		b.errorf(n.DeclRange, "Missing "+first.Attr,
-			"%s %q must be inside %s: set %s, or set aws_id so the synced resource places it.",
+			"%s %q must be inside %s: set %s, or set id so the synced resource places it.",
 			n.Kind, n.Name, where, how)
 	}
 }
@@ -308,7 +308,7 @@ func (b *builder) resolveNested(sc *scope, nb lang.Nested, specs []lang.NestedSp
 
 func (b *builder) resolveSystem(sc *scope, n *Node, v lang.Value) {
 	r := v.Refs[0]
-	if r.ByAwsID || r.Kind != lang.KindSystem {
+	if r.ByID || r.Kind != lang.KindSystem {
 		b.errorf(r.Range, "Invalid system", "system must be a reference like system.store.")
 		return
 	}
@@ -322,11 +322,11 @@ func (b *builder) resolveSystem(sc *scope, n *Node, v lang.Value) {
 // resolve finds the node r points at and checks its kind.
 func (b *builder) resolve(sc *scope, r lang.Ref, allowed []lang.Kind, attr string) (NodeKey, bool) {
 	var key NodeKey
-	if r.ByAwsID {
-		k, ok := sc.byAwsID[r.AwsID]
+	if r.ByID {
+		k, ok := sc.byID[r.ID]
 		if !ok {
-			b.warnf(r.Range, "Unknown AWS ID",
-				"%s points at %q, which is not in the observed files or any aws_id. It is left out until `infrawalk sync` finds it.", attr, r.AwsID)
+			b.warnf(r.Range, "Unknown ID",
+				"%s points at %q, which is not in the observed files or any id. It is left out until `infrawalk sync` finds it.", attr, r.ID)
 			return "", false
 		}
 		key = k
@@ -433,8 +433,8 @@ func (b *builder) target(t lang.Target) Target {
 		if !lang.IsResourceKind(it.Kind) {
 			continue
 		}
-		if it.Body.Has(lang.AttrAwsID) {
-			b.errorf(it.Body.Attrs[lang.AttrAwsID].Range, "aws_id in target", "Resources in a target are planned and do not exist yet, so they cannot have aws_id.")
+		if it.Body.Has(lang.AttrID) {
+			b.errorf(it.Body.Attrs[lang.AttrID].Range, "id in target", "Resources in a target are planned and do not exist yet, so they cannot have id.")
 		}
 		key := namedKey(it.Kind, it.Name)
 		if _, exists := ts.nodes[key]; exists {

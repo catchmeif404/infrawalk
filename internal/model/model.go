@@ -19,7 +19,7 @@ const (
 	OriginObserved Origin = iota
 	// OriginDeclared: only in hand-written files (not synced, or not in AWS).
 	OriginDeclared
-	// OriginMerged: a hand-written block with aws_id matched an observed one.
+	// OriginMerged: a hand-written block with id matched an observed one.
 	OriginMerged
 )
 
@@ -28,7 +28,7 @@ type Node struct {
 	Key    NodeKey
 	Kind   lang.Kind
 	Name   string
-	AwsID  string
+	ID  string
 	Origin Origin
 	// Attrs holds observed values overlaid by hand-written ones.
 	Attrs  map[string]lang.Value

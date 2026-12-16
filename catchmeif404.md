@@ -23,12 +23,12 @@ approves making it public. The workspace guide (`../CLAUDE.md`) applies on top. 
 |---|---|
 | `cmd/infrawalk` | CLI (cobra): `validate`, `sync`, `plan`, `serve`, `mcp`, `plugins` |
 | `internal/lang` | Block schema, file loading, decoding to typed values with source ranges |
-| `internal/model` | Merge observed + hand-written blocks by `aws_id`, resolve references, parents, targets |
+| `internal/model` | Merge observed + hand-written blocks by `id`, resolve references, parents, targets |
 | `internal/secrets` | Credential patterns |
 | `internal/observed` | Observed file model, HCL rendering (hclwrite), secret check before write |
 | `internal/collect/aws` | Read-only AWS collector behind Describe/List/Get-only interfaces; fakes and golden output in tests |
 | `docs/aws` | IAM read-only policy (kept in step with the code by a test), OIDC trust example |
-| `internal/plan` | Drift (last sync vs AWS now) and hand-written checks (missing aws_id, broken notes); exit 2 on changes |
+| `internal/plan` | Drift (last sync vs AWS now) and hand-written checks (missing id, broken notes); exit 2 on changes |
 | `internal/view` | Scene for the viewer: which box each resource sits in (account ⊃ VPC ⊃ tier ⊃ cluster), panels, one scene per target |
 | `internal/serve` | Read-only HTTP (GET only, CSP), `/api/scene`, SSE `/api/events`, embeds `dist/` |
 | `viewer/` | TypeScript + three.js + Vite; `npm run build` writes `internal/serve/dist` (committed, so `go install` works) |

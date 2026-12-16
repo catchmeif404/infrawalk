@@ -14,7 +14,7 @@
   `service`, `database`, `cache`, `bucket`, `security_group`, `connection` 등)만 정의합니다.
 - **읽기 전용.** `sync`는 AWS의 `Describe`/`List`/`Get` API만 부릅니다. 로컬은 SSO 프로필, CI는 GitHub Actions
   OIDC 역할을 씁니다. 오래 쓰는 키는 필요 없습니다.
-- **동기화해도 메모가 남습니다.** `sync`는 `observed/`만 덮어씁니다. 직접 쓴 파일은 `aws_id`로 동기화된 리소스에
+- **동기화해도 메모가 남습니다.** `sync`는 `observed/`만 덮어씁니다. 직접 쓴 파일은 `id`로 동기화된 리소스에
   연결되어 이름·묶음(`system`)·메모·계획된 변경(`target`)을 덧붙입니다.
 - **파일에 비밀값을 두지 않습니다.** 시크릿은 이름만 적고, 자격 증명처럼 보이는 값은 검사에서 막습니다.
 

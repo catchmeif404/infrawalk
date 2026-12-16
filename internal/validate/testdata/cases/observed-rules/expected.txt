@@ -1,16 +1,16 @@
-Error: aws_id in observed file
+Error: id in observed file
 
   on testdata/cases/observed-rules/observed/x.iw.hcl line 2, in vpc "vpc-0123456789abcdef0":
-   2:   aws_id = "vpc-0123456789abcdef0"
+   2:   id = "vpc-0123456789abcdef0"
 
-In observed files the block label is the AWS ID; remove the aws_id attribute.
+In observed files the block label is the ID; remove the id attribute.
 
 Error: Reference in observed file
 
   on testdata/cases/observed-rules/observed/x.iw.hcl line 5, in subnet "subnet-0123456789abcdef0":
    5:   vpc = vpc.main
 
-Observed files point at other resources by AWS ID string, not kind.name.
+Observed files point at other resources by ID string, not kind.name.
 
 Error: Not allowed in observed file
 

@@ -39,7 +39,7 @@ var refPattern = regexp.MustCompile(`^[a-z_]+\.[a-z0-9][a-z0-9_-]*$`)
 func New(dir, version string, log io.Writer) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: ServerName, Version: version}, &mcp.ServerOptions{
 		Instructions: "infrawalk maps AWS infrastructure written in HCL (*.iw.hcl). observed/*.iw.hcl is written only by sync " +
-			"(read-only AWS reads); hand-written files name synced resources through aws_id and add systems, notes, connections " +
+			"(read-only AWS reads); hand-written files name synced resources through id and add systems, notes, connections " +
 			"and targets. Start with overview, find resources with list_resources, read one with get_resource. Edits keep " +
 			"comments, refuse secret values and are undone if they break validation. Never write secret values: names only.",
 	})
@@ -50,17 +50,17 @@ func New(dir, version string, log io.Writer) *mcp.Server {
 	mcp.AddTool(s, &mcp.Tool{Name: "overview", Annotations: ro,
 		Description: "Accounts, VPCs, counts, unnamed resources, targets and validation errors of the map."}, h.overview)
 	mcp.AddTool(s, &mcp.Tool{Name: "list_resources", Annotations: ro,
-		Description: "List resources, filtered by kind, text (name, AWS ID, details) or only those without a hand-written name."}, h.list)
+		Description: "List resources, filtered by kind, text (name, ID, details) or only those without a hand-written name."}, h.list)
 	mcp.AddTool(s, &mcp.Tool{Name: "get_resource", Annotations: ro,
-		Description: "One resource by key (service.api, cluster[\"arn:...\"]) or AWS ID: details, security groups, role and secret names, notes, connections in and out."}, h.get)
+		Description: "One resource by key (service.api, cluster[\"arn:...\"]) or ID: details, security groups, role and secret names, notes, connections in and out."}, h.get)
 	mcp.AddTool(s, &mcp.Tool{Name: "validate", Annotations: ro,
 		Description: "Check every file: syntax, schema, references, parents, targets, secret values."}, h.validate)
 	mcp.AddTool(s, &mcp.Tool{Name: "plan", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(true)},
-		Description: "Hand-written files vs the last sync (aws_ids that are gone, broken notes). With refresh=true also reads AWS now (read-only) and lists what changed since the last sync."}, h.plan)
+		Description: "Hand-written files vs the last sync (ids that are gone, broken notes). With refresh=true also reads AWS now (read-only) and lists what changed since the last sync."}, h.plan)
 	mcp.AddTool(s, &mcp.Tool{Name: "sync", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
 		Description: "Read AWS (Describe/List/Get only) and replace the generated observed files. Hand-written files are not touched."}, h.sync)
 	mcp.AddTool(s, &mcp.Tool{Name: "annotate", Annotations: writes,
-		Description: "Give a synced resource a name, title and system: creates or updates a hand-written block with its aws_id."}, h.annotate)
+		Description: "Give a synced resource a name, title and system: creates or updates a hand-written block with its id."}, h.annotate)
 	mcp.AddTool(s, &mcp.Tool{Name: "add_note", Annotations: writes,
 		Description: "Add or replace a note on a resource."}, h.addNote)
 	mcp.AddTool(s, &mcp.Tool{Name: "upsert_block", Annotations: writes,
@@ -150,7 +150,7 @@ func (h *handlers) overview(_ context.Context, _ *mcp.CallToolRequest, _ empty) 
 
 type ListInput struct {
 	Kind        string `json:"kind,omitempty" jsonschema:"only this kind, e.g. service, database, security_group"`
-	Query       string `json:"query,omitempty" jsonschema:"text to find in name, key, AWS ID or details"`
+	Query       string `json:"query,omitempty" jsonschema:"text to find in name, key, ID or details"`
 	UnnamedOnly bool   `json:"unnamed_only,omitempty" jsonschema:"only synced resources that have no hand-written name"`
 	Limit       int    `json:"limit,omitempty" jsonschema:"maximum results, default 200"`
 }
@@ -159,7 +159,7 @@ type Item struct {
 	Key    string `json:"key"`
 	Kind   string `json:"kind"`
 	Title  string `json:"title"`
-	AwsID  string `json:"aws_id,omitempty"`
+	ID  string `json:"id,omitempty"`
 	Origin string `json:"origin" jsonschema:"observed (synced, unnamed), named (synced + hand-written name) or written (hand-written only)"`
 	Box    string `json:"box,omitempty"`
 }
@@ -173,11 +173,11 @@ func infos(doc view.Document) []Item {
 	var out []Item
 	for _, b := range doc.Current.Boxes {
 		if b.Info != nil {
-			out = append(out, Item{Key: b.Info.Key, Kind: string(b.Info.Kind), Title: b.Info.Title, AwsID: b.Info.AwsID, Origin: b.Info.Origin, Box: b.Parent})
+			out = append(out, Item{Key: b.Info.Key, Kind: string(b.Info.Kind), Title: b.Info.Title, ID: b.Info.ID, Origin: b.Info.Origin, Box: b.Parent})
 		}
 	}
 	for _, n := range doc.Current.Nodes {
-		out = append(out, Item{Key: n.Key, Kind: string(n.Kind), Title: n.Title, AwsID: n.AwsID, Origin: n.Origin, Box: n.Box})
+		out = append(out, Item{Key: n.Key, Kind: string(n.Kind), Title: n.Title, ID: n.ID, Origin: n.Origin, Box: n.Box})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out
@@ -206,7 +206,7 @@ func (h *handlers) list(_ context.Context, _ *mcp.CallToolRequest, in ListInput)
 		if in.UnnamedOnly && it.Origin != "observed" {
 			continue
 		}
-		if q != "" && !strings.Contains(strings.ToLower(it.Key+" "+it.Title+" "+it.AwsID+" "+details[it.Key]), q) {
+		if q != "" && !strings.Contains(strings.ToLower(it.Key+" "+it.Title+" "+it.ID+" "+details[it.Key]), q) {
 			continue
 		}
 		if len(out.Items) == limit {
@@ -219,7 +219,7 @@ func (h *handlers) list(_ context.Context, _ *mcp.CallToolRequest, in ListInput)
 }
 
 type GetInput struct {
-	Ref string `json:"ref" jsonschema:"key like service.api or cluster[\"arn:...\"], or an AWS ID"`
+	Ref string `json:"ref" jsonschema:"key like service.api or cluster[\"arn:...\"], or an ID"`
 }
 
 type Link struct {
@@ -247,13 +247,13 @@ func (h *handlers) get(_ context.Context, _ *mcp.CallToolRequest, in GetInput) (
 			continue
 		}
 		titles[b.Info.Key] = b.Info.Title
-		if b.Info.Key == in.Ref || (b.Info.AwsID != "" && b.Info.AwsID == in.Ref) {
+		if b.Info.Key == in.Ref || (b.Info.ID != "" && b.Info.ID == in.Ref) {
 			found = &Resource{Info: *b.Info, Box: b.Parent}
 		}
 	}
 	for _, n := range doc.Current.Nodes {
 		titles[n.Key] = n.Title
-		if n.Key == in.Ref || (n.AwsID != "" && n.AwsID == in.Ref) {
+		if n.Key == in.Ref || (n.ID != "" && n.ID == in.Ref) {
 			found = &Resource{Info: n.Info, Box: n.Box}
 		}
 	}
@@ -357,7 +357,7 @@ type EditOutput struct {
 }
 
 type AnnotateInput struct {
-	AwsID  string `json:"aws_id" jsonschema:"AWS ID of a synced resource (as in observed files)"`
+	ID  string `json:"id" jsonschema:"ID of a synced resource (as in observed files)"`
 	Name   string `json:"name" jsonschema:"short hand-written name: lowercase letters, digits, - and _"`
 	Title  string `json:"title,omitempty" jsonschema:"display name"`
 	System string `json:"system,omitempty" jsonschema:"name of an existing system block"`
@@ -368,24 +368,24 @@ func (h *handlers) annotate(_ context.Context, _ *mcp.CallToolRequest, in Annota
 	res := validate.Run(h.dir)
 	var kind lang.Kind
 	for _, n := range res.Model.Nodes {
-		if n.AwsID == in.AwsID {
+		if n.ID == in.ID {
 			kind = n.Kind
 		}
 	}
 	if kind == "" {
-		return nil, EditOutput{}, fmt.Errorf("no synced resource has aws_id %q; run sync or check list_resources", in.AwsID)
+		return nil, EditOutput{}, fmt.Errorf("no synced resource has id %q; run sync or check list_resources", in.ID)
 	}
-	set := map[string]string{lang.AttrAwsID: quote(in.AwsID)}
+	set := map[string]string{lang.AttrID: quote(in.ID)}
 	if in.Title != "" {
 		set[lang.AttrTitle] = quote(in.Title)
 	}
 	if in.System != "" {
 		set[lang.AttrSystem] = "system." + in.System
 	}
-	// An existing block for this aws_id keeps its name.
+	// An existing block for this id keeps its name.
 	labels := []string{in.Name}
 	for _, it := range res.Config.Items {
-		if id, ok := it.AwsID(); ok && !it.Observed && id == in.AwsID {
+		if id, ok := it.ID(); ok && !it.Observed && id == in.ID {
 			labels = []string{it.Name}
 		}
 	}
@@ -394,7 +394,7 @@ func (h *handlers) annotate(_ context.Context, _ *mcp.CallToolRequest, in Annota
 
 type NoteInput struct {
 	Name string `json:"name" jsonschema:"note name: lowercase letters, digits, - and _"`
-	On   string `json:"on" jsonschema:"resource reference like service.api, or an AWS ID"`
+	On   string `json:"on" jsonschema:"resource reference like service.api, or an ID"`
 	Text string `json:"text"`
 	File string `json:"file,omitempty" jsonschema:"file for a new block, default annotations.iw.hcl"`
 }

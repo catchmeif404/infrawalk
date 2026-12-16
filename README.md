@@ -15,7 +15,7 @@ inside boxes (account ⊃ VPC ⊃ subnet ⊃ cluster ⊃ service).
 - **Read-only.** `sync` only calls AWS `Describe`/`List`/`Get` APIs, with an SSO profile locally or a
   GitHub Actions OIDC role in CI. No long-lived keys.
 - **Your notes survive syncs.** `sync` overwrites only `observed/`. Your files link to synced resources by
-  `aws_id` and add names, groups (`system`), notes and planned changes (`target`).
+  `id` and add names, groups (`system`), notes and planned changes (`target`).
 - **No secrets in files.** Secrets are kept by name only; values that look like credentials are rejected.
 
 ## Example
@@ -28,7 +28,7 @@ system "store" {
 }
 
 service "api" {
-  aws_id = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
+  id = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
   title  = "Store API"
   system = system.store
 }
@@ -111,7 +111,7 @@ runs for `source "<type>"` blocks; tokens stay in environment variables (`token_
 ## Plan
 
 ```bash
-infrawalk plan             # hand-written files vs the last sync: names whose aws_id is gone, broken notes
+infrawalk plan             # hand-written files vs the last sync: names whose id is gone, broken notes
 infrawalk plan --refresh   # also AWS now vs the last sync, without writing anything
 ```
 
@@ -155,7 +155,7 @@ claude mcp add infrawalk -- infrawalk mcp /path/to/your/map
 |---|---|
 | `overview`, `list_resources`, `get_resource` | Read the map: counts, unnamed resources, one resource with its rules, roles, notes and connections |
 | `validate`, `plan`, `sync` | The same as the commands (`plan` can refresh from AWS; `sync` rewrites observed files only) |
-| `annotate`, `add_note` | Name a synced resource by its AWS ID, add a note |
+| `annotate`, `add_note` | Name a synced resource by its ID, add a note |
 | `upsert_block`, `remove_block`, `add_move` | Any hand-written block, including systems, connections and targets |
 
 Edits keep comments and formatting, refuse values that look like credentials, never touch observed files, and
@@ -166,7 +166,7 @@ are undone if the directory would no longer validate.
 | File | Written by | Holds |
 |---|---|---|
 | `*.iw.hcl` | you (or an AI through MCP) | names, systems, notes, hand-written resources, targets, sync settings |
-| `observed/*.iw.hcl` | `infrawalk sync` only | what AWS has now; block labels are AWS IDs |
+| `observed/*.iw.hcl` | `infrawalk sync` only | what AWS has now; block labels are IDs |
 
 ## Contributing and security
 

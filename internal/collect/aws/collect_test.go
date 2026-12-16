@@ -153,7 +153,7 @@ func TestObservedValidates(t *testing.T) {
 		t.Fatal(err)
 	}
 	human := `service "api" {
-  aws_id = "` + fAPI + `"
+  id = "` + fAPI + `"
   title  = "Store API"
 }
 note "n" {

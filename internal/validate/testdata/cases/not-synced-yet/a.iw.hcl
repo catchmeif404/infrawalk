@@ -1,5 +1,5 @@
 subnet "a" {
-  aws_id = "subnet-0123456789abcdef0"
+  id = "subnet-0123456789abcdef0"
 }
 external "b" {}
 connection "x" {

@@ -244,7 +244,7 @@ func convertAttrs(specs []lang.AttrSpec, in []plugin.Attr) ([]observed.Attr, err
 	seen := map[string]bool{}
 	for _, a := range in {
 		spec, ok := known[a.Name]
-		if !ok || a.Name == lang.AttrAwsID || a.Name == lang.AttrSystem {
+		if !ok || a.Name == lang.AttrID || a.Name == lang.AttrSystem {
 			return nil, fmt.Errorf("attribute %q is not allowed here", a.Name)
 		}
 		if seen[a.Name] {

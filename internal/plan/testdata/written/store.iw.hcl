@@ -1,10 +1,10 @@
 bucket "assets" {
-  aws_id = "arn:aws:s3:::demo-assets-111122223333"
+  id = "arn:aws:s3:::demo-assets-111122223333"
 }
 
 # Deleted from AWS since it was named.
 bucket "old-exports" {
-  aws_id = "arn:aws:s3:::demo-exports-111122223333"
+  id = "arn:aws:s3:::demo-exports-111122223333"
 }
 
 note "exports" {

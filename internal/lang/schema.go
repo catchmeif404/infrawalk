@@ -61,7 +61,7 @@ const (
 type Category int
 
 const (
-	// CategoryResource items form the box-in-box map and can carry aws_id.
+	// CategoryResource items form the box-in-box map and can carry id.
 	CategoryResource Category = iota
 	// CategoryRelation items link two resources (connection).
 	CategoryRelation
@@ -79,7 +79,7 @@ const (
 	TypeStringList
 	TypeStringMap
 	// TypeRef is one reference: kind.name in hand-written files, or an
-	// AWS ID string (resolved through aws_id) in any file.
+	// ID string (resolved through id) in any file.
 	TypeRef
 	// TypeRefList is a list of TypeRef values.
 	TypeRefList
@@ -108,7 +108,7 @@ func (t AttrType) String() string {
 
 // Attribute names shared by several kinds.
 const (
-	AttrAwsID   = "aws_id"
+	AttrID   = "id"
 	AttrTitle   = "title"
 	AttrSystem  = "system"
 	AttrTags    = "tags"
@@ -219,7 +219,7 @@ var LoadBalancerSchemes = []string{"internet-facing", "internal"}
 var sourceTypePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 var commonResourceAttrs = []AttrSpec{
-	{Name: AttrAwsID, Type: TypeString},
+	{Name: AttrID, Type: TypeString},
 	{Name: AttrTitle, Type: TypeString},
 	{Name: AttrSystem, Type: TypeRef, RefKinds: []Kind{KindSystem}},
 	{Name: AttrTags, Type: TypeStringMap},
