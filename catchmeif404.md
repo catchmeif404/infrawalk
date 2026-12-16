@@ -46,6 +46,7 @@ go run ./cmd/infrawalk validate examples/demo
 go run ./cmd/infrawalk serve examples/demo
 ```
 
-Status: stages 1–5 (language + `validate`, `sync`, `plan`, viewer, MCP) done 2026-12-16. Next: public release prep
-(owner approval needed to make the repo public).
+Status: stages 1–5 (language + `validate`, `sync`, `plan`, viewer, MCP) done and public-release prep (stage 6)
+ready 2026-12-16. Making the repo public and the first `v0.1.0` tag wait for the owner's yes. CI and release
+workflows run only on a public repo (`if: !github.event.repository.private`) so the private repo uses no minutes.
 sync is tested with fake AWS responses only; never point it at an employer account from this repo.
