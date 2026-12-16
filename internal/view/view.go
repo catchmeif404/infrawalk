@@ -1,0 +1,551 @@
+// Package view turns a resolved model into scenes the web viewer draws: which
+// box each resource sits in, what its panel shows, and what each target changes.
+// The browser only lays boxes out and renders them.
+package view
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/catchmeif404/infrawalk/internal/lang"
+	"github.com/catchmeif404/infrawalk/internal/model"
+)
+
+// BoxKind is the kind of a box on the map.
+type BoxKind string
+
+const (
+	BoxAccount BoxKind = "account"
+	BoxVPC     BoxKind = "vpc"
+	BoxPublic  BoxKind = "public"
+	BoxPrivate BoxKind = "private"
+	BoxCluster BoxKind = "cluster"
+	BoxGlobal  BoxKind = "global"
+	BoxOutside BoxKind = "outside"
+)
+
+// Change marks what a target does to a box, node or edge.
+type Change string
+
+const (
+	ChangeNone    Change = ""
+	ChangeAdded   Change = "added"
+	ChangeRemoved Change = "removed"
+	ChangeMoved   Change = "moved"
+)
+
+// Detail is one row of a panel.
+type Detail struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+// Rule is one inbound security group rule, with the source resolved to a name.
+type Rule struct {
+	Protocol    string `json:"protocol"`
+	Ports       string `json:"ports"`
+	From        string `json:"from,omitempty"`
+	FromKey     string `json:"fromKey,omitempty"`
+	CIDR        string `json:"cidr,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// SecurityGroup is a security group attached to a resource.
+type SecurityGroup struct {
+	Key     string `json:"key"`
+	Title   string `json:"title"`
+	Inbound []Rule `json:"inbound"`
+}
+
+// Credentials lists names only: roles and secret names.
+type Credentials struct {
+	TaskRole      string   `json:"taskRole,omitempty"`
+	ExecutionRole string   `json:"executionRole,omitempty"`
+	Secrets       []string `json:"secrets,omitempty"`
+}
+
+// Info is what the panel shows for a box or a node.
+type Info struct {
+	Key            string          `json:"key"`
+	Kind           lang.Kind       `json:"kind"`
+	Title          string          `json:"title"`
+	AwsID          string          `json:"awsId,omitempty"`
+	Origin         string          `json:"origin"`
+	System         string          `json:"system,omitempty"`
+	Details        []Detail        `json:"details"`
+	SecurityGroups []SecurityGroup `json:"securityGroups,omitempty"`
+	Inbound        []Rule          `json:"inbound,omitempty"`
+	Credentials    *Credentials    `json:"credentials,omitempty"`
+	Notes          []string        `json:"notes,omitempty"`
+	Change         Change          `json:"change,omitempty"`
+}
+
+// Box is a container on the map.
+type Box struct {
+	ID     string  `json:"id"`
+	Kind   BoxKind `json:"kind"`
+	Title  string  `json:"title"`
+	Parent string  `json:"parent,omitempty"`
+	// Info is set when the box is a resource (account, VPC, cluster).
+	Info   *Info  `json:"info,omitempty"`
+	Change Change `json:"change,omitempty"`
+}
+
+// Node is a resource drawn as a shape inside a box.
+type Node struct {
+	Info
+	Box    string `json:"box"`
+	Hidden bool   `json:"hidden,omitempty"`
+}
+
+// Edge is a connection.
+type Edge struct {
+	ID       string `json:"id"`
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Kind     string `json:"kind"`
+	Via      string `json:"via,omitempty"`
+	Note     string `json:"note,omitempty"`
+	Evidence string `json:"evidence,omitempty"`
+	Observed bool   `json:"observed"`
+	Change   Change `json:"change,omitempty"`
+}
+
+// Scene is one state to draw: the current state or one target.
+type Scene struct {
+	Name  string `json:"name"`
+	Title string `json:"title"`
+	Boxes []Box  `json:"boxes"`
+	Nodes []Node `json:"nodes"`
+	Edges []Edge `json:"edges"`
+}
+
+// System is a named group, for the legend.
+type System struct {
+	Name  string `json:"name"`
+	Title string `json:"title"`
+	Color string `json:"color"`
+}
+
+// Document is everything the viewer loads.
+type Document struct {
+	Title    string   `json:"title"`
+	Current  Scene    `json:"current"`
+	Targets  []Scene  `json:"targets"`
+	Systems  []System `json:"systems"`
+	Errors   []string `json:"errors"`
+	Warnings int      `json:"warnings"`
+}
+
+// containerKinds are resources drawn as boxes rather than shapes.
+var containerKinds = map[lang.Kind]BoxKind{
+	lang.KindAccount: BoxAccount,
+	lang.KindVPC:     BoxVPC,
+	lang.KindCluster: BoxCluster,
+}
+
+// Box IDs that are not resources.
+const (
+	outsideBoxID   = "outside"
+	defaultAccount = "account"
+	globalSuffix   = "/global"
+	tierSep        = "/"
+)
+
+// CurrentSceneName names the current state.
+const CurrentSceneName = "current"
+
+// Build makes the document for m.
+func Build(title string, m model.Model) Document {
+	doc := Document{Title: title, Errors: []string{}, Targets: []Scene{}}
+	for _, s := range m.Systems {
+		doc.Systems = append(doc.Systems, System{Name: s.Name, Title: s.Title, Color: s.Color})
+	}
+	notes := map[model.NodeKey][]string{}
+	for _, n := range m.Notes {
+		notes[n.On] = append(notes[n.On], n.Text)
+	}
+	doc.Current = build(CurrentSceneName, "", m.Nodes, m.Edges, notes, marks{})
+	for _, t := range m.Targets {
+		doc.Targets = append(doc.Targets, buildTarget(m, t, notes))
+	}
+	return doc
+}
+
+// marks are a target's changes, by node key.
+type marks struct {
+	removed map[model.NodeKey]bool
+	moved   map[model.NodeKey]bool
+	added   map[model.NodeKey]bool
+	edges   map[string]Change
+}
+
+func buildTarget(m model.Model, t model.Target, notes map[model.NodeKey][]string) Scene {
+	mk := marks{removed: map[model.NodeKey]bool{}, moved: map[model.NodeKey]bool{}, added: map[model.NodeKey]bool{}, edges: map[string]Change{}}
+	nodes := make([]model.Node, 0, len(m.Nodes)+len(t.Added))
+	for _, n := range m.Nodes {
+		nodes = append(nodes, n)
+	}
+	for _, r := range t.Removed {
+		mk.removed[r] = true
+	}
+	for _, mv := range t.Moves {
+		for i := range nodes {
+			if nodes[i].Key == mv.Node {
+				nodes[i].Parent, nodes[i].HasParent = mv.NewParent, true
+				mk.moved[mv.Node] = true
+			}
+		}
+	}
+	for _, a := range t.Added {
+		nodes = append(nodes, a)
+		mk.added[a.Key] = true
+	}
+	edges := append([]model.Edge{}, m.Edges...)
+	for _, e := range t.Edges {
+		edges = append(edges, e)
+		mk.edges[edgeID(e)] = ChangeAdded
+	}
+	title := t.Title
+	if title == "" {
+		title = t.Name
+	}
+	return build(t.Name, title, nodes, edges, notes, mk)
+}
+
+func edgeID(e model.Edge) string {
+	if e.Observed {
+		return "observed:" + e.Name
+	}
+	return "connection." + e.Name
+}
+
+type builder struct {
+	byKey   map[model.NodeKey]model.Node
+	scene   Scene
+	boxes   map[string]bool
+	notes   map[model.NodeKey][]string
+	marks   marks
+	account string // the only account box, when there is one
+}
+
+func build(name, title string, nodes []model.Node, edges []model.Edge, notes map[model.NodeKey][]string, mk marks) Scene {
+	b := &builder{byKey: map[model.NodeKey]model.Node{}, scene: Scene{Name: name, Title: title, Boxes: []Box{}, Nodes: []Node{}, Edges: []Edge{}},
+		boxes: map[string]bool{}, notes: notes, marks: mk}
+	for _, n := range nodes {
+		b.byKey[n.Key] = n
+	}
+	var accounts []model.NodeKey
+	for _, n := range nodes {
+		if n.Kind == lang.KindAccount {
+			accounts = append(accounts, n.Key)
+		}
+	}
+	if len(accounts) == 1 {
+		b.account = string(accounts[0])
+	}
+	// Containers first, parents before children, so the viewer can nest them.
+	for _, kind := range []lang.Kind{lang.KindAccount, lang.KindVPC, lang.KindCluster} {
+		for _, n := range nodes {
+			if n.Kind == kind {
+				b.containerBox(n)
+			}
+		}
+	}
+	for _, n := range nodes {
+		if _, isBox := containerKinds[n.Kind]; isBox {
+			continue
+		}
+		info := b.info(n)
+		b.scene.Nodes = append(b.scene.Nodes, Node{Info: info, Box: b.boxFor(n), Hidden: n.Kind == lang.KindSecurityGroup})
+	}
+	for _, e := range edges {
+		id := edgeID(e)
+		change := b.marks.edges[id]
+		if b.marks.removed[e.From] || b.marks.removed[e.To] {
+			change = ChangeRemoved
+		}
+		b.scene.Edges = append(b.scene.Edges, Edge{ID: id, From: string(e.From), To: string(e.To), Kind: e.Kind, Via: e.Via,
+			Note: e.Note, Evidence: e.Evidence, Observed: e.Observed, Change: change})
+	}
+	return b.scene
+}
+
+func (b *builder) change(key model.NodeKey) Change {
+	switch {
+	case b.marks.removed[key]:
+		return ChangeRemoved
+	case b.marks.added[key]:
+		return ChangeAdded
+	case b.marks.moved[key]:
+		return ChangeMoved
+	}
+	return ChangeNone
+}
+
+func (b *builder) addBox(box Box) {
+	if b.boxes[box.ID] {
+		return
+	}
+	if box.Parent != "" && !b.boxes[box.Parent] {
+		box.Parent = ""
+	}
+	b.boxes[box.ID] = true
+	b.scene.Boxes = append(b.scene.Boxes, box)
+}
+
+func (b *builder) containerBox(n model.Node) {
+	info := b.info(n)
+	box := Box{ID: string(n.Key), Kind: containerKinds[n.Kind], Title: info.Title, Info: &info, Change: info.Change}
+	switch n.Kind {
+	case lang.KindVPC:
+		box.Parent = b.accountOf(n)
+	case lang.KindCluster:
+		box.Parent = b.tierBox(n, b.clusterTier(n))
+	}
+	b.addBox(box)
+}
+
+// accountOf is the account box a node sits in.
+func (b *builder) accountOf(n model.Node) string {
+	if n.HasParent && b.byKey[n.Parent].Kind == lang.KindAccount {
+		return string(n.Parent)
+	}
+	if b.account != "" {
+		return b.account
+	}
+	b.addBox(Box{ID: defaultAccount, Kind: BoxAccount, Title: "AWS"})
+	return defaultAccount
+}
+
+// vpcOf follows parents up to a VPC.
+func (b *builder) vpcOf(n model.Node) (model.Node, bool) {
+	for i := 0; i < 8 && n.HasParent; i++ {
+		p, ok := b.byKey[n.Parent]
+		if !ok {
+			return model.Node{}, false
+		}
+		if p.Kind == lang.KindVPC {
+			return p, true
+		}
+		n = p
+	}
+	return model.Node{}, false
+}
+
+// tierBox returns the public or private box of n's VPC, creating it.
+func (b *builder) tierBox(n model.Node, kind BoxKind) string {
+	vpc, ok := b.vpcOf(n)
+	if !ok {
+		return b.accountOf(n)
+	}
+	id := string(vpc.Key) + tierSep + string(kind)
+	title := "Private subnets"
+	if kind == BoxPublic {
+		title = "Public subnets"
+	}
+	b.addBox(Box{ID: id, Kind: kind, Title: title, Parent: string(vpc.Key)})
+	return id
+}
+
+// subnetTier tells whether the subnets a node uses route to the internet.
+func (b *builder) subnetTier(subnets []model.NodeKey) (BoxKind, bool) {
+	for _, s := range subnets {
+		if sn, ok := b.byKey[s]; ok {
+			if v, has := sn.Attrs["internet"]; has {
+				if v.Bool {
+					return BoxPublic, true
+				}
+				return BoxPrivate, true
+			}
+		}
+	}
+	return BoxPrivate, false
+}
+
+// clusterTier is the tier most of a cluster's services run in.
+func (b *builder) clusterTier(cluster model.Node) BoxKind {
+	public, private := 0, 0
+	for _, n := range b.byKey {
+		if n.Kind != lang.KindService || n.Parent != cluster.Key {
+			continue
+		}
+		if t, ok := b.subnetTier(n.Refs[lang.AttrSubnets]); ok {
+			if t == BoxPublic {
+				public++
+			} else {
+				private++
+			}
+		}
+	}
+	if public > private {
+		return BoxPublic
+	}
+	return BoxPrivate
+}
+
+func (b *builder) boxFor(n model.Node) string {
+	switch n.Kind {
+	case lang.KindService:
+		if n.HasParent && b.boxes[string(n.Parent)] {
+			return string(n.Parent)
+		}
+		return b.accountOf(n)
+	case lang.KindSubnet:
+		if !n.HasParent {
+			return b.accountOf(n)
+		}
+		tier := BoxPrivate
+		if n.Attrs["internet"].Bool {
+			tier = BoxPublic
+		}
+		return b.tierBox(n, tier)
+	case lang.KindNAT:
+		return b.tierBox(n, BoxPublic)
+	case lang.KindLoadBalancer:
+		if t, ok := b.subnetTier(n.Refs[lang.AttrSubnets]); ok {
+			return b.tierBox(n, t)
+		}
+		if n.Attrs["scheme"].Str == "internet-facing" {
+			return b.tierBox(n, BoxPublic)
+		}
+		return b.tierBox(n, BoxPrivate)
+	case lang.KindDatabase, lang.KindCache:
+		t, _ := b.subnetTier(n.Refs[lang.AttrSubnets])
+		return b.tierBox(n, t)
+	case lang.KindSecurityGroup:
+		if vpc, ok := b.vpcOf(n); ok {
+			return string(vpc.Key)
+		}
+		return b.accountOf(n)
+	case lang.KindExternal:
+		b.addBox(Box{ID: outsideBoxID, Kind: BoxOutside, Title: "Outside AWS"})
+		return outsideBoxID
+	}
+	// bucket, dns_record, role and anything else account-wide
+	acct := b.accountOf(n)
+	id := acct + globalSuffix
+	b.addBox(Box{ID: id, Kind: BoxGlobal, Title: "Account-wide", Parent: acct})
+	return id
+}
+
+// info fills the panel data of n.
+func (b *builder) info(n model.Node) Info {
+	info := Info{Key: string(n.Key), Kind: n.Kind, Title: Title(n), AwsID: n.AwsID, Origin: originName(n.Origin),
+		System: n.System, Notes: b.notes[n.Key], Change: b.change(n.Key), Details: []Detail{}}
+	spec, _ := lang.SpecFor(n.Kind)
+	for _, a := range spec.Attrs {
+		v, ok := n.Attrs[a.Name]
+		if !ok || hiddenDetail[a.Name] {
+			continue
+		}
+		info.Details = append(info.Details, Detail{Label: a.Name, Value: b.render(n, a, v)})
+	}
+	for _, key := range n.Refs[lang.AttrSGs] {
+		if sg, ok := b.byKey[key]; ok {
+			info.SecurityGroups = append(info.SecurityGroups, SecurityGroup{Key: string(key), Title: Title(sg), Inbound: b.rules(sg)})
+		}
+	}
+	if n.Kind == lang.KindSecurityGroup {
+		info.Inbound = b.rules(n)
+	}
+	if n.Kind == lang.KindService {
+		c := &Credentials{TaskRole: n.Attrs["task_role"].Str, ExecutionRole: n.Attrs["execution_role"].Str, Secrets: n.Attrs["secrets"].List}
+		if c.TaskRole != "" || c.ExecutionRole != "" || len(c.Secrets) > 0 {
+			info.Credentials = c
+		}
+	}
+	return info
+}
+
+// hiddenDetail are attributes shown elsewhere (header, panels) or noise.
+var hiddenDetail = map[string]bool{
+	lang.AttrTitle: true, lang.AttrAwsID: true, lang.AttrSystem: true, lang.AttrSGs: true,
+	"task_role": true, "execution_role": true, "secrets": true,
+}
+
+func (b *builder) render(n model.Node, a lang.AttrSpec, v lang.Value) string {
+	switch a.Type {
+	case lang.TypeRef, lang.TypeRefList:
+		var names []string
+		for _, k := range n.Refs[a.Name] {
+			if t, ok := b.byKey[k]; ok {
+				names = append(names, Title(t))
+			}
+		}
+		if len(names) == 0 {
+			for _, r := range v.Refs {
+				names = append(names, strings.Trim(r.String(), `"`))
+			}
+		}
+		return strings.Join(names, ", ")
+	case lang.TypeBool:
+		return fmt.Sprint(v.Bool)
+	case lang.TypeNumber:
+		return fmt.Sprint(v.Num)
+	case lang.TypeStringList:
+		return strings.Join(v.List, ", ")
+	case lang.TypeStringMap:
+		keys := make([]string, 0, len(v.Map))
+		for k := range v.Map {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		parts := make([]string, len(keys))
+		for i, k := range keys {
+			parts[i] = k + "=" + v.Map[k]
+		}
+		return strings.Join(parts, ", ")
+	}
+	return v.Str
+}
+
+func (b *builder) rules(sg model.Node) []Rule {
+	var out []Rule
+	for _, nb := range sg.Nested {
+		if nb.Type != "inbound" {
+			continue
+		}
+		r := Rule{Protocol: nb.Body.Attrs["protocol"].Str, Ports: nb.Body.Attrs["ports"].Str, CIDR: nb.Body.Attrs["cidr"].Str,
+			Description: nb.Body.Attrs["description"].Str}
+		if from, ok := nb.Body.Attrs[lang.AttrFrom]; ok && len(from.Refs) == 1 {
+			ref := from.Refs[0]
+			r.From = strings.Trim(ref.String(), `"`)
+			for _, n := range b.byKey {
+				if (ref.ByAwsID && n.AwsID == ref.AwsID) || (!ref.ByAwsID && n.Kind == ref.Kind && n.Name == ref.Name) {
+					r.From, r.FromKey = Title(n), string(n.Key)
+					break
+				}
+			}
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// Title is the name a reader knows a node by: a hand-written title, then the
+// hand-written name, then the synced title, then a short AWS ID.
+func Title(n model.Node) string {
+	if t, ok := n.Attrs[lang.AttrTitle]; ok && t.Str != "" {
+		return t.Str
+	}
+	if n.Origin != model.OriginObserved {
+		return n.Name
+	}
+	id := n.AwsID
+	if i := strings.LastIndexAny(id, "/:"); i >= 0 && i < len(id)-1 {
+		return id[i+1:]
+	}
+	return id
+}
+
+func originName(o model.Origin) string {
+	switch o {
+	case model.OriginObserved:
+		return "observed"
+	case model.OriginMerged:
+		return "named"
+	}
+	return "written"
+}
