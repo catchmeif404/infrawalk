@@ -54,6 +54,7 @@ type Edge struct {
 	Kind     string
 	Via      string
 	Note     string
+	Evidence string
 	Observed bool
 }
 
