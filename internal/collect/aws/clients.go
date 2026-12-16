@@ -13,6 +13,8 @@ import (
 	elbv2 "github.com/aws/aws-sdk-go-v2/service/elasticloadbalancingv2"
 	"github.com/aws/aws-sdk-go-v2/service/iam"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
+	"github.com/aws/aws-sdk-go-v2/service/resourceexplorer2"
+	"github.com/aws/aws-sdk-go-v2/service/resourcegroupstaggingapi"
 	"github.com/aws/aws-sdk-go-v2/service/route53"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
@@ -75,6 +77,8 @@ func NewClients(ctx context.Context, o Options) (Clients, error) {
 			ELBv2:       elbv2.NewFromConfig(rc),
 			RDS:         rds.NewFromConfig(rc),
 			ElastiCache: elasticache.NewFromConfig(rc),
+			Explorer:    resourceexplorer2.NewFromConfig(rc),
+			Tagging:     resourcegroupstaggingapi.NewFromConfig(rc),
 		})
 	}
 	return out, nil
