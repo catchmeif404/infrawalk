@@ -1,0 +1,70 @@
+# Names, groups and notes for synced resources. Each block links to the
+# observed resource with the same aws_id, so `infrawalk sync` never
+# overwrites what is written here.
+
+vpc "main" {
+  aws_id = "vpc-0a1b2c3d4e5f60718"
+  title  = "Main VPC"
+  system = system.platform
+}
+
+cluster "core" {
+  aws_id = "arn:aws:ecs:ap-northeast-2:111122223333:cluster/demo-core"
+  title  = "Core cluster"
+  system = system.platform
+}
+
+service "api" {
+  aws_id = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
+  title  = "Store API"
+  system = system.store
+}
+
+service "web" {
+  aws_id = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-web"
+  title  = "Store web"
+  system = system.store
+}
+
+service "worker" {
+  aws_id = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-worker"
+  title  = "Order worker"
+  system = system.store
+}
+
+database "main" {
+  aws_id = "arn:aws:rds:ap-northeast-2:111122223333:db:demo-main"
+  title  = "Orders DB"
+  system = system.store
+}
+
+cache "sessions" {
+  aws_id = "arn:aws:elasticache:ap-northeast-2:111122223333:replicationgroup:demo-sessions"
+  title  = "Session cache"
+  system = system.store
+}
+
+bucket "assets" {
+  aws_id = "arn:aws:s3:::demo-assets-111122223333"
+  title  = "Product images"
+  system = system.store
+}
+
+# Sync cannot see S3 access from security groups, so this one is written by hand.
+connection "api-to-assets" {
+  from = service.api
+  to   = bucket.assets
+  kind = "s3"
+  via  = "manual"
+  note = "Uploads use pre-signed URLs issued by the API."
+}
+
+note "api-payments" {
+  on   = service.api
+  text = "Payment callbacks arrive only on /payments/callback; the provider's IPs are allowed at the ALB."
+}
+
+note "db-backups" {
+  on   = database.main
+  text = "Automated backups are kept 7 days. Restore drills run once a quarter."
+}
