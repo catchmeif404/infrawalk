@@ -23,6 +23,11 @@ source "supabase" "data" {
   token_env = "SUPABASE_ACCESS_TOKEN"
 }
 
+# Read by infrawalk-plugin-railway (GraphQL queries only).
+source "railway" "apps" {
+  token_env = "RAILWAY_API_TOKEN"
+}
+
 system "store" {
   title = "Store"
   color = "#2F6BEB"
