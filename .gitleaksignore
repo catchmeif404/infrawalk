@@ -1,0 +1,2 @@
+# AWS documentation example secret key used as a test fixture in internal/secrets.
+bb8773829aecb7549094e4c37bc0c91e385fcdf7:internal/secrets/secrets_test.go:generic-api-key:9
