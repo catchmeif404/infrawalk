@@ -107,6 +107,7 @@ runs for `source "<type>"` blocks; tokens stay in environment variables (`token_
 |---|---|
 | `infrawalk-plugin-cloudflare` (this repo) | DNS, Workers (routes, custom domains, bindings), Pages, D1, R2, KV, Queues |
 | `infrawalk-plugin-supabase` (this repo) | Projects, Postgres, Edge Functions, Storage buckets (scoped read-only token) |
+| `infrawalk-plugin-railway` (this repo) | Projects, services (app, database or cache by image), domains, buckets in one environment |
 
 ## Plan
 

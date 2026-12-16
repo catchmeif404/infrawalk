@@ -85,6 +85,7 @@ observed 파일은 비밀값이 없으므로 git에 넣어도 됩니다. 그러�
 | `role` | `account` | IAM 역할 이름, `trusted_by`(서비스·OIDC 공급자 이름) |
 | `external` | 최상위 | 수집기가 없는 바깥 것(GitHub, 인터넷 등). 손으로 적음 |
 | `project` | `account` | 상자. Supabase 프로젝트 같은 묶음. `platform`, `region`, `status`, `url` |
+| `service` | `cluster`·`project` 중 하나 | ECS 서비스 또는 Railway 서비스 같은 오래 도는 컨테이너. `platform`, `image`, `region`, `status`, `routes` 추가 |
 | `function` | `project`·`account`·`cluster` 중 하나 | Cloudflare Worker·Pages, Supabase Edge Function 등. `platform`, `runtime`, `routes`, `secrets`(이름만) |
 | `kv` | `project`·`account` 중 하나 | 키-값 저장소(Workers KV 등) |
 | `queue` | `project`·`account`·`vpc` 중 하나 | 큐 |
