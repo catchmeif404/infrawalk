@@ -20,6 +20,31 @@ infrawalk sync         # runs aws and every plugin, writes observed/<type>.<acco
 
 infrawalk looks in `$INFRAWALK_PLUGIN_PATH` first, then `PATH`.
 
+## Plugins in this repository
+
+### `cloudflare`
+
+```bash
+go install github.com/catchmeif404/infrawalk/cmd/infrawalk-plugin-cloudflare@latest
+```
+
+Reads one account: DNS records (A, AAAA, CNAME; proxied records show no origin), Workers with their routes,
+custom domains and bindings (D1, R2, KV, Queues, service bindings, secret **names**), Pages projects, D1
+databases, R2 buckets, KV namespaces and Queues. Connections come from bindings and from routes/custom domains
+that match a DNS record. Plain-text Worker variables are never written, not even their names.
+
+Create an API token (My Profile → API Tokens → Create Custom Token) with **read** permissions only, and set an
+expiry and client IP filtering if you can:
+
+| Scope | Permission |
+|---|---|
+| Account | Account Settings: Read, Workers Scripts: Read, D1: Read, Workers R2 Storage: Read, Workers KV Storage: Read, Queues: Read, Cloudflare Pages: Read |
+| Zone (all zones of the account) | Zone: Read, DNS: Read, Workers Routes: Read |
+
+A missing permission is not fatal: that product is skipped with a warning. Put the token in `CLOUDFLARE_API_TOKEN`
+(or the variable `token_env` names). If the token can see several accounts, set `config = { account_id = "…" }`.
+Cloudflare has no GitHub OIDC federation for its API yet, so CI needs the token as a repository secret.
+
 ## Rules for plugins
 
 - **Read only.** Send only GET (or HEAD) requests. In Go, use `plugin.ReadOnlyClient`, which refuses anything else.
