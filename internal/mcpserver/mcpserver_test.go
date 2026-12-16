@@ -87,7 +87,11 @@ func TestToolsListed(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]bool{"overview": false, "list_resources": false, "get_resource": false, "validate": false, "plan": false,
-		"sync": false, "annotate": false, "add_note": false, "upsert_block": false, "remove_block": false, "add_move": false}
+		"sync": false, "annotate": false, "add_note": false, "upsert_block": false, "remove_block": false, "add_move": false, "connect": false}
+	prompts, err := cs.ListPrompts(context.Background(), nil)
+	if err != nil || len(prompts.Prompts) != 1 || prompts.Prompts[0].Name != "complete_map" {
+		t.Errorf("prompts: %v %+v", err, prompts)
+	}
 	for _, tool := range res.Tools {
 		want[tool.Name] = true
 	}
@@ -116,6 +120,21 @@ func TestReadTools(t *testing.T) {
 	if byID.Kind != "load_balancer" {
 		t.Errorf("get_resource by ID: %+v", byID)
 	}
+	// The demo lists four AWS resources nobody named yet (the Lambda and the queue are named by hand).
+	if o.ListedOnly != 4 {
+		t.Errorf("listed only %d, want 4", o.ListedOnly)
+	}
+	u, _ := call[ListOutput](t, cs, "list_resources", map[string]any{"listed_only": true})
+	if len(u.Items) != 4 {
+		t.Errorf("list listed_only: %+v", u.Items)
+	}
+	pr, err := cs.GetPrompt(context.Background(), &mcp.GetPromptParams{Name: "complete_map", Arguments: map[string]string{"sources": "app/"}})
+	if err != nil || len(pr.Messages) != 1 {
+		t.Fatalf("complete_map: %v", err)
+	}
+	if txt := pr.Messages[0].Content.(*mcp.TextContent).Text; !strings.Contains(txt, "4 resource(s)") || !strings.Contains(txt, "Read app/") || !strings.Contains(txt, "cloudfront:distribution") {
+		t.Errorf("complete_map text:\n%s", txt)
+	}
 	p, _ := call[map[string]any](t, cs, "plan", map[string]any{})
 	if p["synced"] != true {
 		t.Errorf("plan: %+v", p)
@@ -141,6 +160,26 @@ func TestEditTools(t *testing.T) {
 		t.Fatalf("annotate in: %s", text(res))
 	}
 	placed, _ := call[Resource](t, cs, "get_resource", map[string]any{"ref": "database.carts"})
+	// connect takes plain text: references stay references, IDs are quoted, the label is made up.
+	c, res := call[EditOutput](t, cs, "connect", map[string]any{"from": "service.api", "to": "database.carts", "kind": "kv", "note": "config.env.example: CARTS_TABLE"})
+	if res.IsError || c.Message != "created connection api_to_carts in annotations.iw.hcl" {
+		t.Fatalf("connect: %s", text(res))
+	}
+	c, res = call[EditOutput](t, cs, "connect", map[string]any{"from": "database.carts", "to": albARN, "kind": "other"})
+	if res.IsError || !strings.Contains(c.Message, "carts_to_edge_alb") {
+		t.Errorf("ID end not named by its title: %s", text(res))
+	}
+	if _, res = call[EditOutput](t, cs, "connect", map[string]any{"from": "service.api", "to": albARN, "kind": "rpc"}); !res.IsError {
+		t.Error("unknown kind was accepted")
+	}
+	api, _ := call[Resource](t, cs, "get_resource", map[string]any{"ref": "service.api"})
+	found := false
+	for _, l := range api.Outgoing {
+		found = found || (l.Key == "database.carts" && l.Via == "manual")
+	}
+	if !found {
+		t.Errorf("connection to database.carts missing: %+v", api.Outgoing)
+	}
 	if !strings.HasPrefix(placed.Box, "vpc.main") {
 		t.Errorf("carts box %q, want one inside vpc.main", placed.Box)
 	}
