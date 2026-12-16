@@ -1,7 +1,11 @@
 # infrawalk
 
-Write your infrastructure in HCL, sync AWS read-only, and walk the current state as a 3D map of boxes
-inside boxes (account ⊃ VPC ⊃ subnet ⊃ cluster ⊃ service).
+A 3D map of your infrastructure: **what is running** is read from your clouds (AWS, Cloudflare, Supabase,
+Railway, ...), read-only; **what it means** (names, groups, notes, the connections no API shows, planned changes)
+is written by you, as HCL in git. Walk it as boxes inside boxes (account ⊃ VPC ⊃ subnet ⊃ cluster ⊃ service).
+
+Terraform's code builds the infrastructure; infrawalk's code is the knowledge about it. Use it with Terraform or
+without: it also maps what was clicked together in a console or deployed to a platform.
 
 [한국어](README.ko.md)
 
@@ -144,6 +148,8 @@ infrawalk serve examples/demo   # http://127.0.0.1:4310
 - Click a box to walk into it, a resource to see its panel: details, security group rules, role and secret
   names, notes, and every connection with the reason sync inferred it. Its connections light up; click one to
   follow it.
+- Light and dark themes. Deployment health shows as a light on each resource, and boxes count what failed inside
+  them.
 - Switch between the current state and each `target` (or press `T`): removed resources are red, moved ones
   blue, new ones yellow.
 - `/` searches names, IDs, images, roles and secret names. The address keeps the view, so links can be shared.
