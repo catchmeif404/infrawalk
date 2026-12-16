@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Runs once the repository is public (free Actions minutes). While it is
+    # private, run `go test ./...` and the viewer build locally.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - run: go vet ./...
+      - run: go test ./...
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build the viewer
+        working-directory: viewer
+        run: npm ci && npm run build
+
+      - name: The committed viewer build is up to date
+        run: git diff --exit-code -- internal/serve/dist
+
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
