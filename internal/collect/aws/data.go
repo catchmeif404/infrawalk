@@ -1,0 +1,144 @@
+package aws
+
+import (
+	"context"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/elasticache"
+	ectypes "github.com/aws/aws-sdk-go-v2/service/elasticache/types"
+	"github.com/aws/aws-sdk-go-v2/service/rds"
+	"github.com/catchmeif404/infrawalk/internal/lang"
+	"github.com/catchmeif404/infrawalk/internal/observed"
+)
+
+func (c *collector) databases(ctx context.Context, region string, api RDSAPI) {
+	var marker *string
+	for {
+		out, err := api.DescribeDBInstances(ctx, &rds.DescribeDBInstancesInput{Marker: marker})
+		if err != nil {
+			c.warn(region+" RDS instances", err)
+			return
+		}
+		for _, db := range out.DBInstances {
+			arn := aws.ToString(db.DBInstanceArn)
+			var subnets, sgs []string
+			var vpc string
+			if g := db.DBSubnetGroup; g != nil {
+				vpc = aws.ToString(g.VpcId)
+				for _, s := range g.Subnets {
+					subnets = append(subnets, aws.ToString(s.SubnetIdentifier))
+				}
+			}
+			for _, sg := range db.VpcSecurityGroups {
+				sgs = append(sgs, aws.ToString(sg.VpcSecurityGroupId))
+			}
+			c.useSGs(arn, sgs)
+			var attrs []observed.Attr
+			attrs = observed.Str(attrs, lang.AttrTitle, aws.ToString(db.DBInstanceIdentifier))
+			attrs = observed.Str(attrs, lang.AttrVPC, vpc)
+			attrs = observed.Str(attrs, "engine", aws.ToString(db.Engine))
+			attrs = observed.Str(attrs, "version", aws.ToString(db.EngineVersion))
+			attrs = observed.Str(attrs, "class", aws.ToString(db.DBInstanceClass))
+			attrs = observed.Bool(attrs, "public", aws.ToBool(db.PubliclyAccessible))
+			attrs = observed.List(attrs, lang.AttrSubnets, subnets)
+			attrs = observed.List(attrs, lang.AttrSGs, sgs)
+			c.add(region, observed.Block{Kind: lang.KindDatabase, Label: arn, Attrs: attrs})
+		}
+		if marker = out.Marker; marker == nil {
+			return
+		}
+	}
+}
+
+type subnetGroup struct {
+	vpc     string
+	subnets []string
+}
+
+// caches writes one block per replication group, plus one per cache cluster
+// that belongs to no group (Memcached, single-node Redis).
+func (c *collector) caches(ctx context.Context, region string, api ElastiCacheAPI) {
+	groups := c.cacheSubnetGroups(ctx, region, api)
+
+	var clusters []ectypes.CacheCluster
+	var marker *string
+	for {
+		out, err := api.DescribeCacheClusters(ctx, &elasticache.DescribeCacheClustersInput{Marker: marker})
+		if err != nil {
+			c.warn(region+" ElastiCache clusters", err)
+			return
+		}
+		clusters = append(clusters, out.CacheClusters...)
+		if marker = out.Marker; marker == nil {
+			break
+		}
+	}
+	firstMember := map[string]ectypes.CacheCluster{}
+	for _, cl := range clusters {
+		rg := aws.ToString(cl.ReplicationGroupId)
+		if rg == "" {
+			c.cacheBlock(region, aws.ToString(cl.ARN), aws.ToString(cl.CacheClusterId), aws.ToString(cl.Engine), aws.ToString(cl.EngineVersion), aws.ToString(cl.CacheNodeType), cl, groups)
+			continue
+		}
+		if _, seen := firstMember[rg]; !seen {
+			firstMember[rg] = cl
+		}
+	}
+
+	marker = nil
+	for {
+		out, err := api.DescribeReplicationGroups(ctx, &elasticache.DescribeReplicationGroupsInput{Marker: marker})
+		if err != nil {
+			c.warn(region+" ElastiCache replication groups", err)
+			return
+		}
+		for _, rg := range out.ReplicationGroups {
+			id := aws.ToString(rg.ReplicationGroupId)
+			member := firstMember[id]
+			c.cacheBlock(region, aws.ToString(rg.ARN), id, aws.ToString(rg.Engine), aws.ToString(member.EngineVersion), aws.ToString(rg.CacheNodeType), member, groups)
+		}
+		if marker = out.Marker; marker == nil {
+			return
+		}
+	}
+}
+
+func (c *collector) cacheBlock(region, arn, name, engine, version, nodeType string, member ectypes.CacheCluster, groups map[string]subnetGroup) {
+	var sgs []string
+	for _, sg := range member.SecurityGroups {
+		sgs = append(sgs, aws.ToString(sg.SecurityGroupId))
+	}
+	g := groups[aws.ToString(member.CacheSubnetGroupName)]
+	c.useSGs(arn, sgs)
+	var attrs []observed.Attr
+	attrs = observed.Str(attrs, lang.AttrTitle, name)
+	attrs = observed.Str(attrs, lang.AttrVPC, g.vpc)
+	attrs = observed.Str(attrs, "engine", engine)
+	attrs = observed.Str(attrs, "version", version)
+	attrs = observed.Str(attrs, "node_type", nodeType)
+	attrs = observed.List(attrs, lang.AttrSubnets, g.subnets)
+	attrs = observed.List(attrs, lang.AttrSGs, sgs)
+	c.add(region, observed.Block{Kind: lang.KindCache, Label: arn, Attrs: attrs})
+}
+
+func (c *collector) cacheSubnetGroups(ctx context.Context, region string, api ElastiCacheAPI) map[string]subnetGroup {
+	out := map[string]subnetGroup{}
+	var marker *string
+	for {
+		res, err := api.DescribeCacheSubnetGroups(ctx, &elasticache.DescribeCacheSubnetGroupsInput{Marker: marker})
+		if err != nil {
+			c.warn(region+" ElastiCache subnet groups", err)
+			return out
+		}
+		for _, g := range res.CacheSubnetGroups {
+			sg := subnetGroup{vpc: aws.ToString(g.VpcId)}
+			for _, s := range g.Subnets {
+				sg.subnets = append(sg.subnets, aws.ToString(s.SubnetIdentifier))
+			}
+			out[aws.ToString(g.CacheSubnetGroupName)] = sg
+		}
+		if marker = res.Marker; marker == nil {
+			return out
+		}
+	}
+}
