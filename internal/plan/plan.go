@@ -22,7 +22,7 @@ const (
 	ActionRemove Action = "remove"
 	// ActionChange: in both, with different values.
 	ActionChange Action = "change"
-	// ActionMissing: a hand-written block's aws_id is not in the observed files.
+	// ActionMissing: a hand-written block's id is not in the observed files.
 	ActionMissing Action = "missing"
 	// ActionBroken: a note or connection points at something that is gone.
 	ActionBroken Action = "broken"
@@ -46,7 +46,7 @@ type Change struct {
 	Action  Action    `json:"action"`
 	Kind    lang.Kind `json:"kind"`
 	Name    string    `json:"name"`
-	AwsID   string    `json:"aws_id,omitempty"`
+	ID   string    `json:"id,omitempty"`
 	Details []string  `json:"details,omitempty"`
 }
 
@@ -76,14 +76,14 @@ func (p Plan) Counts() map[Action]int {
 	return out
 }
 
-// namer gives each AWS ID the name a reader knows it by.
+// namer gives each ID the name a reader knows it by.
 type namer map[string]string
 
 func newNamer(m model.Model) namer {
 	n := namer{}
 	for _, node := range m.Nodes {
-		if node.AwsID != "" {
-			n[node.AwsID] = display(node.Kind, node)
+		if node.ID != "" {
+			n[node.ID] = display(node.Kind, node)
 		}
 	}
 	return n
@@ -96,7 +96,7 @@ func display(kind lang.Kind, node model.Node) string {
 	if t, ok := node.Attrs[lang.AttrTitle]; ok && t.Str != "" {
 		return fmt.Sprintf("%s %q", kind, t.Str)
 	}
-	return fmt.Sprintf("%s %q", kind, node.AwsID)
+	return fmt.Sprintf("%s %q", kind, node.ID)
 }
 
 func (n namer) name(kind lang.Kind, awsID string, title string) string {
@@ -125,14 +125,14 @@ func Written(cfg *lang.Config, m model.Model) Plan {
 	missing := map[model.NodeKey]bool{}
 	known := map[string]bool{}
 	for _, node := range m.Nodes {
-		if node.AwsID != "" && node.Origin != model.OriginDeclared {
-			known[node.AwsID] = true
+		if node.ID != "" && node.Origin != model.OriginDeclared {
+			known[node.ID] = true
 		}
 		switch {
-		case node.Origin == model.OriginDeclared && node.AwsID != "":
+		case node.Origin == model.OriginDeclared && node.ID != "":
 			missing[node.Key] = true
-			p.Written = append(p.Written, Change{Action: ActionMissing, Kind: node.Kind, Name: string(node.Key), AwsID: node.AwsID,
-				Details: []string{"aws_id is not in the observed files: deleted, renamed, or in an account or region that is not synced"}})
+			p.Written = append(p.Written, Change{Action: ActionMissing, Kind: node.Kind, Name: string(node.Key), ID: node.ID,
+				Details: []string{"id is not in the observed files: deleted, renamed, or in an account or region that is not synced"}})
 		case node.Origin == model.OriginObserved:
 			p.Unnamed = append(p.Unnamed, display(node.Kind, node))
 		}
@@ -155,7 +155,7 @@ func Written(cfg *lang.Config, m model.Model) Plan {
 			}
 		}
 	}
-	// References by AWS ID string that resolve to nothing are dropped from
+	// References by ID string that resolve to nothing are dropped from
 	// the model; find them in the hand-written blocks.
 	for _, it := range cfg.Items {
 		if it.Observed || (it.Kind != lang.KindNote && it.Kind != lang.KindConnection) {
@@ -163,9 +163,9 @@ func Written(cfg *lang.Config, m model.Model) Plan {
 		}
 		for _, attr := range []string{lang.AttrOn, lang.AttrFrom, lang.AttrTo} {
 			for _, r := range it.Body.Attrs[attr].Refs {
-				if r.ByAwsID && !known[r.AwsID] {
-					p.Written = append(p.Written, Change{Action: ActionBroken, Kind: it.Kind, Name: string(it.Kind) + "." + it.Name, AwsID: r.AwsID,
-						Details: []string{fmt.Sprintf("%s points at %q, which is not in the observed files", attr, r.AwsID)}})
+				if r.ByID && !known[r.ID] {
+					p.Written = append(p.Written, Change{Action: ActionBroken, Kind: it.Kind, Name: string(it.Kind) + "." + it.Name, ID: r.ID,
+						Details: []string{fmt.Sprintf("%s points at %q, which is not in the observed files", attr, r.ID)}})
 				}
 			}
 		}
@@ -196,17 +196,17 @@ func Drift(saved, fresh *lang.Config, m model.Model) []Change {
 	var out []Change
 	for k, it := range after {
 		if _, ok := before[k]; !ok {
-			out = append(out, Change{Action: ActionAdd, Kind: k.kind, Name: names.name(k.kind, k.label, title(it)), AwsID: k.label})
+			out = append(out, Change{Action: ActionAdd, Kind: k.kind, Name: names.name(k.kind, k.label, title(it)), ID: k.label})
 		}
 	}
 	for k, it := range before {
 		now, ok := after[k]
 		if !ok {
-			out = append(out, Change{Action: ActionRemove, Kind: k.kind, Name: names.name(k.kind, k.label, title(it)), AwsID: k.label})
+			out = append(out, Change{Action: ActionRemove, Kind: k.kind, Name: names.name(k.kind, k.label, title(it)), ID: k.label})
 			continue
 		}
 		if details := diffBody(it.Body, now.Body); len(details) > 0 {
-			out = append(out, Change{Action: ActionChange, Kind: k.kind, Name: names.name(k.kind, k.label, title(it)), AwsID: k.label, Details: details})
+			out = append(out, Change{Action: ActionChange, Kind: k.kind, Name: names.name(k.kind, k.label, title(it)), ID: k.label, Details: details})
 		}
 	}
 	sortChanges(out)

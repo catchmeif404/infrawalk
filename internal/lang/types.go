@@ -2,20 +2,20 @@ package lang
 
 import "github.com/hashicorp/hcl/v2"
 
-// Ref is one unresolved reference. Exactly one form is set, as told by ByAwsID:
-// a traversal kind.name (hand-written files), or an AWS ID string.
+// Ref is one unresolved reference. Exactly one form is set, as told by ByID:
+// a traversal kind.name (hand-written files), or an ID string.
 type Ref struct {
-	ByAwsID bool
+	ByID bool
 	Kind    Kind
 	Name    string
-	AwsID   string
+	ID   string
 	Range   hcl.Range
 }
 
 // String renders the reference the way a user wrote it.
 func (r Ref) String() string {
-	if r.ByAwsID {
-		return `"` + r.AwsID + `"`
+	if r.ByID {
+		return `"` + r.ID + `"`
 	}
 	return string(r.Kind) + "." + r.Name
 }
@@ -60,19 +60,19 @@ type Item struct {
 	Name string
 	Body Body
 	// Observed is true for blocks read from the observed directory,
-	// whose labels are AWS IDs.
+	// whose labels are IDs.
 	Observed   bool
 	DeclRange  hcl.Range
 	LabelRange hcl.Range
 }
 
-// AwsID returns the AWS ID of the item: its label for observed items,
-// the aws_id attribute for hand-written ones. ok is false when none.
-func (it Item) AwsID() (id string, ok bool) {
+// ID returns the ID of the item: its label for observed items,
+// the id attribute for hand-written ones. ok is false when none.
+func (it Item) ID() (id string, ok bool) {
 	if it.Observed {
 		return it.Name, true
 	}
-	v, ok := it.Body.Attrs[AttrAwsID]
+	v, ok := it.Body.Attrs[AttrID]
 	return v.Str, ok
 }
 

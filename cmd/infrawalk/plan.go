@@ -21,7 +21,7 @@ func newPlanCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "plan [dir]",
 		Short: "Show what changed: hand-written files vs the last sync, and AWS now (--refresh)",
-		Long: "Compares hand-written files with the observed files: aws_ids that are gone, and\n" +
+		Long: "Compares hand-written files with the observed files: ids that are gone, and\n" +
 			"notes or connections that point at them. With --refresh it also reads AWS (read-only,\n" +
 			"in memory; no file is written) and lists what was added, removed or changed since\n" +
 			"the last sync.\n\n" +

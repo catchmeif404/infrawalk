@@ -87,7 +87,7 @@ func TestCollectRejectsBadOutput(t *testing.T) {
 		"annotation kind": `{"protocol":1,"account":"a","files":[{"scope":"global","blocks":[{"kind":"note","label":"n","attrs":[]}]}]}`,
 		"unknown kind":    `{"protocol":1,"account":"a","files":[{"scope":"global","blocks":[{"kind":"lambda","label":"n","attrs":[]}]}]}`,
 		"unknown attr":    `{"protocol":1,"account":"a","files":[{"scope":"global","blocks":[{"kind":"kv","label":"n","attrs":[{"name":"password","type":"string","string":"x"}]}]}]}`,
-		"aws_id":          `{"protocol":1,"account":"a","files":[{"scope":"global","blocks":[{"kind":"kv","label":"n","attrs":[{"name":"aws_id","type":"string","string":"x"}]}]}]}`,
+		"id":          `{"protocol":1,"account":"a","files":[{"scope":"global","blocks":[{"kind":"kv","label":"n","attrs":[{"name":"id","type":"string","string":"x"}]}]}]}`,
 		"wrong type":      `{"protocol":1,"account":"a","files":[{"scope":"global","blocks":[{"kind":"kv","label":"n","attrs":[{"name":"title","type":"bool","bool":true}]}]}]}`,
 		"bad scope":       `{"protocol":1,"account":"a","files":[{"scope":"../x","blocks":[]}]}`,
 		"bad account":     `{"protocol":1,"account":"a/b","files":[]}`,
@@ -115,7 +115,7 @@ func TestSyncWithPlugin(t *testing.T) {
 }
 
 function "api" {
-  aws_id = "api"
+  id = "api"
   title  = "Edge API"
 }
 `

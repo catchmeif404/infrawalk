@@ -162,12 +162,12 @@ func (d *decoder) item(b *hcl.Block, observed bool) (Item, hcl.Diagnostics) {
 	body, bd := decodeBody(b.Body, spec.Attrs, spec.Nested, observed)
 	diags = append(diags, bd...)
 	it.Body = body
-	if observed && body.Has(AttrAwsID) {
+	if observed && body.Has(AttrID) {
 		diags = append(diags, &hcl.Diagnostic{
 			Severity: hcl.DiagError,
-			Summary:  "aws_id in observed file",
-			Detail:   "In observed files the block label is the AWS ID; remove the aws_id attribute.",
-			Subject:  body.Attrs[AttrAwsID].Range.Ptr(),
+			Summary:  "id in observed file",
+			Detail:   "In observed files the block label is the ID; remove the id attribute.",
+			Subject:  body.Attrs[AttrID].Range.Ptr(),
 		})
 	}
 	return it, diags
@@ -176,7 +176,7 @@ func (d *decoder) item(b *hcl.Block, observed bool) (Item, hcl.Diagnostics) {
 func checkName(name string, kind Kind, observed bool, rng hcl.Range) hcl.Diagnostics {
 	if observed {
 		if name == "" {
-			return hcl.Diagnostics{{Severity: hcl.DiagError, Summary: "Empty label", Detail: "An observed block label must be the resource's AWS ID.", Subject: rng.Ptr()}}
+			return hcl.Diagnostics{{Severity: hcl.DiagError, Summary: "Empty label", Detail: "An observed block label must be the resource's ID.", Subject: rng.Ptr()}}
 		}
 		return nil
 	}
@@ -185,7 +185,7 @@ func checkName(name string, kind Kind, observed bool, rng hcl.Range) hcl.Diagnos
 			Severity: hcl.DiagError,
 			Summary:  "Invalid name",
 			Detail: fmt.Sprintf("%q is not a valid %s name. Use lowercase letters, digits, - and _, starting with a letter or digit. "+
-				"To point at an AWS resource, keep a short name here and set aws_id.", name, kind),
+				"To point at a synced resource, keep a short name here and set id.", name, kind),
 			Subject: rng.Ptr(),
 		}}
 	}
@@ -424,12 +424,12 @@ func refExample(spec AttrSpec) string {
 	return "service"
 }
 
-// decodeRef reads kind.name (hand-written files only) or an AWS ID string.
+// decodeRef reads kind.name (hand-written files only) or an ID string.
 func decodeRef(expr hcl.Expression, observed bool) (Ref, hcl.Diagnostics) {
 	rng := expr.Range()
 	if trav, d := hcl.AbsTraversalForExpr(expr); !d.HasErrors() {
 		if observed {
-			return Ref{}, hcl.Diagnostics{{Severity: hcl.DiagError, Summary: "Reference in observed file", Detail: "Observed files point at other resources by AWS ID string, not kind.name.", Subject: rng.Ptr()}}
+			return Ref{}, hcl.Diagnostics{{Severity: hcl.DiagError, Summary: "Reference in observed file", Detail: "Observed files point at other resources by ID string, not kind.name.", Subject: rng.Ptr()}}
 		}
 		root := trav.RootName()
 		if len(trav) != 2 {
@@ -457,15 +457,15 @@ func decodeRef(expr hcl.Expression, observed bool) (Ref, hcl.Diagnostics) {
 		return Ref{}, hcl.Diagnostics{{
 			Severity: hcl.DiagError,
 			Summary:  "Invalid reference",
-			Detail:   `A reference is kind.name (like vpc.main) or an AWS ID string (like "vpc-0a1b2c3d").`,
+			Detail:   `A reference is kind.name (like vpc.main) or an ID string (like "vpc-0a1b2c3d").`,
 			Subject:  rng.Ptr(),
 		}}
 	}
 	id := raw.AsString()
 	if strings.TrimSpace(id) == "" {
-		return Ref{}, hcl.Diagnostics{{Severity: hcl.DiagError, Summary: "Invalid reference", Detail: "An AWS ID reference cannot be empty.", Subject: rng.Ptr()}}
+		return Ref{}, hcl.Diagnostics{{Severity: hcl.DiagError, Summary: "Invalid reference", Detail: "An ID reference cannot be empty.", Subject: rng.Ptr()}}
 	}
-	return Ref{ByAwsID: true, AwsID: id, Range: rng}, nil
+	return Ref{ByID: true, ID: id, Range: rng}, nil
 }
 
 func contains(list []string, s string) bool {

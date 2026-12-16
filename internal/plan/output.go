@@ -21,7 +21,7 @@ func WriteText(w io.Writer, p Plan, showUnnamed bool) error {
 		b.WriteString("\n")
 	}
 	b.WriteString("Hand-written files, compared with the last sync:\n")
-	writeChanges(&b, p.Written, "  Every aws_id is found and every note and connection points at something that exists.\n")
+	writeChanges(&b, p.Written, "  Every id is found and every note and connection points at something that exists.\n")
 	if n := len(p.Unnamed); n > 0 {
 		if showUnnamed {
 			fmt.Fprintf(&b, "\n%d observed resources have no hand-written name:\n", n)

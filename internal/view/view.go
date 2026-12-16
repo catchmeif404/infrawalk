@@ -71,7 +71,7 @@ type Info struct {
 	Key            string          `json:"key"`
 	Kind           lang.Kind       `json:"kind"`
 	Title          string          `json:"title"`
-	AwsID          string          `json:"awsId,omitempty"`
+	ID          string          `json:"id,omitempty"`
 	Origin         string          `json:"origin"`
 	System         string          `json:"system,omitempty"`
 	Details        []Detail        `json:"details"`
@@ -464,7 +464,7 @@ func (b *builder) parentBox(n model.Node) (string, bool) {
 
 // info fills the panel data of n.
 func (b *builder) info(n model.Node) Info {
-	info := Info{Key: string(n.Key), Kind: n.Kind, Title: Title(n), AwsID: n.AwsID, Origin: originName(n.Origin),
+	info := Info{Key: string(n.Key), Kind: n.Kind, Title: Title(n), ID: n.ID, Origin: originName(n.Origin),
 		System: n.System, Notes: b.notes[n.Key], Change: b.change(n.Key), Details: []Detail{}}
 	spec, _ := lang.SpecFor(n.Kind)
 	for _, a := range spec.Attrs {
@@ -493,7 +493,7 @@ func (b *builder) info(n model.Node) Info {
 
 // hiddenDetail are attributes shown elsewhere (header, panels) or noise.
 var hiddenDetail = map[string]bool{
-	lang.AttrTitle: true, lang.AttrAwsID: true, lang.AttrSystem: true, lang.AttrSGs: true,
+	lang.AttrTitle: true, lang.AttrID: true, lang.AttrSystem: true, lang.AttrSGs: true,
 	"task_role": true, "execution_role": true, "secrets": true,
 }
 
@@ -545,7 +545,7 @@ func (b *builder) rules(sg model.Node) []Rule {
 			ref := from.Refs[0]
 			r.From = strings.Trim(ref.String(), `"`)
 			for _, n := range b.byKey {
-				if (ref.ByAwsID && n.AwsID == ref.AwsID) || (!ref.ByAwsID && n.Kind == ref.Kind && n.Name == ref.Name) {
+				if (ref.ByID && n.ID == ref.ID) || (!ref.ByID && n.Kind == ref.Kind && n.Name == ref.Name) {
 					r.From, r.FromKey = Title(n), string(n.Key)
 					break
 				}
@@ -557,7 +557,7 @@ func (b *builder) rules(sg model.Node) []Rule {
 }
 
 // Title is the name a reader knows a node by: a hand-written title, then the
-// hand-written name, then the synced title, then a short AWS ID.
+// hand-written name, then the synced title, then a short ID.
 func Title(n model.Node) string {
 	if t, ok := n.Attrs[lang.AttrTitle]; ok && t.Str != "" {
 		return t.Str
@@ -565,7 +565,7 @@ func Title(n model.Node) string {
 	if n.Origin != model.OriginObserved {
 		return n.Name
 	}
-	id := n.AwsID
+	id := n.ID
 	if i := strings.LastIndexAny(id, "/:"); i >= 0 && i < len(id)-1 {
 		return id[i+1:]
 	}

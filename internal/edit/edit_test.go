@@ -65,7 +65,7 @@ func TestUpdateKeepsComments(t *testing.T) {
 func TestCreateAnnotation(t *testing.T) {
 	dir := setup(t)
 	res, err := Apply(dir, Upsert{BlockType: "bucket", Labels: []string{"assets"}, Set: map[string]string{
-		"system": "system.store", "title": `"Product images"`, "aws_id": `"arn:aws:s3:::demo-assets"`,
+		"system": "system.store", "title": `"Product images"`, "id": `"arn:aws:s3:::demo-assets"`,
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestCreateAnnotation(t *testing.T) {
 		t.Errorf("unexpected result %+v", res)
 	}
 	got := read(t, filepath.Join(dir, DefaultFile))
-	want := "bucket \"assets\" {\n  aws_id = \"arn:aws:s3:::demo-assets\"\n  title  = \"Product images\"\n  system = system.store\n}\n"
+	want := "bucket \"assets\" {\n  id     = \"arn:aws:s3:::demo-assets\"\n  title  = \"Product images\"\n  system = system.store\n}\n"
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}

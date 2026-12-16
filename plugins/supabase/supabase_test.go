@@ -129,7 +129,7 @@ func TestSyncAndValidate(t *testing.T) {
 	}
 	t.Setenv(pluginrun.PathEnv, bin)
 	dir := t.TempDir()
-	conf := "source \"supabase\" \"data\" {}\n\nproject \"app\" {\n  aws_id = \"supabase:project/" + refA + "\"\n  title  = \"Store backend\"\n}\n"
+	conf := "source \"supabase\" \"data\" {}\n\nproject \"app\" {\n  id = \"supabase:project/" + refA + "\"\n  title  = \"Store backend\"\n}\n"
 	if err := os.WriteFile(filepath.Join(dir, "map.iw.hcl"), []byte(conf), 0o644); err != nil {
 		t.Fatal(err)
 	}

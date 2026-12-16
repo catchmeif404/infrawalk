@@ -35,7 +35,7 @@ type Nested struct {
 	Nested []Nested
 }
 
-// Block is one top-level observed block. Label is the AWS ID.
+// Block is one top-level observed block. Label is the ID.
 type Block struct {
 	Kind   lang.Kind
 	Label  string

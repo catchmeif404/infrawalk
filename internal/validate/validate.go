@@ -59,8 +59,8 @@ func scanSecrets(cfg *lang.Config) hcl.Diagnostics {
 				check(s, v.Range)
 			}
 			for _, r := range v.Refs {
-				if r.ByAwsID {
-					check(r.AwsID, r.Range)
+				if r.ByID {
+					check(r.ID, r.Range)
 				}
 			}
 		}

@@ -1,51 +1,51 @@
 # Names, groups and notes for synced resources. Each block links to the
-# observed resource with the same aws_id, so `infrawalk sync` never
+# observed resource with the same id, so `infrawalk sync` never
 # overwrites what is written here.
 
 vpc "main" {
-  aws_id = "vpc-0a1b2c3d4e5f60718"
+  id = "vpc-0a1b2c3d4e5f60718"
   title  = "Main VPC"
   system = system.platform
 }
 
 cluster "core" {
-  aws_id = "arn:aws:ecs:ap-northeast-2:111122223333:cluster/demo-core"
+  id = "arn:aws:ecs:ap-northeast-2:111122223333:cluster/demo-core"
   title  = "Core cluster"
   system = system.platform
 }
 
 service "api" {
-  aws_id = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
+  id = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
   title  = "Store API"
   system = system.store
 }
 
 service "web" {
-  aws_id = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-web"
+  id = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-web"
   title  = "Store web"
   system = system.store
 }
 
 service "worker" {
-  aws_id = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-worker"
+  id = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-worker"
   title  = "Order worker"
   system = system.store
 }
 
 database "main" {
-  aws_id = "arn:aws:rds:ap-northeast-2:111122223333:db:demo-main"
+  id = "arn:aws:rds:ap-northeast-2:111122223333:db:demo-main"
   title  = "Orders DB"
   system = system.store
 }
 
 cache "sessions" {
-  aws_id = "arn:aws:elasticache:ap-northeast-2:111122223333:replicationgroup:demo-sessions"
+  id = "arn:aws:elasticache:ap-northeast-2:111122223333:replicationgroup:demo-sessions"
   title  = "Session cache"
   system = system.store
 }
 
 bucket "assets" {
-  aws_id = "arn:aws:s3:::demo-assets-111122223333"
+  id = "arn:aws:s3:::demo-assets-111122223333"
   title  = "Product images"
   system = system.store
 }
@@ -71,7 +71,7 @@ note "db-backups" {
 
 # Product reviews live in Supabase (from the Supabase plugin).
 project "reviews" {
-  aws_id = "supabase:project/abcdefghijklmnopqrst"
+  id = "supabase:project/abcdefghijklmnopqrst"
   title  = "Reviews backend"
   system = system.store
 }

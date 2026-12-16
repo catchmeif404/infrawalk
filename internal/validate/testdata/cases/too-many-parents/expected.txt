@@ -11,8 +11,8 @@ Error: Missing vpc
   12: cache "orphan" {}
 
 cache "orphan" must be inside a vpc, a project or an account: set vpc =
-vpc.<name>, project = project.<name> or account = account.<name>, or set aws_id
-so the synced resource places it.
+vpc.<name>, project = project.<name> or account = account.<name>, or set id so
+the synced resource places it.
 
 
 2 error(s), 0 warning(s).

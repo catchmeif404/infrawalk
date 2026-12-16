@@ -23,7 +23,7 @@ export interface Info {
   key: string;
   kind: string;
   title: string;
-  awsId?: string;
+  id?: string;
   origin: Origin;
   system?: string;
   details: Detail[];

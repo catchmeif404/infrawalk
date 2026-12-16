@@ -114,7 +114,7 @@ func TestReadTools(t *testing.T) {
 	}
 	byID, _ := call[Resource](t, cs, "get_resource", map[string]any{"ref": albARN})
 	if byID.Kind != "load_balancer" {
-		t.Errorf("get_resource by AWS ID: %+v", byID)
+		t.Errorf("get_resource by ID: %+v", byID)
 	}
 	p, _ := call[map[string]any](t, cs, "plan", map[string]any{})
 	if p["synced"] != true {
@@ -126,7 +126,7 @@ func TestEditTools(t *testing.T) {
 	dir := copyDemo(t)
 	cs := connect(t, dir)
 
-	e, res := call[EditOutput](t, cs, "annotate", map[string]any{"aws_id": albARN, "name": "edge", "title": "Edge ALB", "system": "platform"})
+	e, res := call[EditOutput](t, cs, "annotate", map[string]any{"id": albARN, "name": "edge", "title": "Edge ALB", "system": "platform"})
 	if res.IsError || !e.Created || e.File != "annotations.iw.hcl" {
 		t.Fatalf("annotate: %s %+v", text(res), e)
 	}

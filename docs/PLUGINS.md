@@ -144,5 +144,5 @@ Value types: `string`, `bool`, `number`, `list` (of strings) and `map` (of strin
 message on stderr fails the source; infrawalk shows the message.
 
 infrawalk checks the response before writing anything: protocol version, known kinds (no `system`, `note` or
-`target`), attributes allowed for the kind with the right type, no `aws_id`, unique labels, and file-name-safe
+`target`), attributes allowed for the kind with the right type, no `id`, unique labels, and file-name-safe
 `account` and `scope`. Then the usual secret check runs.
