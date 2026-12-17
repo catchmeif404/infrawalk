@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -46,26 +47,49 @@ var ErrNotFound = errors.New("plugin not found")
 func Find(sourceType string) (string, error) {
 	name := Prefix + sourceType
 	for _, dir := range filepath.SplitList(os.Getenv(PathEnv)) {
-		if dir == "" {
-			continue
-		}
-		p := filepath.Join(dir, name)
-		if info, err := os.Stat(p); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
-			return p, nil
+		if path := executableIn(dir, name); path != "" {
+			return path, nil
 		}
 	}
-	p, err := exec.LookPath(name)
-	if err != nil {
-		return "", fmt.Errorf("%w: no executable %s in %s or PATH; install the plugin, or remove the source %q block", ErrNotFound, name, PathEnv, sourceType)
+	if path, err := exec.LookPath(name); err == nil {
+		return path, nil
 	}
-	return p, nil
+	if path := executableIn(binaryDir(), name); path != "" {
+		return path, nil
+	}
+	return "", fmt.Errorf("%w: no executable %s in %s, PATH, or next to infrawalk; install the plugin, or remove the source %q block", ErrNotFound, name, PathEnv, sourceType)
 }
 
-// Installed lists plugin executables found in INFRAWALK_PLUGIN_PATH and PATH,
-// by source type (the first one found wins, as Find does).
+func binaryDir() string {
+	path, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	return filepath.Dir(path)
+}
+
+func executableIn(dir, name string) string {
+	if dir == "" {
+		return ""
+	}
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	path := filepath.Join(dir, name)
+	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && (runtime.GOOS == "windows" || info.Mode()&0o111 != 0) {
+		return path
+	}
+	return ""
+}
+
+// Installed lists plugin executables by source type, using Find's precedence.
 func Installed() map[string]string {
 	out := map[string]string{}
 	dirs := append(filepath.SplitList(os.Getenv(PathEnv)), filepath.SplitList(os.Getenv("PATH"))...)
+	dirs = append(dirs, binaryDir())
 	for _, dir := range dirs {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
@@ -73,11 +97,18 @@ func Installed() map[string]string {
 		}
 		for _, e := range entries {
 			t, ok := strings.CutPrefix(e.Name(), Prefix)
+			if runtime.GOOS == "windows" {
+				var windowsExecutable bool
+				t, windowsExecutable = strings.CutSuffix(t, ".exe")
+				if !windowsExecutable {
+					continue
+				}
+			}
 			if !ok || t == "" || out[t] != "" {
 				continue
 			}
-			if info, err := e.Info(); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
-				out[t] = filepath.Join(dir, e.Name())
+			if path, err := Find(t); err == nil {
+				out[t] = path
 			}
 		}
 	}

@@ -61,6 +61,27 @@ A full example with fake data is in [`examples/demo`](examples/demo).
 
 ## Install and run
 
+The release archive contains the CLI and all official collectors. Extract them to the same directory and add that directory to PATH.
+If `railway whoami` shows you are signed in, run:
+
+```bash
+infrawalk init railway my-map
+cd my-map
+infrawalk sync
+infrawalk serve
+```
+
+Open the printed URL. If the default port is busy, the viewer picks a free local port.
+If you have multiple Railway workspaces, use `--workspace <id>` with `init` or add `workspace_id` to the generated source.
+For MCP, point your client at the command `infrawalk mcp /absolute/path/to/my-map`.
+
+```bash
+codex mcp add infrawalk-my-map -- infrawalk mcp /absolute/path/to/my-map
+claude mcp add infrawalk-my-map -- infrawalk mcp /absolute/path/to/my-map
+```
+
+### Run the sample from source
+
 Requires Go 1.27 or newer.
 
 ```bash

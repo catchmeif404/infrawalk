@@ -18,7 +18,8 @@ infrawalk plugins      # what is installed, and whether every source in this dir
 infrawalk sync         # runs aws and every plugin, writes observed/<type>.<account>.<scope>.iw.hcl
 ```
 
-infrawalk looks in `$INFRAWALK_PLUGIN_PATH` first, then `PATH`.
+The release archive includes the CLI and all official collectors. Keep them in the same directory after extraction.
+infrawalk looks in `$INFRAWALK_PLUGIN_PATH` first, then `PATH`, then next to the infrawalk executable.
 
 ## Across providers
 
