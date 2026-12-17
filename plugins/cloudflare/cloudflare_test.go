@@ -80,6 +80,11 @@ func (f *fakeAPI) handler() http.Handler {
 			_, _ = w.Write([]byte(`{"success":false,"errors":[{"message":"bad token"}],"result":null}`))
 			return
 		}
+		if r.URL.Path == "/accounts/"+acct+"/pages/projects" && r.URL.Query().Get("per_page") != "10" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"success":false,"errors":[{"message":"Invalid list options provided"}],"result":null}`))
+			return
+		}
 		if r.URL.Path == "/accounts/"+acct+"/queues" {
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = w.Write([]byte(`{"success":false,"errors":[{"message":"Authentication error"}],"result":null}`))

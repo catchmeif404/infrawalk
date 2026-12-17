@@ -371,7 +371,7 @@ func (col *collector) workers(ctx context.Context) {
 }
 
 func (col *collector) pages(ctx context.Context) {
-	projects, err := list[pagesProject](ctx, col.c, "/accounts/"+col.acct+"/pages/projects", nil)
+	projects, err := list[pagesProject](ctx, col.c, "/accounts/"+col.acct+"/pages/projects", url.Values{"per_page": {"10"}})
 	if err != nil {
 		col.skip("Pages", err)
 		return
