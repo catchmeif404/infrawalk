@@ -190,7 +190,7 @@ func TestSyncAndValidate(t *testing.T) {
 	t.Setenv(pluginrun.PathEnv, bin)
 	dir := t.TempDir()
 	conf := "source \"railway\" \"apps\" {}\n\nservice \"api\" {\n  id    = \"railway:project/" + project + "/service/svc-api\"\n  title = \"Store API (Railway)\"\n}\n"
-	if err := os.WriteFile(filepath.Join(dir, "map.iw.hcl"), []byte(conf), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "map.iw"), []byte(conf), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	var log bytes.Buffer

@@ -8,7 +8,7 @@ approves making it public. The workspace guide (`../CLAUDE.md`) applies on top. 
 
 - **No employer or client infrastructure data, ever.** Examples and tests use fake data only: account `111122223333`, private or
   documentation IPs (`10.x`, `203.0.113.x`), `demo-*` names. Real maps are synced outside this repo
-  (`.gitignore` blocks `*.iw.hcl` and `observed/` at the root).
+  (`.gitignore` blocks `*.iw` and `observed/` at the root).
 - **AWS is read-only.** Collectors call only `Describe*`/`List*`/`Get*` APIs; never add a create/update/delete call.
 - **Names, never secret values.** Secrets by name only, key IDs at most 8 characters; `internal/secrets` rejects
   anything that looks like a credential, and its diagnostics never echo the value.

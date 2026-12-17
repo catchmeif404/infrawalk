@@ -1,14 +1,14 @@
 # infrawalk 설계 (v0, 2026-12-16 승인)
 
 > HCL로 인프라를 적고, AWS를 읽기 전용으로 동기화해 '현재 구성'을 3D 탐색 지도로 보여 주는 오픈소스 도구.
-> 라이선스 Apache-2.0 · 저장소 `catchmeif404/infrawalk`(처음엔 비공개) · 파일 확장자 `*.iw.hcl`
+> 라이선스 Apache-2.0 · 저장소 `catchmeif404/infrawalk`(처음엔 비공개) · 파일 확장자 `*.iw`
 
 ## 1. 무엇을 하는가
 
 ```
- AWS 계정 ──(읽기 전용: SSO 프로필 / GitHub OIDC)──▶ infrawalk sync ──▶ observed/*.iw.hcl   (자동 생성, 매번 덮어씀)
+ AWS 계정 ──(읽기 전용: SSO 프로필 / GitHub OIDC)──▶ infrawalk sync ──▶ observed/*.iw   (자동 생성, 매번 덮어씀)
                                                                               │
- 사람이 쓰는 *.iw.hcl (이름·묶음·메모·목표) ────────────────────────────────────┤ id로 연결
+ 사람이 쓰는 *.iw (이름·묶음·메모·목표) ────────────────────────────────────┤ id로 연결
                                                                               ▼
                                       infrawalk validate / plan / serve / mcp
                                                                               │
@@ -41,8 +41,8 @@
 
 | 파일 | 누가 쓰나 | 내용 |
 | --- | --- | --- |
-| `observed/<account>.<region>.iw.hcl` | `infrawalk sync`만 씀(매번 통째로 덮어씀, 첫 줄에 `DO NOT EDIT`) | AWS에서 읽은 리소스와 추정한 연결. 블록 이름표는 ID |
-| `*.iw.hcl`(사람) | 사람·MCP | 친근한 이름, 묶음(`system`), 메모(`note`), 손으로 적는 리소스(AWS 밖 것), 목표(`target`), 수집 설정(`source`) |
+| `observed/<account>.<region>.iw` | `infrawalk sync`만 씀(매번 통째로 덮어씀, 첫 줄에 `DO NOT EDIT`) | AWS에서 읽은 리소스와 추정한 연결. 블록 이름표는 ID |
+| `*.iw`(사람) | 사람·MCP | 친근한 이름, 묶음(`system`), 메모(`note`), 손으로 적는 리소스(AWS 밖 것), 목표(`target`), 수집 설정(`source`) |
 | `.infrawalk/` | 도구 | 캐시. git에 넣지 않음 |
 
 **연결 규칙**: 사람 파일의 리소스 블록에 `id`가 있으면, 같은 ID를 가진 observed 리소스와 **합쳐집니다**(사람 값이 화면 이름·묶음·메모를 덮고, 관측값은 관측값대로 남음). `sync`는 observed 폴더만 덮어쓰므로 사람이 쓴 내용은 그대로 남습니다.
@@ -175,7 +175,7 @@ source "cloudflare" "edge" {
 ### 4.6 예시: 사람이 쓰는 파일과 observed가 합쳐지는 모습
 
 ```hcl
-# observed/111122223333.ap-northeast-2.iw.hcl  (sync가 씀)
+# observed/111122223333.ap-northeast-2.iw  (sync가 씀)
 service "arn:aws:ecs:ap-northeast-2:111122223333:service/core/api" {
   cluster         = "arn:aws:ecs:ap-northeast-2:111122223333:cluster/core"
   task_role       = "demo-api-task"
@@ -183,7 +183,7 @@ service "arn:aws:ecs:ap-northeast-2:111122223333:service/core/api" {
   security_groups = ["sg-0a1b2c3d4e5f60718"]
 }
 
-# store.iw.hcl  (사람이 씀)
+# store.iw  (사람이 씀)
 service "api" {
   id = "arn:aws:ecs:ap-northeast-2:111122223333:service/core/api"
   title  = "Store API"
@@ -193,7 +193,7 @@ service "api" {
 
 ## 5. 해석기와 `validate`
 
-1. 디렉터리의 `*.iw.hcl`과 `observed/*.iw.hcl`을 `hclparse`로 읽습니다(문법 오류는 HCL이 위치와 함께 알려 줌).
+1. 디렉터리의 `*.iw`과 `observed/*.iw`을 `hclparse`로 읽습니다(문법 오류는 HCL이 위치와 함께 알려 줌).
 2. 블록 스키마(`hcl.BodySchema`)로 알 수 없는 블록·속성, 빠진 필수 속성, 타입 오류를 잡습니다.
 3. 참조 해석: `vpc.main` 같은 식을 `hcl.AbsTraversalForExpr`로 읽어 없는 대상, 잘못된 종류(예: `vpc = subnet.a`), 부모 순환을 잡습니다.
 4. `id` 중복, 같은 종류 안의 이름 중복을 잡습니다.
@@ -203,7 +203,7 @@ service "api" {
 
 ```
 Error: Unknown reference
-  on store.iw.hcl line 12, in service "api":
+  on store.iw line 12, in service "api":
   12:   cluster = cluster.cor
   No cluster named "cor". Did you mean "core"?
 ```
@@ -284,7 +284,7 @@ infrawalk/
     serve/                       HTTP 서버, go:embed 뷰어
     mcpserver/                   MCP 도구
   viewer/                        TypeScript + three.js + Vite → viewer/dist
-  examples/demo/                 가짜 데이터 예시 (*.iw.hcl, observed/*.iw.hcl)
+  examples/demo/                 가짜 데이터 예시 (*.iw, observed/*.iw)
   docs/DESIGN.md, docs/LANGUAGE.md, docs/aws/
   testdata/                      해석기 golden 파일 (정상·오류 사례)
   LICENSE (Apache-2.0), NOTICE, README.md (EN·KO)
@@ -294,7 +294,7 @@ infrawalk/
 
 - 예시는 모두 가짜입니다: 계정 ID `111122223333`(AWS 문서용 예시 번호), 사설 IP, `demo-*` 이름만 씁니다.
 - 사내 프로토타입에서 가져오는 것은 코드(배치 알고리즘·비밀값 패턴)뿐이고, `data/` 폴더는 열지 않습니다.
-- 이 저장소의 `.gitignore`는 `examples/` 밖의 `observed/`와 `*.iw.hcl`을 모두 막습니다. 실제 계정은 이 저장소 밖 폴더(사용자의 인프라 저장소)에서 sync합니다.
+- 이 저장소의 `.gitignore`는 `examples/` 밖의 `observed/`와 `*.iw`을 모두 막습니다. 실제 계정은 이 저장소 밖 폴더(사용자의 인프라 저장소)에서 sync합니다.
 - 공개 전에 `gitleaks` 등으로 기록 전체를 한 번 훑습니다.
 
 ## 12. 단계

@@ -23,8 +23,8 @@ func write(t *testing.T, path, text string) {
 // name, both by record name and by CNAME target, without duplicates.
 func TestHostLinks(t *testing.T) {
 	dir := t.TempDir()
-	write(t, filepath.Join(dir, "map.iw.hcl"), "external \"x\" {}\n")
-	write(t, filepath.Join(dir, "observed", "cloudflare.acct.global.iw.hcl"), `
+	write(t, filepath.Join(dir, "map.iw"), "external \"x\" {}\n")
+	write(t, filepath.Join(dir, "observed", "cloudflare.acct.global.iw"), `
 account "acct" {
   provider = "cloudflare"
 }
@@ -47,7 +47,7 @@ dns_record "cf:mail" {
   value   = "203.0.113.25"
 }
 `)
-	write(t, filepath.Join(dir, "observed", "railway.ws.global.iw.hcl"), `
+	write(t, filepath.Join(dir, "observed", "railway.ws.global.iw"), `
 account "rw:ws" {
   provider = "railway"
 }

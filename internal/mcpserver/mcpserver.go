@@ -40,7 +40,7 @@ var refPattern = regexp.MustCompile(`^[a-z_]+\.[a-z0-9][a-z0-9_-]*$`)
 // New builds the server for dir. log receives sync progress.
 func New(dir, version string, log io.Writer) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: ServerName, Version: version}, &mcp.ServerOptions{
-		Instructions: "infrawalk maps infrastructure written in HCL (*.iw.hcl). observed/*.iw.hcl is written only by sync " +
+		Instructions: "infrawalk maps infrastructure written in HCL (*.iw). observed/*.iw is written only by sync " +
 			"(read-only reads of AWS and plugin providers); hand-written files name synced resources through id and add systems, notes, connections " +
 			"and targets. Start with overview, find resources with list_resources, read one with get_resource. " +
 			"Sync reads some services in depth (VPCs, subnets, ECS, load balancers, RDS, ElastiCache, S3, Route 53) and only lists the rest " +
@@ -420,7 +420,7 @@ type AnnotateInput struct {
 	Title  string `json:"title,omitempty" jsonschema:"display name"`
 	System string `json:"system,omitempty" jsonschema:"name of an existing system block"`
 	In     string `json:"in,omitempty" jsonschema:"box to place it in: a reference like vpc.main or the ID of a synced VPC, subnet, cluster, project or account"`
-	File   string `json:"file,omitempty" jsonschema:"file for a new block, default annotations.iw.hcl"`
+	File   string `json:"file,omitempty" jsonschema:"file for a new block, default annotations.iw"`
 }
 
 func (h *handlers) annotate(_ context.Context, _ *mcp.CallToolRequest, in AnnotateInput) (*mcp.CallToolResult, EditOutput, error) {
@@ -493,7 +493,7 @@ type NoteInput struct {
 	Name string `json:"name" jsonschema:"note name: lowercase letters, digits, - and _"`
 	On   string `json:"on" jsonschema:"resource reference like service.api, or an ID"`
 	Text string `json:"text"`
-	File string `json:"file,omitempty" jsonschema:"file for a new block, default annotations.iw.hcl"`
+	File string `json:"file,omitempty" jsonschema:"file for a new block, default annotations.iw"`
 }
 
 func (h *handlers) addNote(_ context.Context, _ *mcp.CallToolRequest, in NoteInput) (*mcp.CallToolResult, EditOutput, error) {
@@ -507,7 +507,7 @@ type ConnectInput struct {
 	Kind string `json:"kind" jsonschema:"http, sql, cache, s3, storage, kv, queue, dns, deploy, network_allow or other"`
 	Note string `json:"note,omitempty" jsonschema:"the evidence: file and setting name, never a secret value"`
 	Name string `json:"name,omitempty" jsonschema:"connection name: lowercase letters, digits, - and _ (default from the two ends)"`
-	File string `json:"file,omitempty" jsonschema:"file for a new block, default annotations.iw.hcl"`
+	File string `json:"file,omitempty" jsonschema:"file for a new block, default annotations.iw"`
 }
 
 func (h *handlers) connect(_ context.Context, _ *mcp.CallToolRequest, in ConnectInput) (*mcp.CallToolResult, EditOutput, error) {
@@ -572,7 +572,7 @@ type UpsertInput struct {
 	Target    string            `json:"target,omitempty" jsonschema:"put the block inside this target"`
 	Set       map[string]string `json:"set,omitempty" jsonschema:"attribute -> HCL expression as text"`
 	Unset     []string          `json:"unset,omitempty" jsonschema:"attributes to remove"`
-	File      string            `json:"file,omitempty" jsonschema:"file for a new block, default annotations.iw.hcl"`
+	File      string            `json:"file,omitempty" jsonschema:"file for a new block, default annotations.iw"`
 }
 
 func (h *handlers) upsert(_ context.Context, _ *mcp.CallToolRequest, in UpsertInput) (*mcp.CallToolResult, EditOutput, error) {

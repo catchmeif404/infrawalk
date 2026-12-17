@@ -1,4 +1,4 @@
-// Command infrawalk reads *.iw.hcl infrastructure maps.
+// Command infrawalk reads *.iw infrastructure maps.
 package main
 
 import (

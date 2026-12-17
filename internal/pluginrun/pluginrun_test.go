@@ -65,7 +65,7 @@ func TestCollect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Account != "0123abcd" || len(res.Files) != 1 || res.Files[0].Name() != "fake.0123abcd.global.iw.hcl" || len(res.Warnings) != 1 {
+	if res.Account != "0123abcd" || len(res.Files) != 1 || res.Files[0].Name() != "fake.0123abcd.global.iw" || len(res.Warnings) != 1 {
 		t.Fatalf("unexpected result: %+v", res)
 	}
 	if !strings.Contains(log.String(), "reading fake") {
@@ -119,14 +119,14 @@ function "api" {
   title  = "Edge API"
 }
 `
-	if err := os.WriteFile(filepath.Join(dir, "map.iw.hcl"), []byte(conf), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "map.iw"), []byte(conf), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	// A stale file of the same plugin account goes; an AWS file stays.
 	obs := filepath.Join(dir, "observed")
 	_ = os.MkdirAll(obs, 0o755)
-	stale := filepath.Join(obs, "fake.0123abcd.old.iw.hcl")
-	aws := filepath.Join(obs, "0123abcd.global.iw.hcl")
+	stale := filepath.Join(obs, "fake.0123abcd.old.iw")
+	aws := filepath.Join(obs, "0123abcd.global.iw")
 	for _, p := range []string{stale, aws} {
 		if err := os.WriteFile(p, []byte(observed.Header+"\n"), 0o644); err != nil {
 			t.Fatal(err)
@@ -157,7 +157,7 @@ func TestSyncRefusesSecretFromPlugin(t *testing.T) {
 	leak := `{"protocol":1,"account":"a","files":[{"scope":"global","blocks":[{"kind":"function","label":"f","attrs":[{"name":"url","type":"string","string":"https://x.example/?X-Amz-Signature=abc"}]}]}]}`
 	fakePlugin(t, "fake", leak)
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "map.iw.hcl"), []byte("source \"fake\" \"x\" {}\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "map.iw"), []byte("source \"fake\" \"x\" {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := syncer.Sync(context.Background(), dir, syncer.Options{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "credentials") {

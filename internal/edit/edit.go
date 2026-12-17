@@ -1,4 +1,4 @@
-// Package edit changes hand-written *.iw.hcl files safely, for the MCP server.
+// Package edit changes hand-written *.iw files safely, for the MCP server.
 //
 // Every edit keeps comments and formatting (hclwrite), refuses values that look
 // like credentials, never touches observed files, and is checked by validate
@@ -28,7 +28,7 @@ const DefaultFile = "annotations" + lang.FileSuffix
 
 // fileNamePattern is what a caller may name a new file: a plain name in the
 // config directory, never a path.
-var fileNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*\` + lang.FileSuffix + `$`)
+var fileStemPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
 // firstAttrs are written first, in this order, when a block is created.
 var firstAttrs = []string{lang.AttrID, lang.AttrTitle, lang.AttrSystem}
@@ -103,8 +103,16 @@ func Apply(dir string, u Upsert) (Result, error) {
 		if name == "" {
 			name = DefaultFile
 		}
-		if !fileNamePattern.MatchString(name) {
+		stem, ok := lang.SplitMapFilename(name)
+		if !ok || !fileStemPattern.MatchString(stem) {
 			return Result{}, fmt.Errorf("file %q must be a plain name like %q", name, DefaultFile)
+		}
+		if strings.HasSuffix(name, lang.LegacyFileSuffix) {
+			if _, err := os.Lstat(filepath.Join(dir, name)); os.IsNotExist(err) {
+				name = stem + lang.FileSuffix
+			} else if err != nil {
+				return Result{}, err
+			}
 		}
 		if loc, err = open(filepath.Join(dir, name)); err != nil {
 			return Result{}, err
@@ -195,7 +203,7 @@ func orderedNames(set map[string]string) []string {
 	return append(out, rest...)
 }
 
-// find looks for the block in dir/*.iw.hcl (never the observed directory).
+// find looks for the block in the map directory, including legacy files.
 func find(dir, blockType string, labels []string, target string) (located, bool, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -204,7 +212,7 @@ func find(dir, blockType string, labels []string, target string) (located, bool,
 	var targetLoc located
 	targetFound := false
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), lang.FileSuffix) {
+		if e.IsDir() || !lang.IsMapFile(e.Name()) {
 			continue
 		}
 		loc, err := open(filepath.Join(dir, e.Name()))

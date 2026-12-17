@@ -146,7 +146,7 @@ func TestEditTools(t *testing.T) {
 	cs := connect(t, dir)
 
 	e, res := call[EditOutput](t, cs, "annotate", map[string]any{"id": albARN, "name": "edge", "title": "Edge ALB", "system": "platform"})
-	if res.IsError || !e.Created || e.File != "annotations.iw.hcl" {
+	if res.IsError || !e.Created || e.File != "annotations.iw" {
 		t.Fatalf("annotate: %s %+v", text(res), e)
 	}
 	// A resource sync only listed is moved into its VPC; a box it cannot sit in is refused.
@@ -162,7 +162,7 @@ func TestEditTools(t *testing.T) {
 	placed, _ := call[Resource](t, cs, "get_resource", map[string]any{"ref": "database.carts"})
 	// connect takes plain text: references stay references, IDs are quoted, the label is made up.
 	c, res := call[EditOutput](t, cs, "connect", map[string]any{"from": "service.api", "to": "database.carts", "kind": "kv", "note": "config.env.example: CARTS_TABLE"})
-	if res.IsError || c.Message != "created connection api_to_carts in annotations.iw.hcl" {
+	if res.IsError || c.Message != "created connection api_to_carts in annotations.iw" {
 		t.Fatalf("connect: %s", text(res))
 	}
 	c, res = call[EditOutput](t, cs, "connect", map[string]any{"from": "database.carts", "to": albARN, "kind": "other"})
@@ -210,7 +210,7 @@ func TestEditTools(t *testing.T) {
 	if !v.Valid {
 		t.Errorf("files invalid after edits: %v", v.Errors)
 	}
-	targets, _ := os.ReadFile(filepath.Join(dir, "targets.iw.hcl"))
+	targets, _ := os.ReadFile(filepath.Join(dir, "targets.iw"))
 	if !strings.Contains(string(targets), "resource = service.web") || !strings.Contains(string(targets), "# A planned state") {
 		t.Errorf("move not added to the existing target file with comments kept:\n%s", targets)
 	}

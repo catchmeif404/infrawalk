@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/catchmeif404/infrawalk/internal/lang"
 	"github.com/catchmeif404/infrawalk/internal/pluginrun"
@@ -57,7 +56,7 @@ func initRailwayMap(dir, workspace string) error {
 		return err
 	}
 	for _, entry := range entries {
-		if !entry.IsDir() && strings.HasSuffix(entry.Name(), lang.FileSuffix) {
+		if !entry.IsDir() && lang.IsMapFile(entry.Name()) {
 			return fmt.Errorf("a map already exists in %s (%s); run infrawalk sync from that folder", dir, entry.Name())
 		}
 	}

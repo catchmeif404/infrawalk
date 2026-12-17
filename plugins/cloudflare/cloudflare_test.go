@@ -179,7 +179,7 @@ function "api" {
   title  = "Edge API"
 }
 `
-	if err := os.WriteFile(filepath.Join(dir, "map.iw.hcl"), []byte(conf), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "map.iw"), []byte(conf), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	var log bytes.Buffer

@@ -20,7 +20,7 @@ var envNamePattern = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
 // namePattern is the rule for labels in hand-written files.
 var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
-// Load reads dir/*.iw.hcl and the observed directory, and decodes every block.
+// Load reads dir/*.iw and the observed directory, and decodes every block.
 // A missing observed directory is fine (nothing has been synced yet).
 func Load(dir string) (*Config, hcl.Diagnostics) {
 	cfg := &Config{Dir: dir, ObservedDir: DefaultObservedDir, Files: map[string]*hcl.File{}}
@@ -69,7 +69,15 @@ func (d *decoder) observedDir(parser *hclparse.Parser, obsDir string) hcl.Diagno
 	if err != nil && !os.IsNotExist(err) {
 		return diags.Append(&hcl.Diagnostic{Severity: hcl.DiagError, Summary: "Cannot read observed directory", Detail: err.Error()})
 	}
+	current := make(map[string]bool, len(observed))
 	for _, path := range observed {
+		current[path] = true
+	}
+	for _, path := range observed {
+		// A sync can write the replacement before removing its legacy snapshot.
+		if stem, legacy := strings.CutSuffix(path, LegacyFileSuffix); legacy && current[stem+FileSuffix] {
+			continue
+		}
 		f, pd := parser.ParseHCLFile(path)
 		diags = append(diags, pd...)
 		if f == nil {
@@ -88,7 +96,7 @@ func listFiles(dir string) ([]string, error) {
 	}
 	var out []string
 	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), FileSuffix) {
+		if !e.IsDir() && IsMapFile(e.Name()) {
 			out = append(out, filepath.Join(dir, e.Name()))
 		}
 	}

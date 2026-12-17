@@ -162,7 +162,7 @@ note "n" {
   text = "named after sync"
 }
 `
-	if err := os.WriteFile(filepath.Join(dir, "store.iw.hcl"), []byte(human), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "store.iw"), []byte(human), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	v := validate.Run(dir)
@@ -191,8 +191,8 @@ func TestSecretName(t *testing.T) {
 
 func TestWriteRefusesSecretsAndRemovesStale(t *testing.T) {
 	dir := t.TempDir()
-	stale := filepath.Join(dir, fAccount+".us-east-1.iw.hcl")
-	other := filepath.Join(dir, "999999999999.us-east-1.iw.hcl")
+	stale := filepath.Join(dir, fAccount+".us-east-1.iw")
+	other := filepath.Join(dir, "999999999999.us-east-1.iw")
 	for _, p := range []string{stale, other} {
 		if err := os.WriteFile(p, []byte(observed.Header+"\n"), 0o644); err != nil {
 			t.Fatal(err)

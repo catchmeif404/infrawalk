@@ -23,14 +23,14 @@ external "partner" {
 func setup(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "store.iw.hcl"), []byte(base), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "store.iw"), []byte(base), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "observed"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	obs := "bucket \"arn:aws:s3:::demo-assets\" {\n  title = \"demo-assets\"\n}\n"
-	if err := os.WriteFile(filepath.Join(dir, "observed", "111122223333.global.iw.hcl"), []byte(obs), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "observed", "111122223333.global.iw"), []byte(obs), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -51,8 +51,8 @@ func TestUpdateKeepsComments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := read(t, filepath.Join(dir, "store.iw.hcl"))
-	if res.Created || res.File != "store.iw.hcl" {
+	got := read(t, filepath.Join(dir, "store.iw"))
+	if res.Created || res.File != "store.iw" {
 		t.Errorf("unexpected result %+v", res)
 	}
 	for _, want := range []string{"This comment must survive edits", "# inline comment stays too", `url   = "https://partner.example"`} {
@@ -80,14 +80,30 @@ func TestCreateAnnotation(t *testing.T) {
 	}
 }
 
+func TestLegacyEditAndNewFilename(t *testing.T) {
+	dir := setup(t)
+	legacy := filepath.Join(dir, "store.iw.hcl")
+	if err := os.Rename(filepath.Join(dir, "store.iw"), legacy); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := Apply(dir, Upsert{BlockType: "external", Labels: []string{"partner"}, Set: map[string]string{"title": `"Updated"`}})
+	if err != nil || updated.Created || updated.File != "store.iw.hcl" || !strings.Contains(read(t, legacy), `"Updated"`) {
+		t.Fatalf("update legacy file: %+v, %v", updated, err)
+	}
+	created, err := Apply(dir, Upsert{BlockType: "external", Labels: []string{"new"}, File: "new.iw.hcl"})
+	if err != nil || !created.Created || created.File != "new.iw" {
+		t.Fatalf("create with legacy filename: %+v, %v", created, err)
+	}
+}
+
 func TestRollbackOnNewError(t *testing.T) {
 	dir := setup(t)
-	before := read(t, filepath.Join(dir, "store.iw.hcl"))
+	before := read(t, filepath.Join(dir, "store.iw"))
 	_, err := Apply(dir, Upsert{BlockType: "external", Labels: []string{"partner"}, Set: map[string]string{"system": "system.shop"}})
 	if !errors.Is(err, ErrRejected) || !strings.Contains(err.Error(), `No system named "shop"`) {
 		t.Fatalf("want a rejected edit naming the unknown system, got %v", err)
 	}
-	if after := read(t, filepath.Join(dir, "store.iw.hcl")); after != before {
+	if after := read(t, filepath.Join(dir, "store.iw")); after != before {
 		t.Errorf("file changed after a rejected edit:\n%s", after)
 	}
 	// A rejected new block leaves no new file behind.
@@ -105,8 +121,8 @@ func TestRefusals(t *testing.T) {
 	cases := []Upsert{
 		{BlockType: "external", Labels: []string{"x"}, Set: map[string]string{"url": `"https://b.example/k?X-Amz-Signature=abc"`}},
 		{BlockType: "external", Labels: []string{"x"}, Set: map[string]string{"title": `Product images`}},
-		{BlockType: "external", Labels: []string{"x"}, File: "../escape.iw.hcl"},
-		{BlockType: "external", Labels: []string{"x"}, File: "observed/x.iw.hcl"},
+		{BlockType: "external", Labels: []string{"x"}, File: "../escape.iw"},
+		{BlockType: "external", Labels: []string{"x"}, File: "observed/x.iw"},
 		{BlockType: "nonsense", Labels: []string{"x"}},
 		{BlockType: "note", Labels: []string{"x"}, Target: "next"},
 	}
@@ -115,7 +131,7 @@ func TestRefusals(t *testing.T) {
 			t.Errorf("Apply(%+v) should fail", c)
 		}
 	}
-	if strings.Contains(read(t, filepath.Join(dir, "observed", "111122223333.global.iw.hcl")), "x") {
+	if strings.Contains(read(t, filepath.Join(dir, "observed", "111122223333.global.iw")), "x") {
 		t.Error("observed file was touched")
 	}
 }
@@ -148,20 +164,20 @@ func TestTargetAndRemove(t *testing.T) {
 func TestAddToTargetInOtherFile(t *testing.T) {
 	dir := setup(t)
 	plans := "# plans\ntarget \"next\" {\n  title = \"Next\"\n}\n"
-	if err := os.WriteFile(filepath.Join(dir, "plans.iw.hcl"), []byte(plans), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "plans.iw"), []byte(plans), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	res, err := Apply(dir, Upsert{BlockType: "external", Labels: []string{"vendor"}, Target: "next"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.File != "plans.iw.hcl" || !res.Created {
+	if res.File != "plans.iw" || !res.Created {
 		t.Errorf("unexpected result %+v", res)
 	}
 	if _, err := os.Stat(filepath.Join(dir, DefaultFile)); !os.IsNotExist(err) {
 		t.Error("a second file was created")
 	}
-	if got := read(t, filepath.Join(dir, "plans.iw.hcl")); !strings.Contains(got, "# plans") || !strings.Contains(got, "external \"vendor\"") {
+	if got := read(t, filepath.Join(dir, "plans.iw")); !strings.Contains(got, "# plans") || !strings.Contains(got, "external \"vendor\"") {
 		t.Errorf("unexpected file:\n%s", got)
 	}
 }

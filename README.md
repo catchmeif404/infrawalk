@@ -28,7 +28,7 @@ without: it also maps what was clicked together in a console or deployed to a pl
 To build a map from an empty folder, start with the [map language guide](docs/LANGUAGE.md).
 
 ```hcl
-# store.iw.hcl — written by you
+# store.iw — written by you
 system "store" {
   title = "Store"
   color = "#2F6BEB"
@@ -96,7 +96,7 @@ Errors point at the file, line and column, with a suggestion when one is close:
 ```
 Error: Unknown reference
 
-  on store.iw.hcl line 3, in cluster "core":
+  on store.iw line 3, in cluster "core":
    3:   vpc = vpc.mian
 
 No vpc named "mian". Did you mean "main"?
@@ -115,7 +115,7 @@ source "aws" "prod" {
 ```
 
 ```bash
-infrawalk sync            # rewrites observed/<account>.<region>.iw.hcl, then validates
+infrawalk sync            # rewrites observed/<account>.<region>.iw, then validates
 infrawalk sync --env-credentials   # in CI, with GitHub Actions OIDC
 ```
 
@@ -227,8 +227,8 @@ are undone if the directory would no longer validate.
 
 | File | Written by | Holds |
 |---|---|---|
-| `*.iw.hcl` | you (or an AI through MCP) | names, systems, notes, hand-written resources, targets, sync settings |
-| `observed/*.iw.hcl` | `infrawalk sync` only | what AWS has now; block labels are IDs |
+| `*.iw` | you (or an AI through MCP) | names, systems, notes, hand-written resources, targets, sync settings |
+| `observed/*.iw` | `infrawalk sync` only | what AWS has now; block labels are IDs |
 
 ## Contributing and security
 

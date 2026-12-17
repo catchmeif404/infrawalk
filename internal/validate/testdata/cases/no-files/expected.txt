@@ -1,6 +1,6 @@
 Error: No infrawalk files
 
-No *.iw.hcl files found in testdata/cases/no-files.
+No *.iw files found in testdata/cases/no-files.
 
 
 1 error(s), 0 warning(s).

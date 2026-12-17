@@ -2,11 +2,13 @@
 
 [한국어](LANGUAGE.ko.md)
 
-infrawalk map files use HCL syntax and end in `.iw.hcl`. Use blocks such as `project`, `service`, and `connection` to describe infrastructure. The files describe a map. Viewing the map or syncing a source leaves the cloud resources untouched.
+infrawalk map files use HCL syntax and end in `.iw`. Use blocks such as `project`, `service`, and `connection` to describe infrastructure. The files describe a map. Viewing the map or syncing a source leaves the cloud resources untouched.
+
+Existing `.iw.hcl` files still load. If you rename a hand-written file, move it to its new name so each block exists only once. On the next successful sync, the collector replaces its generated legacy snapshots with `.iw` files.
 
 ## Write your first map
 
-Create a folder called `my-map` and save this as `my-map/infrawalk.iw.hcl`. This example works with no cloud account or credentials.
+Create a folder called `my-map` and save this as `my-map/infrawalk.iw`. This example works with no cloud account or credentials.
 
 ```hcl
 project "shop" {
@@ -43,7 +45,7 @@ infrawalk serve my-map
 - `service "api"` declares the block type and its label. `title` is the name the viewer displays.
 - `project.shop` and `service.api` are unquoted references in the form `type.label`. Use quotes for text such as `"Shop API"`.
 - A parent reference such as `project = project.shop` places the resource inside that project. The `from` and `to` fields on a connection describe the direction of traffic or a dependency.
-- infrawalk reads the `*.iw.hcl` files directly inside the map folder together. You can put settings and resources in `infrawalk.iw.hcl` and move the connection block to `connections.iw.hcl`. Keep each block in one place.
+- infrawalk reads the `*.iw` files directly inside the map folder together. You can put settings and resources in `infrawalk.iw` and move the connection block to `connections.iw`. Keep each block in one place.
 
 ## Add names and connections to synced resources
 

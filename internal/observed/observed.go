@@ -1,4 +1,4 @@
-// Package observed holds what a sync found and writes it as observed/*.iw.hcl
+// Package observed holds what a sync found and writes it as observed/*.iw
 // files. Those files belong to `infrawalk sync`: every run replaces them.
 package observed
 
@@ -52,8 +52,8 @@ type File struct {
 	Blocks   []Block
 }
 
-// Name is the file name: 111122223333.ap-northeast-2.iw.hcl for AWS,
-// cloudflare.<account>.global.iw.hcl for a plugin.
+// Name is the file name: 111122223333.ap-northeast-2.iw for AWS,
+// cloudflare.<account>.global.iw for a plugin.
 func (f File) Name() string { return f.group() + f.Scope + lang.FileSuffix }
 
 // group is the name prefix shared by every file of one provider account.
@@ -206,17 +206,17 @@ func Check(files []File) []string {
 	return found
 }
 
-// ownedBy reports whether name is <group><scope>.iw.hcl for one of groups,
+// ownedBy reports whether name is <group><scope>.iw for one of groups,
 // with a single scope part, so "111122223333." never claims
-// "cloudflare.111122223333.global.iw.hcl".
+// "cloudflare.111122223333.global.iw".
 func ownedBy(name string, groups map[string]bool) bool {
 	for g := range groups {
 		rest, ok := strings.CutPrefix(name, g)
 		if !ok {
 			continue
 		}
-		scope := strings.TrimSuffix(rest, lang.FileSuffix)
-		if namePart.MatchString(scope) {
+		scope, ok := lang.SplitMapFilename(rest)
+		if ok && namePart.MatchString(scope) {
 			return true
 		}
 	}
@@ -224,7 +224,7 @@ func ownedBy(name string, groups map[string]bool) bool {
 }
 
 // Write replaces the observed files of the given accounts in dir: it writes
-// files and removes older <account>.*.iw.hcl files that this sync did not
+// files and removes older <account>.*.iw files that this sync did not
 // produce. It refuses to write anything when Check finds a secret.
 func Write(dir string, files []File) error {
 	if found := Check(files); len(found) > 0 {
@@ -257,7 +257,7 @@ func Write(dir string, files []File) error {
 	}
 	for _, e := range entries {
 		name := e.Name()
-		if e.IsDir() || keep[name] || !strings.HasSuffix(name, lang.FileSuffix) || !ownedBy(name, groups) {
+		if e.IsDir() || keep[name] || !ownedBy(name, groups) {
 			continue
 		}
 		if err := os.Remove(filepath.Join(dir, name)); err != nil {
