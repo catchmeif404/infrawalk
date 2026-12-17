@@ -67,6 +67,8 @@ The release archive contains the CLI and all official collectors. Extract them t
 
 Run `infrawalk init my-map` to create a folder with a blank `infrawalk.iw`. Edit the file to [write a map](docs/LANGUAGE.md) or [connect an AWS source](docs/aws/README.md).
 
+From the map folder, run `infrawalk connect aws --profile my-readonly` to add an AWS source. Use `--region ap-northeast-2` if your AWS profile has no region.
+
 ### Map a Railway account
 
 If `railway whoami` shows you are signed in, run:

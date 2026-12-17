@@ -85,13 +85,17 @@ func initMap(dir string, withRailway bool, workspace string) (string, error) {
 	}
 
 	path := filepath.Join(dir, "infrawalk"+lang.FileSuffix)
+	return path, writeNewMapFile(path, file.Bytes())
+}
+
+func writeNewMapFile(path string, contents []byte) error {
 	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
-		return "", err
+		return err
 	}
-	_, writeErr := out.Write(file.Bytes())
+	_, writeErr := out.Write(contents)
 	if err := errors.Join(writeErr, out.Close()); err != nil {
-		return "", errors.Join(err, os.Remove(path))
+		return errors.Join(err, os.Remove(path))
 	}
-	return path, nil
+	return nil
 }
