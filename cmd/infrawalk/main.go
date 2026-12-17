@@ -31,7 +31,7 @@ func main() {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(newInitCmd(), newValidateCmd(), newSyncCmd(), newPlanCmd(), newServeCmd(), newMCPCmd(), newPluginsCmd())
+	root.AddCommand(newInitCmd(), newConnectCmd(), newValidateCmd(), newSyncCmd(), newPlanCmd(), newServeCmd(), newMCPCmd(), newPluginsCmd())
 
 	err := root.Execute()
 	var code exitCode

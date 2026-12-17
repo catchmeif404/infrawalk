@@ -10,7 +10,10 @@ No long-lived keys are needed.
 
 1. Create a role (or an IAM Identity Center permission set) with `readonly-policy.json`.
 2. Add a profile for it to `~/.aws/config` and sign in with `aws sso login --profile <name>`.
-3. Put the profile name in your `source "aws"` block:
+3. From your map folder, run `infrawalk connect aws --profile prod-infrawalk-readonly`.
+   The command creates `aws.source.iw` and uses the configured AWS region. Pass `--region ap-northeast-2,us-east-1` to choose the regions or `--name prod` to choose a different source name.
+
+The equivalent hand-written configuration with both options is:
 
 ```hcl
 source "aws" "prod" {
@@ -26,6 +29,9 @@ reaches several accounts).
 
 The same idea Terraform Cloud uses with `app.terraform.io`: the workflow gets a short-lived token from GitHub,
 and AWS trades it for read-only credentials.
+
+Create the source once with `infrawalk connect aws --env-credentials --region ap-northeast-2`.
+This writes the region to the map and lets the sync job supply the credentials at runtime.
 
 1. In IAM, add the identity provider `token.actions.githubusercontent.com` (audience `sts.amazonaws.com`).
 2. Create a role with `readonly-policy.json` and the trust policy in

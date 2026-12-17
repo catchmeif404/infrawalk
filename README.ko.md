@@ -37,6 +37,8 @@ Terraform의 코드는 인프라를 만들고, infrawalk의 코드는 인프라�
 
 `infrawalk init my-map`을 실행하면 폴더와 빈 지도 설정 `infrawalk.iw`가 생깁니다. 이 파일에서 [지도를 직접 작성](docs/LANGUAGE.ko.md)하거나 [AWS 수집을 설정](docs/aws/README.md)할 수 있습니다.
 
+지도 폴더에서 `infrawalk connect aws --profile my-readonly`를 실행하면 기존 AWS 프로필로 수집할 설정이 추가됩니다. 프로필에 리전이 없다면 `--region ap-northeast-2`를 붙입니다.
+
 ### Railway 계정을 지도로 보기
 
 `railway whoami`로 로그인을 확인한 뒤 실행합니다.

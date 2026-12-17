@@ -21,7 +21,7 @@ approves making it public. The workspace guide (`../CLAUDE.md`) applies on top. 
 
 | Path | What |
 |---|---|
-| `cmd/infrawalk` | CLI (cobra): `init`, `validate`, `sync`, `plan`, `serve`, `mcp`, `plugins` |
+| `cmd/infrawalk` | CLI (cobra): `init`, `connect aws`, `validate`, `sync`, `plan`, `serve`, `mcp`, `plugins` |
 | `internal/lang` | Block schema, file loading, decoding to typed values with source ranges |
 | `internal/model` | Merge observed + hand-written blocks by `id`, resolve references, parents, targets |
 | `internal/secrets` | Credential patterns |
