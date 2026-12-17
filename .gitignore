@@ -9,6 +9,7 @@
 
 # Real infrastructure maps never live in this repository: only the fake
 # examples under examples/ (and test cases under testdata/) are allowed.
+/*.iw
 /*.iw.hcl
 /observed/
 

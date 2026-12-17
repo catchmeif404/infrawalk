@@ -164,7 +164,7 @@ connection "thumbs_to_carts" {
   kind = "kv"
 }
 `
-	if err := os.WriteFile(filepath.Join(dir, "placed.iw.hcl"), []byte(human), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "placed.iw"), []byte(human), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	v := validate.Run(dir)

@@ -124,7 +124,7 @@ type File struct {
 type CollectResponse struct {
 	Protocol int `json:"protocol"`
 	// Account identifies the account or organization read; files are named
-	// <type>.<account>.<scope>.iw.hcl.
+	// <type>.<account>.<scope>.iw.
 	Account  string   `json:"account"`
 	Files    []File   `json:"files"`
 	Warnings []string `json:"warnings,omitempty"`

@@ -71,7 +71,7 @@ func readOnly(next http.Handler) http.Handler {
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
-			http.Error(w, "read-only: edit the *.iw.hcl files or use the MCP server", http.StatusMethodNotAllowed)
+			http.Error(w, "read-only: edit the *.iw files or use the MCP server", http.StatusMethodNotAllowed)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -144,7 +144,7 @@ func Fingerprint(dir string) string {
 			return
 		}
 		for _, e := range entries {
-			if e.IsDir() || !strings.HasSuffix(e.Name(), lang.FileSuffix) {
+			if e.IsDir() || !lang.IsMapFile(e.Name()) {
 				continue
 			}
 			if info, err := e.Info(); err == nil {

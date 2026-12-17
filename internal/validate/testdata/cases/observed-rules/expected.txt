@@ -19,7 +19,7 @@ Error: Not allowed in observed file
 
 note blocks are written by people. Observed files are written by `infrawalk
 sync` and hold only resources and connections; move this block to a hand-written
-*.iw.hcl file.
+*.iw file.
 
 
 3 error(s), 0 warning(s).

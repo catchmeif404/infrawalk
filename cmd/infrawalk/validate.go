@@ -19,7 +19,7 @@ func newValidateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "validate [dir]",
 		Short: "Check syntax, schema, references and secret values",
-		Long: "Checks every *.iw.hcl file in dir (default: current directory) and the observed\n" +
+		Long: "Checks every *.iw file in dir (default: current directory) and the observed\n" +
 			"directory: HCL syntax, known blocks and attributes, value types, references,\n" +
 			"parent boxes, targets, and values that look like credentials.\n\n" +
 			"Exit code 0 when valid (warnings allowed), 1 when there are errors.",

@@ -94,7 +94,7 @@ func TestJSON(t *testing.T) {
 		t.Fatalf("unexpected JSON: %s", buf.String())
 	}
 	d := out.Diagnostics[0]
-	if d.Range == nil || d.Range.Filename != "a.iw.hcl" || d.Range.Start.Line != 3 {
+	if d.Range == nil || d.Range.Filename != "a.iw" || d.Range.Start.Line != 3 {
 		t.Fatalf("unexpected range: %+v", d.Range)
 	}
 }

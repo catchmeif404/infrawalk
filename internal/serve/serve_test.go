@@ -71,7 +71,7 @@ func TestReadOnly(t *testing.T) {
 
 func TestEventsOnChange(t *testing.T) {
 	dir := t.TempDir()
-	file := filepath.Join(dir, "a.iw.hcl")
+	file := filepath.Join(dir, "a.iw")
 	if err := os.WriteFile(file, []byte("external \"a\" {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

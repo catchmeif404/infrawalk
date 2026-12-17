@@ -17,7 +17,7 @@ func newSyncCmd() *cobra.Command {
 		Use:   "sync [dir]",
 		Short: "Read AWS (read-only) and rewrite the observed files",
 		Long: "Reads every source \"aws\" block in dir (or only --source) and rewrites\n" +
-			"<observed_dir>/<account>.<region>.iw.hcl. Hand-written files are never touched.\n\n" +
+			"<observed_dir>/<account>.<region>.iw. Hand-written files are never touched.\n\n" +
 			"Credentials: the source's profile (AWS SSO) locally. In CI pass --env-credentials\n" +
 			"so the SDK's default chain is used (GitHub Actions OIDC). Only Describe, List\n" +
 			"and Get operations are called.",

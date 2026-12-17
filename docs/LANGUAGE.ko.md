@@ -2,11 +2,13 @@
 
 [English](LANGUAGE.md)
 
-infrawalk 지도 파일은 HCL 문법을 쓰고 이름은 `.iw.hcl`로 끝납니다. `project`, `service`, `connection` 같은 블록으로 인프라를 표현합니다. 지도를 열거나 동기화해도 클라우드 리소스는 그대로 유지됩니다.
+infrawalk 지도 파일은 HCL 문법을 쓰고 이름은 `.iw`로 끝납니다. `project`, `service`, `connection` 같은 블록으로 인프라를 표현합니다. 지도를 열거나 동기화해도 클라우드 리소스는 그대로 유지됩니다.
+
+기존 `.iw.hcl` 파일도 읽을 수 있습니다. 직접 작성한 파일의 확장자를 바꿀 때는 같은 블록이 두 번 선언되지 않도록 파일을 옮깁니다. 다음 동기화가 성공하면 해당 수집기의 기존 스냅샷은 `.iw` 파일로 교체됩니다.
 
 ## 빈 폴더에서 첫 지도 만들기
 
-`my-map` 폴더를 만들고 아래 내용을 `my-map/infrawalk.iw.hcl`에 저장합니다. 클라우드 계정이나 인증 없이 실행할 수 있는 예제입니다.
+`my-map` 폴더를 만들고 아래 내용을 `my-map/infrawalk.iw`에 저장합니다. 클라우드 계정이나 인증 없이 실행할 수 있는 예제입니다.
 
 ```hcl
 project "shop" {
@@ -43,7 +45,7 @@ infrawalk serve my-map
 - `service "api"`에서 `service`는 블록의 종류, `api`는 지도에서 참조할 이름입니다. `title`은 화면에 표시하는 이름입니다.
 - `project.shop`과 `service.api`는 따옴표 없이 `종류.이름`으로 적는 참조입니다. `"Shop API"`처럼 화면에 표시할 문자열은 따옴표로 감쌉니다.
 - `project = project.shop`은 리소스를 프로젝트 상자 안에 배치합니다. 연결의 `from`과 `to`에는 트래픽이나 의존 관계의 방향을 적습니다.
-- 지도 폴더 바로 아래의 `*.iw.hcl` 파일은 함께 읽힙니다. 설정과 리소스는 `infrawalk.iw.hcl`에, 연결 블록은 `connections.iw.hcl`에 둘 수 있습니다. 각 블록은 한 번만 선언합니다.
+- 지도 폴더 바로 아래의 `*.iw` 파일은 함께 읽힙니다. 설정과 리소스는 `infrawalk.iw`에, 연결 블록은 `connections.iw`에 둘 수 있습니다. 각 블록은 한 번만 선언합니다.
 
 ## 수집한 리소스에 이름과 연결 붙이기
 

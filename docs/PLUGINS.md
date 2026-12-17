@@ -15,7 +15,7 @@ source "cloudflare" "edge" {
 
 ```bash
 infrawalk plugins      # what is installed, and whether every source in this directory can run
-infrawalk sync         # runs aws and every plugin, writes observed/<type>.<account>.<scope>.iw.hcl
+infrawalk sync         # runs aws and every plugin, writes observed/<type>.<account>.<scope>.iw
 ```
 
 The release archive includes the CLI and all official collectors. Keep them in the same directory after extraction.

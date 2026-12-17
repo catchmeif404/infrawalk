@@ -1,4 +1,4 @@
-# Example workflow for the repository that holds your *.iw.hcl files.
+# Example workflow for the repository that holds your *.iw files.
 # Every morning it reads AWS (read-only, through OIDC), rewrites observed/,
 # and opens a pull request when anything changed, with `infrawalk plan` as
 # the description. Copy it to .github/workflows/infrawalk-sync.yml.

@@ -1,13 +1,32 @@
 // Package lang defines the infrawalk block schema on top of HCL and decodes
-// *.iw.hcl files into typed, unresolved blocks. It does not invent syntax:
+// map files into typed, unresolved blocks. It does not invent syntax:
 // parsing is hashicorp/hcl/v2, this package only says which blocks and
 // attributes exist and what type each one has.
 package lang
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
-// FileSuffix is the extension of every infrawalk file.
-const FileSuffix = ".iw.hcl"
+// FileSuffix is the extension used for new map files.
+const FileSuffix = ".iw"
+
+// LegacyFileSuffix remains supported for existing maps.
+const LegacyFileSuffix = ".iw.hcl"
+
+// SplitMapFilename removes a supported map extension.
+func SplitMapFilename(name string) (string, bool) {
+	if stem, ok := strings.CutSuffix(name, FileSuffix); ok {
+		return stem, true
+	}
+	return strings.CutSuffix(name, LegacyFileSuffix)
+}
+
+func IsMapFile(name string) bool {
+	_, ok := SplitMapFilename(name)
+	return ok
+}
 
 // DefaultObservedDir is where `infrawalk sync` writes generated files,
 // relative to the config directory, unless an infrawalk block says otherwise.

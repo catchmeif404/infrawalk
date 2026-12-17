@@ -1,1 +1,1 @@
-This directory has no *.iw.hcl files on purpose.
+This directory has no *.iw files on purpose.
