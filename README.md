@@ -10,7 +10,8 @@ without: it also maps what was clicked together in a console or deployed to a pl
 [한국어](README.ko.md)
 
 > Status: early development. Everything in this README works: the language, `validate`, `sync`, `plan`, the 3D
-> viewer and the MCP server. It has been tested with fake AWS responses, not yet against a real account.
+> viewer and the MCP server. AWS sync has been tested with fake responses only. Railway and Cloudflare sync have
+> been tested against real accounts; Cloudflare products without token read permission are skipped with warnings.
 
 ## Why
 

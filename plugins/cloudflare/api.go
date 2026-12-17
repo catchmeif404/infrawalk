@@ -93,7 +93,9 @@ func list[T any](ctx context.Context, c *client, path string, q url.Values) ([]T
 			qq[k] = v
 		}
 		qq.Set("page", strconv.Itoa(page))
-		qq.Set("per_page", strconv.Itoa(perPage))
+		if !qq.Has("per_page") {
+			qq.Set("per_page", strconv.Itoa(perPage))
+		}
 		env, err := c.get(ctx, path, qq)
 		if err != nil {
 			return nil, err
