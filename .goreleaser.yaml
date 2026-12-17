@@ -41,7 +41,8 @@ builds:
       - -s -w -X main.version={{ .Version }}
 
 archives:
-  - formats: [tar.gz]
+  - ids: [infrawalk, infrawalk-plugin-cloudflare, infrawalk-plugin-supabase, infrawalk-plugin-railway]
+    formats: [tar.gz]
     format_overrides:
       - goos: windows
         formats: [zip]

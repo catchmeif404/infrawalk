@@ -19,7 +19,7 @@ func newPluginsCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "plugins [dir]",
 		Short: "List collector plugins and check the sources in dir",
-		Long: "Lists the plugins found in $" + pluginrun.PathEnv + " and PATH (executables named\n" +
+		Long: "Lists the plugins found in $" + pluginrun.PathEnv + ", PATH, or next to infrawalk (executables named\n" +
 			pluginrun.Prefix + "<type>) and, for dir, whether every source block can run.\n" +
 			"\"aws\" is built in.",
 		Args: cobra.MaximumNArgs(1),

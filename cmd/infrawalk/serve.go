@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/signal"
 	"syscall"
@@ -30,8 +32,21 @@ func newServeCmd() *cobra.Command {
 			}
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			fmt.Fprintf(os.Stderr, "infrawalk: serving %s at http://%s (Ctrl+C to stop)\n", dir, addr)
-			return serve.ListenAndServe(ctx, addr, dir)
+			listener, err := net.Listen("tcp", addr)
+			if err != nil && !cmd.Flags().Changed("addr") {
+				var fallbackErr error
+				listener, fallbackErr = net.Listen("tcp", "127.0.0.1:0")
+				if fallbackErr != nil {
+					return errors.Join(err, fallbackErr)
+				}
+				err = nil
+			}
+			if err != nil {
+				return err
+			}
+			defer listener.Close()
+			fmt.Fprintf(os.Stderr, "infrawalk: serving %s at http://%s (Ctrl+C to stop)\n", dir, listener.Addr())
+			return serve.Serve(ctx, listener, dir)
 		},
 	}
 	cmd.Flags().StringVar(&addr, "addr", defaultAddr, "address to listen on")

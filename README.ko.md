@@ -31,6 +31,27 @@ Terraform의 코드는 인프라를 만들고, infrawalk의 코드는 인프라�
 
 ## 실행
 
+릴리스 압축에 CLI와 공식 수집기가 함께 들어 있습니다. 같은 폴더에 압축을 풀고 그 폴더를 PATH에 추가합니다.
+`railway whoami`로 로그인을 확인한 뒤 실행합니다.
+
+```bash
+infrawalk init railway my-map
+cd my-map
+infrawalk sync
+infrawalk serve
+```
+
+출력된 주소를 엽니다. 기본 포트가 사용 중이면 비어 있는 로컬 포트를 선택합니다.
+워크스페이스가 여러 개라면 `init`에 `--workspace <id>`를 주거나 생성된 설정에 `workspace_id`를 추가합니다.
+MCP에서는 `infrawalk mcp /절대경로/my-map`을 같은 지도 폴더로 실행하도록 등록합니다.
+
+```bash
+codex mcp add infrawalk-my-map -- infrawalk mcp /절대경로/my-map
+claude mcp add infrawalk-my-map -- infrawalk mcp /절대경로/my-map
+```
+
+### 소스에서 예제 실행하기
+
 Go 1.27 이상이 필요합니다.
 
 ```bash

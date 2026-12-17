@@ -24,6 +24,12 @@ type cliConfig struct {
 	} `json:"user"`
 }
 
+// CheckCLILogin checks the saved login without returning its credentials.
+func CheckCLILogin() error {
+	_, err := cliLogin(time.Now())
+	return err
+}
+
 // cliLogin reads the token of `railway login`. It never prints it.
 func cliLogin(now time.Time) (string, error) {
 	home, err := os.UserHomeDir()
