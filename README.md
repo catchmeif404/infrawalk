@@ -64,6 +64,11 @@ A full example with fake data is in [`examples/demo`](examples/demo).
 ## Install and run
 
 The release archive contains the CLI and all official collectors. Extract them to the same directory and add that directory to PATH.
+
+Run `infrawalk init my-map` to create a folder with a blank `infrawalk.iw`. Edit the file to [write a map](docs/LANGUAGE.md) or [connect an AWS source](docs/aws/README.md).
+
+### Map a Railway account
+
 If `railway whoami` shows you are signed in, run:
 
 ```bash

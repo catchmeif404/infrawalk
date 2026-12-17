@@ -8,7 +8,7 @@ infrawalk 지도 파일은 HCL 문법을 쓰고 이름은 `.iw`로 끝납니다.
 
 ## 빈 폴더에서 첫 지도 만들기
 
-`my-map` 폴더를 만들고 아래 내용을 `my-map/infrawalk.iw`에 저장합니다. 클라우드 계정이나 인증 없이 실행할 수 있는 예제입니다.
+`infrawalk init my-map`을 실행한 뒤 아래 블록을 `my-map/infrawalk.iw`에 추가합니다. 클라우드 계정이나 인증 없이 실행할 수 있는 예제입니다.
 
 ```hcl
 project "shop" {
@@ -49,7 +49,7 @@ infrawalk serve my-map
 
 ## 수집한 리소스에 이름과 연결 붙이기
 
-`source` 블록에 `infrawalk sync`가 어느 계정을 읽을지 설정합니다. [Railway 시작 방법](../README.ko.md#내-railway-계정을-지도로-보기), [AWS 설정](aws/README.md), [수집기 설정](PLUGINS.md)을 참고하세요. 설정에는 로컬 로그인 방식, 프로필 이름, 토큰 환경 변수 이름 등을 적고, 실제 인증은 해당 방식으로 제공합니다.
+`source` 블록에 `infrawalk sync`가 어느 계정을 읽을지 설정합니다. [Railway 시작 방법](../README.ko.md#railway-계정을-지도로-보기), [AWS 설정](aws/README.md), [수집기 설정](PLUGINS.md)을 참고하세요. 설정에는 로컬 로그인 방식, 프로필 이름, 토큰 환경 변수 이름 등을 적고, 실제 인증은 해당 방식으로 제공합니다.
 
 `observed/`는 자동 수집한 결과입니다. 직접 작성한 내용은 지도 폴더의 별도 파일에 두면 다시 동기화해도 보존됩니다. 수집한 리소스에 이름을 붙이려면 스냅샷에 있는 블록 이름을 복사해 **같은 종류**의 블록에 `id` 값으로 적습니다. 연결의 양 끝에는 따옴표 없는 로컬 참조나 따옴표로 감싼 수집 ID를 쓸 수 있습니다.
 

@@ -8,7 +8,7 @@ Existing `.iw.hcl` files still load. If you rename a hand-written file, move it 
 
 ## Write your first map
 
-Create a folder called `my-map` and save this as `my-map/infrawalk.iw`. This example works with no cloud account or credentials.
+Run `infrawalk init my-map` and append the following blocks to `my-map/infrawalk.iw`. This example works with no cloud account or credentials.
 
 ```hcl
 project "shop" {
@@ -49,7 +49,7 @@ infrawalk serve my-map
 
 ## Add names and connections to synced resources
 
-A `source` block tells `infrawalk sync` what to read. Use [the Railway starter](../README.md#map-your-railway-account), [AWS setup](aws/README.md), or [collector configuration](PLUGINS.md). The config can refer to a local login, profile, or token environment variable name. Supply credentials through that method.
+A `source` block tells `infrawalk sync` what to read. Use [the Railway starter](../README.md#map-a-railway-account), [AWS setup](aws/README.md), or [collector configuration](PLUGINS.md). The config can refer to a local login, profile, or token environment variable name. Supply credentials through that method.
 
 Generated snapshots live in `observed/`. Keep your edits in files in the map folder so they persist across syncs. To add a label or override the display title of an observed resource, copy its quoted block label from the snapshot into an `id` attribute in a block **of the same type**. For connection endpoints, you can use either an unquoted local reference or a quoted observed ID.
 
