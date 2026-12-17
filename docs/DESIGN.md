@@ -228,6 +228,7 @@ AWS 액세스 키 ID 전체(`AKIA…`/`ASIA…`), 40자 시크릿 형태, 개인
 
 | 명령 | 하는 일 |
 | --- | --- |
+| `infrawalk init [dir]` | 지도 폴더와 기본 `infrawalk.iw` 생성. `init railway [dir]`는 Railway 수집 설정도 추가 |
 | `infrawalk validate [dir]` | 문법·스키마·참조·비밀값 검사 |
 | `infrawalk sync [--source prod]` | AWS를 읽어 observed 파일을 덮어씀 |
 | `infrawalk plan [--refresh]` | 사람 HCL·메모 vs 마지막 observed 비교. `--refresh`는 AWS를 새로 읽어 메모리에서 비교(파일은 안 씀). 바뀐 점이 있으면 종료 코드 2 (`terraform plan -detailed-exitcode`와 같음) |

@@ -34,6 +34,11 @@ Terraform의 코드는 인프라를 만들고, infrawalk의 코드는 인프라�
 빈 폴더에서 리소스를 직접 정의하거나 수집한 리소스에 연결을 붙이려면 [지도 작성법](docs/LANGUAGE.ko.md)을 참고하세요.
 
 릴리스 압축에 CLI와 공식 수집기가 함께 들어 있습니다. 같은 폴더에 압축을 풀고 그 폴더를 PATH에 추가합니다.
+
+`infrawalk init my-map`을 실행하면 폴더와 빈 지도 설정 `infrawalk.iw`가 생깁니다. 이 파일에서 [지도를 직접 작성](docs/LANGUAGE.ko.md)하거나 [AWS 수집을 설정](docs/aws/README.md)할 수 있습니다.
+
+### Railway 계정을 지도로 보기
+
 `railway whoami`로 로그인을 확인한 뒤 실행합니다.
 
 ```bash

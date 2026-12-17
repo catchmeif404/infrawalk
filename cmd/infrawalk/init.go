@@ -17,21 +17,32 @@ import (
 func newInitCmd() *cobra.Command {
 	var workspace string
 	cmd := &cobra.Command{
-		Use:   "init railway [dir]",
-		Short: "Create a map using your Railway CLI login",
-		Args:  cobra.RangeArgs(1, 2),
+		Use:   "init [dir]",
+		Short: "Create a map folder and its initial infrawalk.iw file",
+		Long:  "Create a blank map in dir (the current directory by default). Use init railway [dir] to include a Railway source.",
+		Example: "  infrawalk init aws-map\n" +
+			"  infrawalk init railway my-railway-map",
+		Args: cobra.MaximumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if args[0] != railway.Name {
-				return fmt.Errorf("unsupported starter %q; use infrawalk init railway [dir]", args[0])
+			withRailway := len(args) > 0 && args[0] == railway.Name
+			if withRailway {
+				args = args[1:]
+			} else if len(args) > 1 || cmd.Flags().Changed("workspace") {
+				return fmt.Errorf("use infrawalk init [dir] or infrawalk init railway [dir] [--workspace id]")
 			}
-			dir, err := dirArg(args[1:])
+			dir, err := dirArg(args)
 			if err != nil {
 				return err
 			}
-			if err := initRailwayMap(dir, workspace); err != nil {
+			file, err := initMap(dir, withRailway, workspace)
+			if err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Created %s\n", filepath.Join(dir, "infrawalk"+lang.FileSuffix))
+			fmt.Fprintf(cmd.OutOrStdout(), "Created %s\n", file)
+			if !withRailway {
+				fmt.Fprintln(cmd.OutOrStdout(), "From the map folder, edit infrawalk.iw, then run infrawalk validate or infrawalk serve.")
+				return nil
+			}
 			if _, err := pluginrun.Find(railway.Name); err != nil {
 				fmt.Fprintln(cmd.ErrOrStderr(), "Railway collector missing. Keep infrawalk-plugin-railway next to infrawalk or install it on PATH.")
 			}
@@ -47,35 +58,40 @@ func newInitCmd() *cobra.Command {
 	return cmd
 }
 
-func initRailwayMap(dir, workspace string) error {
+func initMap(dir string, withRailway bool, workspace string) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+		return "", err
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return err
+		return "", err
 	}
 	for _, entry := range entries {
 		if !entry.IsDir() && lang.IsMapFile(entry.Name()) {
-			return fmt.Errorf("a map already exists in %s (%s); run infrawalk sync from that folder", dir, entry.Name())
+			return "", fmt.Errorf("a map already exists in %s (%s)", dir, entry.Name())
 		}
 	}
 	file := hclwrite.NewEmptyFile()
-	source := file.Body().AppendNewBlock("source", []string{railway.Name, railway.Name})
-	config := map[string]cty.Value{railway.ConfigAuth: cty.StringVal(railway.AuthCLI)}
-	if workspace != "" {
-		config[railway.ConfigWorkspace] = cty.StringVal(workspace)
+	if withRailway {
+		source := file.Body().AppendNewBlock("source", []string{railway.Name, railway.Name})
+		config := map[string]cty.Value{railway.ConfigAuth: cty.StringVal(railway.AuthCLI)}
+		if workspace != "" {
+			config[railway.ConfigWorkspace] = cty.StringVal(workspace)
+		}
+		source.Body().SetAttributeValue("config", cty.ObjectVal(config))
+	} else {
+		file.Body().AppendNewBlock("infrawalk", nil).Body().
+			SetAttributeValue("observed_dir", cty.StringVal(lang.DefaultObservedDir))
 	}
-	source.Body().SetAttributeValue("config", cty.ObjectVal(config))
 
 	path := filepath.Join(dir, "infrawalk"+lang.FileSuffix)
 	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
-		return err
+		return "", err
 	}
 	_, writeErr := out.Write(file.Bytes())
 	if err := errors.Join(writeErr, out.Close()); err != nil {
-		return errors.Join(err, os.Remove(path))
+		return "", errors.Join(err, os.Remove(path))
 	}
-	return nil
+	return path, nil
 }
