@@ -25,6 +25,8 @@ without: it also maps what was clicked together in a console or deployed to a pl
 
 ## Example
 
+To build a map from an empty folder, start with the [map language guide](docs/LANGUAGE.md).
+
 ```hcl
 # store.iw.hcl — written by you
 system "store" {
