@@ -31,6 +31,11 @@ First version.
   the MCP tools (title, system, place, unplace, note, connect, remove, move in a target), only on a loopback address,
   with a token per run, Host and Origin checks, a 64 KB limit and a file version check (409 when files changed).
   On loopback the server refuses other Host headers for reads too.
+- Viewer edit mode, stage 4 (plans): **+ Plan** creates a target from a title; in a target, dragging writes a `move`,
+  a selected box offers to add a resource or box, the + draws a connection inside the plan, a resource can be removed
+  in the plan, and the panel summarises the plan (added, removed, moved, with old → new box) with a button per change
+  to take it back out (`new_target`, `plan_remove`, `plan_add`, `plan_undo`; `connect` and `move` take a target).
+  Read-only viewers get the same plan summary.
 - Viewer edit mode, stage 3: drag the + above a selected resource onto another resource, pick the kind and add the
   evidence to write a connection (`via = "manual"`); hand-written connections get a remove button in the panel. New
   blocks list `from`, `to`, `kind`, `via` first (MCP `connect` too).
