@@ -164,6 +164,8 @@ td:first-child { color: var(--muted); width: 36%; padding-right: 10px; }
 .nl .ty { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .03em; }
 .nl.sel .ty { color: inherit; opacity: .75; }
 .nl.hide { display: none; }
+.bundle { pointer-events: none; font-size: 11px; font-weight: 700; color: #fff; background: var(--c); padding: 1px 7px; border-radius: 999px;
+  box-shadow: var(--label-shadow); }
 .nl.sel { background: var(--accent); color: var(--accent-ink); }
 .nl.added { color: var(--added); }
 .nl.removed { color: var(--removed); text-decoration: line-through; }

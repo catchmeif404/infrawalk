@@ -10,7 +10,7 @@ import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { makeIcon, statusLight } from './icons';
+import { makeIcon, shared, statusLight } from './icons';
 import { layout, type Layout, type Rect } from './layout';
 import { DARK, initialTheme, LIGHT, saveTheme, type Theme } from './theme';
 import type { Box, Document, Edge, Info, Node, Rule, Scene } from './types';
@@ -49,6 +49,8 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// The map does not move: shadows are drawn once per build, not every frame.
+renderer.shadowMap.autoUpdate = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 stage.prepend(renderer.domElement);
 const labelRenderer = new CSS2DRenderer({ element: $('labels') });
@@ -84,7 +86,10 @@ applyTheme();
 // ── objects ─────────────────────────────────────────────────────────────────
 interface NodeObj { node: Node; group: THREE.Group; mats: THREE.Material[]; label: HTMLDivElement; picker: THREE.Mesh }
 interface BoxObj { box: Box; rect: Rect; mats: THREE.Material[]; label: HTMLDivElement; slab: THREE.Mesh }
-interface EdgeObj { edge: Edge; mats: THREE.Material[] }
+interface EdgeObj { edge: Edge; mats: THREE.Material[]; objs: THREE.Object3D[] }
+
+// One arrow head shape for every connection.
+const CONE = shared(new THREE.ConeGeometry(0.13, 0.38, 12));
 
 let lay: Layout = { rects: new Map(), points: new Map(), depth: new Map() };
 let nodeObjs = new Map<string, NodeObj>();
@@ -96,13 +101,14 @@ let lineMats: LineMaterial[] = [];
 function clearWorld() {
   world.traverse(o => {
     const m = o as THREE.Mesh;
-    m.geometry?.dispose();
+    if (!m.geometry?.userData.shared) m.geometry?.dispose();
     const mat = m.material;
     if (mat) (Array.isArray(mat) ? mat : [mat]).forEach(x => x.dispose());
   });
   world.clear();
   $('labels').querySelectorAll('.bl,.nl').forEach(el => el.remove());
-  nodeObjs = new Map(); boxObjs = new Map(); edgeObjs = []; pickables = []; lineMats = [];
+  nodeObjs = new Map(); boxObjs = new Map(); edgeObjs = []; pickables = []; lineMats = []; bundleMats = [];
+  bundleGroup.clear();
   hovered = '';
 }
 
@@ -262,7 +268,7 @@ function build() {
     const color = e.change === 'added' ? theme.change.added : e.change === 'removed' ? theme.change.removed : theme.edge[e.kind] ?? theme.edge.other;
     const dashed = e.kind === 'network_allow' || e.change === 'removed' || e.change === 'added' || e.via === 'manual';
     const geo = new LineGeometry();
-    geo.setPositions(curve.getPoints(48).flatMap(v => [v.x, v.y, v.z]));
+    geo.setPositions(curve.getPoints(sc.edges.length > EDGE_LIMIT ? 16 : 48).flatMap(v => [v.x, v.y, v.z]));
     const lineMat = new LineMaterial({ color, linewidth: 2, transparent: true, opacity: 0.7, dashed, dashSize: 0.45, gapSize: 0.3, worldUnits: false });
     lineMat.resolution.copy(res);
     lineMat.userData.base = 0.7;
@@ -270,12 +276,13 @@ function build() {
     const line = new Line2(geo, lineMat);
     line.computeLineDistances();
     const coneMat = basic(color, 0.9);
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.38, 12), coneMat);
+    const cone = new THREE.Mesh(CONE, coneMat);
     cone.position.copy(curve.getPoint(0.985));
     cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), curve.getTangent(0.985).normalize());
     world.add(line, cone);
-    edgeObjs.push({ edge: e, mats: [lineMat, coneMat] });
+    edgeObjs.push({ edge: e, mats: [lineMat, coneMat], objs: [line, cone] });
   }
+  renderer.shadowMap.needsUpdate = true;
   applyFocus();
 }
 
@@ -355,6 +362,12 @@ function setOpacity(mats: THREE.Material[], factor: number) {
 const hiddenKinds = new Set<string>();
 // Most connections listed per kind in the panel.
 const LIST_LIMIT = 40;
+// Above this many connections in view, lines are bundled per box (one thick
+// line with a count) until a resource is selected or hovered: hundreds of
+// single lines are unreadable and slow.
+const EDGE_LIMIT = 150;
+const bundleGroup = new THREE.Group();
+let bundleMats: LineMaterial[] = [];
 
 function applyFocus() {
   const sc = scene();
@@ -387,18 +400,87 @@ function applyFocus() {
     o.label.classList.toggle('hide', !(within && depth <= focusDepth + 2));
     o.label.classList.toggle('dim', !within);
   }
+  const shown = edgeObjs.filter(o => !hiddenKinds.has(o.edge.kind) && edgeInView(o.edge));
+  const bundled = !sel && shown.length > EDGE_LIMIT;
   for (const o of edgeObjs) {
-    if (hiddenKinds.has(o.edge.kind)) {
-      setOpacity(o.mats, 0);
-      continue;
-    }
     const touches = sel ? o.edge.from === sel || o.edge.to === sel : true;
     const inView = edgeInView(o.edge);
     let factor = sel ? (touches ? 1.6 : 0.12) : inView ? 1 : 0.15;
     if (hov) factor = o.edge.from === hov || o.edge.to === hov ? 1.6 : Math.min(factor, 0.25);
+    // Bundled maps draw only the hovered resource's own lines; big maps skip
+    // faint lines outside the focus.
+    if (bundled && !(hov && (o.edge.from === hov || o.edge.to === hov))) factor = 0;
+    if (edgeObjs.length > EDGE_LIMIT && !inView && !(sel && touches)) factor = 0;
+    if (hiddenKinds.has(o.edge.kind)) factor = 0;
     setOpacity(o.mats, factor);
+    for (const x of o.objs) x.visible = factor > 0;
   }
+  drawBundles(bundled ? shown.map(o => o.edge) : [], hov ? 0.35 : 1);
   labelsDirty = true;
+  requestRender();
+}
+
+// pathOf lists the boxes from the top down to key, then key itself.
+function pathOf(key: string): string[] {
+  const n = nodeObjs.get(key)?.node;
+  const path = ancestors(n ? n.box : key);
+  return path[path.length - 1] === key ? path : [...path, key];
+}
+
+// ends is what each end of a connection stands for in its bundle: the two
+// boxes (or resources) right below the deepest box both ends share. A
+// cluster's services reaching databases in the same subnet tier bundle as
+// cluster -> database; services in different VPCs bundle as VPC -> VPC.
+function ends(e: Edge): [string, string] {
+  const a = pathOf(e.from), b = pathOf(e.to);
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  return [a[Math.min(i, a.length - 1)], b[Math.min(i, b.length - 1)]];
+}
+
+function drawBundles(edges: Edge[], fade: number) {
+  bundleGroup.traverse(o => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose();
+    (m.material as THREE.Material | undefined)?.dispose();
+  });
+  bundleGroup.clear();
+  bundleMats = [];
+  const pairs = new Map<string, { from: string; to: string; kinds: Map<string, number>; n: number }>();
+  for (const e of edges) {
+    const [a, b] = ends(e);
+    if (a === b) continue;
+    const k = `${a}\u0000${b}`;
+    const p = pairs.get(k) ?? { from: a, to: b, kinds: new Map(), n: 0 };
+    p.n++;
+    p.kinds.set(e.kind, (p.kinds.get(e.kind) ?? 0) + 1);
+    pairs.set(k, p);
+  }
+  const res = new THREE.Vector2();
+  renderer.getSize(res);
+  for (const p of pairs.values()) {
+    const a = anchor(p.from), b = anchor(p.to);
+    if (!a || !b) continue;
+    const kind = [...p.kinds].sort((x, y) => y[1] - x[1])[0][0];
+    const color = theme.edge[kind] ?? theme.edge.other;
+    const arch = 2 + a.distanceTo(b) * 0.1;
+    const curve = new THREE.CubicBezierCurve3(a, a.clone().add(new THREE.Vector3(0, arch, 0)), b.clone().add(new THREE.Vector3(0, arch, 0)), b);
+    const geo = new LineGeometry();
+    geo.setPositions(curve.getPoints(32).flatMap(v => [v.x, v.y, v.z]));
+    const mat = new LineMaterial({ color, linewidth: Math.min(9, 2 + Math.log2(p.n) * 1.4), transparent: true, opacity: 0.8 * fade, worldUnits: false });
+    mat.resolution.copy(res);
+    bundleMats.push(mat);
+    bundleGroup.add(new Line2(geo, mat));
+    if (p.n < 2) continue; // a single connection needs no count
+    const div = document.createElement('div');
+    div.className = 'bundle';
+    div.textContent = `×${p.n}`;
+    div.style.setProperty('--c', color);
+    const tag = new CSS2DObject(div);
+    tag.position.copy(curve.getPoint(0.5));
+    bundleGroup.add(tag);
+  }
+  if (bundleGroup.parent !== world) world.add(bundleGroup);
 }
 
 function edgeInView(e: Edge): boolean {
@@ -479,7 +561,8 @@ function resize() {
   const r = stage.getBoundingClientRect();
   renderer.setSize(r.width, r.height);
   labelRenderer.setSize(r.width, r.height);
-  for (const m of lineMats) m.resolution.set(r.width, r.height);
+  for (const m of [...lineMats, ...bundleMats]) m.resolution.set(r.width, r.height);
+  requestRender();
   const aspect = r.width / Math.max(1, r.height);
   camera.left = -baseSpan * aspect; camera.right = baseSpan * aspect; camera.top = baseSpan; camera.bottom = -baseSpan;
   camera.updateProjectionMatrix();
@@ -549,12 +632,20 @@ function setHovered(key: string) {
   labelsDirty = true;
 }
 
+// The scene is drawn only when something changed (camera, focus, opacity,
+// size): an idle map costs nothing, which matters on big maps and laptops.
+let needsRender = true;
+function requestRender() { needsRender = true; }
+
 renderer.setAnimationLoop(() => {
   controls.update();
-  renderer.render(world3, camera);
-  labelRenderer.render(world3, camera);
   const view = `${camera.position.toArray().map(v => v.toFixed(3))}|${camera.zoom.toFixed(4)}|${stage.clientWidth}x${stage.clientHeight}`;
-  if (view !== lastView) { lastView = view; labelsDirty = true; }
+  if (view !== lastView) { lastView = view; labelsDirty = true; needsRender = true; }
+  if (needsRender) {
+    needsRender = false;
+    renderer.render(world3, camera);
+    labelRenderer.render(world3, camera);
+  }
   if (labelsDirty) { labelsDirty = false; declutter(); }
 });
 
