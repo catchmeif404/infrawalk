@@ -930,20 +930,69 @@ $('crumbs').addEventListener('click', ev => {
   if (b) goTo(b.dataset.box ?? '');
 });
 
+// ── left panel: the current map and the work spaces (docs/SPACES.md 6) ─────
+const SIDEBAR_KEY = 'infrawalk.sidebar';
+const ICON_MAP = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 8v8l-9 5-9-5V8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M3 8l9 5 9-5M12 13v8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
+const ICON_SPACE = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 8l-9 5-9-5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M3 12.5l9 5 9-5M3 16.5l9 5 9-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
+const ICON_PLAN = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 12h8M8 16h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+
+// counts are what a compared scene adds, removes and moves.
+function counts(s: Scene): { added: number; removed: number; moved: number } {
+  const c = { added: 0, removed: 0, moved: 0 };
+  const add = (ch?: string) => { if (ch === 'added' || ch === 'removed' || ch === 'moved') c[ch]++; };
+  for (const n of s.nodes) if (!n.hidden) add(n.change);
+  for (const b of s.boxes) if (b.info) add(b.info.change);
+  for (const e of s.edges) if (e.change === 'added') c.added++;
+  return c;
+}
+
+function sceneRow(name: string, title: string, icon: string, meta: string): string {
+  const on = name === st.sceneName;
+  return `<button class="sp-row${on ? ' on' : ''}" data-scene="${esc(name)}" aria-current="${on}" title="${esc(title)}">` +
+    `<span class="sp-icon">${icon}</span><span class="sp-text"><b>${esc(title)}</b>${meta ? `<small>${meta}</small>` : ''}</span></button>`;
+}
+
 function renderScenes() {
   const doc = st.doc!;
   const tr = t();
-  const list = [{ name: CURRENT, title: tr.current },
-    ...(doc.spaces ?? []).map(s => ({ name: SPACE + s.name, title: s.title || s.name })),
-    ...doc.targets.map(s => ({ name: s.name, title: `${tr.target}: ${s.title || s.name}` }))];
-  const add = ed.on ? `<button class="newplan" data-newplan>${esc(tr.newSpace)}</button>` : '';
-  $('scenes').innerHTML = list.map(s => `<button data-scene="${esc(s.name)}" aria-pressed="${s.name === st.sceneName}">${esc(s.title)}</button>`).join('') + add;
+  const collapsed = localStorage.getItem(SIDEBAR_KEY) === 'closed';
+  $('spaces').classList.toggle('closed', collapsed);
+  $('spacestitle').textContent = tr.spacesTitle;
+  const toggle = $<HTMLButtonElement>('spacestoggle');
+  toggle.textContent = collapsed ? '›' : '‹';
+  toggle.title = collapsed ? tr.spacesOpen : tr.spacesClose;
+  toggle.setAttribute('aria-label', toggle.title);
+  const rows = [sceneRow(CURRENT, tr.currentMap, ICON_MAP, esc(tr.currentMeta))];
+  for (const s of doc.spaces ?? []) {
+    let meta = esc(tr.spaceBlank);
+    if (s.compared) {
+      const c = counts(s);
+      meta = c.added + c.removed + c.moved === 0 ? esc(tr.noChanges)
+        : `<i class="a">+${c.added}</i> <i class="r">−${c.removed}</i> <i class="m">↔${c.moved}</i>`;
+    }
+    rows.push(sceneRow(SPACE + s.name, s.title || s.name, ICON_SPACE, meta));
+  }
+  if (!doc.spaces?.length) rows.push(`<p class="sp-empty">${esc(ed.on ? tr.spacesEmptyEdit : tr.spacesEmpty)}</p>`);
+  if (doc.targets.length) {
+    rows.push(`<p class="sp-group">${esc(tr.oldTargets)}</p>`);
+    for (const s of doc.targets) rows.push(sceneRow(s.name, s.title || s.name, ICON_PLAN, esc(tr.oldTargetMeta)));
+  }
+  $('spacelist').innerHTML = rows.join('');
+  $('spacefoot').innerHTML = ed.on ? `<button class="sp-new" data-newplan>${esc(tr.newSpace)}</button>`
+    : doc.editable ? '' : `<p class="sp-hint">${esc(tr.spacesHint)}</p>`;
 }
-$('scenes').addEventListener('click', ev => {
-  const el = ev.target as HTMLElement;
-  if (el.closest('[data-newplan]')) { openNewPlan(el.getBoundingClientRect()); return; }
-  const b = el.closest<HTMLElement>('[data-scene]');
-  if (b) setScene(b.dataset.scene ?? CURRENT);
+for (const id of ['spacelist', 'spacefoot']) {
+  $(id).addEventListener('click', ev => {
+    const el = ev.target as HTMLElement;
+    if (el.closest('[data-newplan]')) { openNewPlan(el.getBoundingClientRect()); return; }
+    const b = el.closest<HTMLElement>('[data-scene]');
+    if (b) setScene(b.dataset.scene ?? CURRENT);
+  });
+}
+$('spacestoggle').addEventListener('click', () => {
+  const closed = $('spaces').classList.contains('closed');
+  localStorage.setItem(SIDEBAR_KEY, closed ? 'open' : 'closed');
+  renderScenes();
 });
 
 function setScene(name: string) {
@@ -1487,8 +1536,10 @@ function openNewPlan(at: DOMRect) {
     `<button type="button" class="btn" data-np="empty">${esc(tr.fromEmpty)}</button>` +
     `<button type="button" class="cp-cancel" data-np="">${esc(tr.cancel)}</button></div>`;
   el.hidden = false;
-  el.style.left = `${Math.max(8, Math.min(at.left, innerWidth - el.offsetWidth - 8))}px`;
-  el.style.top = `${at.bottom + 8}px`;
+  // Next to the button that opened it, kept on screen.
+  const right = at.right + 8 + el.offsetWidth < innerWidth;
+  el.style.left = `${Math.max(8, right ? at.right + 8 : Math.min(at.left, innerWidth - el.offsetWidth - 8))}px`;
+  el.style.top = `${Math.max(8, Math.min(right ? at.top - 8 : at.bottom + 8, innerHeight - el.offsetHeight - 8))}px`;
   el.querySelector<HTMLInputElement>('.np-title')?.focus();
 }
 
