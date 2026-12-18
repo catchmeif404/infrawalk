@@ -58,11 +58,17 @@ type Result struct {
 // ErrRejected wraps validation errors that made an edit roll back.
 var ErrRejected = errors.New("edit rejected")
 
+// ErrChanged means the file changed on disk between reading and writing it.
+var ErrChanged = errors.New("file changed")
+
 type located struct {
-	path  string
-	file  *hclwrite.File
-	body  *hclwrite.Body // body that holds the block (file body or target body)
-	block *hclwrite.Block
+	path string
+	// src is the file as read, to notice a write by someone else before ours.
+	src     []byte
+	existed bool
+	file    *hclwrite.File
+	body    *hclwrite.Body // body that holds the block (file body or target body)
+	block   *hclwrite.Block
 }
 
 // Apply creates or updates the block described by u in dir.
@@ -276,7 +282,7 @@ func open(path string) (located, error) {
 	if diags.HasErrors() {
 		return located{}, fmt.Errorf("%s has syntax errors; fix them first: %s", filepath.Base(path), diags.Error())
 	}
-	return located{path: path, file: f}, nil
+	return located{path: path, file: f, src: src, existed: err == nil}, nil
 }
 
 // commit writes the edited file, validates dir, and restores the old file if
@@ -285,6 +291,9 @@ func commit(dir string, loc located) error {
 	before := errorSet(validate.Run(dir).Diags)
 	old, readErr := os.ReadFile(loc.path)
 	existed := readErr == nil
+	if existed != loc.existed || !bytes.Equal(old, loc.src) {
+		return fmt.Errorf("%w: %s changed while this edit was being made; nothing was written", ErrChanged, filepath.Base(loc.path))
+	}
 	out := hclwrite.Format(loc.file.Bytes())
 	if err := writeAtomic(loc.path, out); err != nil {
 		return err

@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -129,5 +130,25 @@ func TestUniqueName(t *testing.T) {
 	}
 	if got := uniqueName("_x", nil); got != "x" {
 		t.Errorf("uniqueName(_x) = %q", got)
+	}
+}
+
+func TestCommitRefusesFileChangedMeanwhile(t *testing.T) {
+	dir := demoCopy(t)
+	path := filepath.Join(dir, "store.iw")
+	loc, err := open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loc.file.Body().AppendNewBlock("note", []string{"x"})
+	hand := read(t, path) + "\n# written by someone else\n"
+	if err := os.WriteFile(path, []byte(hand), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := commit(dir, loc); !errors.Is(err, ErrChanged) {
+		t.Fatalf("commit after a change on disk: %v, want ErrChanged", err)
+	}
+	if read(t, path) != hand {
+		t.Error("the other writer's change was overwritten")
 	}
 }
