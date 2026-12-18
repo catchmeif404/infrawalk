@@ -22,7 +22,7 @@ approves making it public. The workspace guide (`../CLAUDE.md`) applies on top. 
 
 | Path | What |
 |---|---|
-| `cmd/infrawalk` | CLI (cobra): `init`, `connect aws`, `validate`, `sync`, `plan`, `serve`, `mcp`, `plugins` |
+| `cmd/infrawalk` | CLI (cobra): `init`, `connect aws`, `validate`, `sync`, `plan`, `serve`, `mcp`, `plugins`, `space` |
 | `internal/lang` | Block schema, file loading, decoding to typed values with source ranges |
 | `internal/model` | Merge observed + hand-written blocks by `id`, resolve references, parents, targets |
 | `internal/secrets` | Credential patterns |
@@ -42,6 +42,8 @@ approves making it public. The workspace guide (`../CLAUDE.md`) applies on top. 
 | `plugins/supabase`, `cmd/infrawalk-plugin-supabase` | Supabase plugin (organization → projects → Postgres, Edge Functions, Storage); never calls key/secret endpoints |
 | `plugins/railway`, `cmd/infrawalk-plugin-railway` | Railway plugin (GraphQL, query-only client; never asks for variables) |
 | `internal/validate` | `validate` checks and text/JSON output; golden cases in `testdata/cases/<name>/` |
+| `internal/space` | Work spaces in `spaces/<name>/` (docs/SPACES.md): list, copy the current map, from a target, empty, rename, delete |
+| `internal/testutil` | Shared test helpers (`Demo`: the demo plus the old target fixture in `testdata/target`) |
 | `examples/demo` | Fake example: hand-written files + `observed/` |
 
 ## Commands

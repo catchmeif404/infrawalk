@@ -71,7 +71,7 @@ connection "search-to-db" {
 
 ## Group resources and describe a proposed change
 
-Append the next example to the first map. To group the API under Commerce in the viewer, add `system = system.commerce` inside the existing `service "api"` block. A `note` adds context to a resource. A `target` overlays a proposed map on the current map. Choose a target in the viewer or press **T** to switch views.
+Append the next example to the first map. To group the API under Commerce in the viewer, add `system = system.commerce` inside the existing `service "api"` block. A `note` adds context to a resource. A `target` overlays a proposed map on the current map; it still loads, but new designs belong in work spaces (`infrawalk space new "<title>"`, docs/SPACES.md), and the viewer turns a target into one with a button.
 
 ```hcl
 system "commerce" {

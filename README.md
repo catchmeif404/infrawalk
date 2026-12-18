@@ -21,7 +21,9 @@ without: it also maps what was clicked together in a console or deployed to a pl
 - **Read-only.** `sync` only calls AWS `Describe`/`List`/`Get` APIs, with an SSO profile locally or a
   GitHub Actions OIDC role in CI. No long-lived keys.
 - **Your notes survive syncs.** `sync` overwrites only `observed/`. Your files link to synced resources by
-  `id` and add names, groups (`system`), notes and planned changes (`target`).
+  `id` and add names, groups (`system`) and notes.
+- **Work spaces for designs.** Copy the current map into `spaces/<name>/` (or start empty) and redesign anything
+  there; the viewer shows what each space adds, removes and moves against the current map.
 - **No secrets in files.** Secrets are kept by name only; values that look like credentials are rejected.
 
 ## Example
@@ -45,19 +47,13 @@ note "api-payments" {
   on   = service.api
   text = "Payment callbacks arrive only on /payments/callback."
 }
+```
 
-target "split-batch" {
-  title = "Move batch work to its own cluster"
+To design a change, make a work space: a copy of the map you can change freely.
 
-  cluster "batch" {
-    vpc = vpc.main
-  }
-
-  move {
-    resource = service.worker
-    to       = cluster.batch
-  }
-}
+```bash
+infrawalk space new "Move batch work to its own cluster"   # spaces/move-batch-work-to-its-own-cluster/
+infrawalk space new "Greenfield" --from empty
 ```
 
 A full example with fake data is in [`examples/demo`](examples/demo).
@@ -209,17 +205,17 @@ infrawalk serve examples/demo   # http://127.0.0.1:4310
   routes and URLs are links.
 - Light and dark themes. Deployment health shows as a light on each resource, and boxes count what failed inside
   them.
-- Switch between the current state and each `target` (or press `T`): removed resources are red, moved ones
-  blue, new ones yellow.
+- Switch between the current map and each work space (or press `T`). A space copied from the current map is
+  compared with it: removed resources are red, moved ones blue, new ones yellow, with a summary in the panel.
 - `/` searches names, IDs, images, roles and secret names. The address keeps the view, so links can be shared.
 - The page reloads when files change, and it is read-only: the server accepts only `GET`. English and Korean.
 - `infrawalk serve --edit` (loopback only; open the printed address, which carries a token) lets you edit on the
   page: press **Edit** (`E`), rename a resource, pick its system, add or remove notes, drag a resource onto a box to
   move it there, drag the + above a selected resource onto another to connect them (pick the kind, add the evidence),
   remove hand-written connections, and undo with ⌘Z. Only hand-written `*.iw` files change, never observed files or
-  the cloud; review them with `git diff`. Plans are drawn the same way: **+ Plan** makes a new target, and in a target
-  dragging moves a resource in that plan, a box offers to add a resource or box to it, and the panel lists what the
-  plan adds, removes and moves, each with a button to take it back out (docs/EDIT.md).
+  the cloud; review them with `git diff`. **+ Work space** copies the current map (or starts empty); inside a space
+  anything can change: add to a box, remove a resource with what points at it, rename or delete the space. An old
+  `target` block gets a button that turns it into a work space (docs/SPACES.md, docs/EDIT.md).
 
 ## Let an AI complete the map (MCP)
 
@@ -245,7 +241,8 @@ Try it on the demo: `examples/demo/app` is a made-up app whose config explains t
 | `overview`, `list_resources`, `get_resource` | Read the map: counts, unnamed and listed-only resources, one resource with its rules, roles, notes and connections |
 | `validate`, `plan`, `sync` | The same as the commands (`plan` can refresh from AWS; `sync` rewrites observed files only) |
 | `annotate`, `add_note`, `connect` | Name a synced resource by its ID and place it (`in`), add a note, add a connection with its evidence |
-| `upsert_block`, `remove_block`, `add_move` | Any hand-written block, including systems, connections and targets |
+| `upsert_block`, `remove_block`, `add_move` | Any hand-written block, including systems and connections |
+| `list_spaces`, `new_space` | Work spaces; `upsert_block`, `remove_block`, `connect` and `add_note` take `space` to edit one |
 
 Edits keep comments and formatting, refuse values that look like credentials, never touch observed files, and
 are undone if the directory would no longer validate.
@@ -254,7 +251,8 @@ are undone if the directory would no longer validate.
 
 | File | Written by | Holds |
 |---|---|---|
-| `*.iw` | you (or an AI through MCP) | names, systems, notes, hand-written resources, targets, sync settings |
+| `*.iw` | you (or an AI through MCP) | names, systems, notes, hand-written resources, sync settings |
+| `spaces/<name>/*.iw` | you, the viewer or an AI | a work space: a map of its own for a design, never synced |
 | `observed/*.iw` | `infrawalk sync` only | what AWS has now; block labels are IDs |
 
 ## Contributing and security

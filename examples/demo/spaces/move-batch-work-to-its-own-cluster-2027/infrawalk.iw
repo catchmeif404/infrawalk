@@ -1,0 +1,6 @@
+# A work space (docs/SPACES.md): a map of its own. Sync never writes here.
+
+infrawalk {
+  title = "Move batch work to its own cluster (2027 Q1)"
+  based_on = "current"
+}

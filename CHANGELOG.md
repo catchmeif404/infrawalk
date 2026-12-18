@@ -31,6 +31,12 @@ First version.
   the MCP tools (title, system, place, unplace, note, connect, remove, move in a target), only on a loopback address,
   with a token per run, Host and Origin checks, a 64 KB limit and a file version check (409 when files changed).
   On loopback the server refuses other Host headers for reads too.
+- Work spaces (docs/SPACES.md): independent copies of the map in `spaces/<name>/` (copied from the current map, from a
+  target, or empty) where anything can change; the viewer compares a copied space with the current map (added,
+  removed, moved), `infrawalk space list|new`, `validate` checks spaces, MCP `list_spaces`, `new_space` and a `space`
+  argument on the edit tools, edit mode `+ Work space`, add, remove with what points at it, rename, delete, undo.
+  Targets become work spaces (the demo's did); `target` blocks still load. `infrawalk {}` takes `title`,
+  `description` and `based_on`.
 - Viewer design (docs/BRAND.md): catchmeif404 brand colours (navy #1B2430, blue #2F6BEB) as tokens, a navy top bar
   with the infrawalk mark, neutral boxes with mono kind tags, one matched palette for resources and connections, a
   fading dot-grid floor, Outfit and JetBrains Mono (OFL, bundled), a one-line warning, one size scale for buttons,
