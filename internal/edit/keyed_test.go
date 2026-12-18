@@ -1,0 +1,133 @@
+package edit
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/catchmeif404/infrawalk/internal/validate"
+)
+
+// demoCopy copies examples/demo into a temporary directory.
+func demoCopy(t *testing.T) string {
+	t.Helper()
+	src := filepath.Join("..", "..", "examples", "demo")
+	dst := t.TempDir()
+	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, path)
+		if d.IsDir() {
+			return os.MkdirAll(filepath.Join(dst, rel), 0o755)
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(dst, rel), b, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dst
+}
+
+// block returns the text of the block that starts with head in file.
+func block(t *testing.T, file, head string) string {
+	t.Helper()
+	text := read(t, file)
+	i := strings.Index(text, head)
+	if i < 0 {
+		t.Fatalf("no %q in %s", head, file)
+	}
+	j := strings.Index(text[i:], "\n}")
+	return text[i : i+j+2]
+}
+
+func mustOp(t *testing.T, dir string, op Op) Result {
+	t.Helper()
+	res, _, err := DoOp(dir, op)
+	if err != nil {
+		t.Fatalf("%s: %v", op.Op, err)
+	}
+	if diags := validate.Run(dir).Diags; diags.HasErrors() {
+		t.Fatalf("%s left errors: %v", op.Op, diags)
+	}
+	return res
+}
+
+func TestPlaceAndUnplace(t *testing.T) {
+	dir := demoCopy(t)
+	store := filepath.Join(dir, "store.iw")
+	mustOp(t, dir, Op{Op: OpPlace, Key: "function.thumbs", In: "vpc.main"})
+	if b := block(t, store, `function "thumbs"`); !strings.Contains(b, "vpc") || !strings.Contains(b, "vpc.main") {
+		t.Errorf("after place:\n%s", b)
+	}
+	mustOp(t, dir, Op{Op: OpUnplace, Key: "function.thumbs"})
+	if b := block(t, store, `function "thumbs"`); strings.Contains(b, "vpc.main") {
+		t.Errorf("after unplace:\n%s", b)
+	}
+}
+
+func TestSystemSetAndRemove(t *testing.T) {
+	dir := demoCopy(t)
+	store := filepath.Join(dir, "store.iw")
+	mustOp(t, dir, Op{Op: OpSystem, Key: "service.api", System: "platform"})
+	if b := block(t, store, `service "api"`); !strings.Contains(b, "system.platform") {
+		t.Errorf("after system:\n%s", b)
+	}
+	mustOp(t, dir, Op{Op: OpSystem, Key: "service.api"})
+	if b := block(t, store, `service "api"`); strings.Contains(b, "system") {
+		t.Errorf("after removing system:\n%s", b)
+	}
+	// An unknown system breaks validation, so the file goes back as it was.
+	before := read(t, store)
+	if _, _, err := DoOp(dir, Op{Op: OpSystem, Key: "service.api", System: "nope"}); err == nil {
+		t.Error("an unknown system was accepted")
+	}
+	if read(t, store) != before {
+		t.Error("a rejected edit changed store.iw")
+	}
+}
+
+func TestNoteAddAndRemove(t *testing.T) {
+	dir := demoCopy(t)
+	res := mustOp(t, dir, Op{Op: OpNote, Key: "service.api", Text: "first"})
+	res2 := mustOp(t, dir, Op{Op: OpNote, Key: "service.api", Text: "second"})
+	text := read(t, filepath.Join(dir, res.File))
+	if !strings.Contains(text, `note "api-note"`) || !strings.Contains(text, `note "api-note-2"`) {
+		t.Fatalf("two notes should get two names:\n%s", text)
+	}
+	mustOp(t, dir, Op{Op: OpRemoveNote, Name: "api-note"})
+	if text := read(t, filepath.Join(dir, res2.File)); strings.Contains(text, `note "api-note" `) || !strings.Contains(text, "second") {
+		t.Errorf("after removing api-note:\n%s", text)
+	}
+}
+
+func TestOpRefusals(t *testing.T) {
+	dir := demoCopy(t)
+	for _, op := range []Op{
+		{Op: OpUnplace, Key: "external.github"},                              // hand-written, has no synced place
+		{Op: OpTitle, Key: "service.nope", Title: "x"},                       // not on the map
+		{Op: OpRemoveConnection, Name: "no-such-connection"},                 // nothing to remove
+		{Op: OpConnect, Key: "service.api", To: "service.web", Kind: "smtp"}, // not a connection kind
+		{Op: "upsert_block"},
+	} {
+		if _, _, err := DoOp(dir, op); err == nil {
+			t.Errorf("%+v was accepted", op)
+		}
+	}
+}
+
+func TestUniqueName(t *testing.T) {
+	taken := map[string]bool{"api": true, "api-2": true}
+	if got := uniqueName("api", taken); got != "api-3" {
+		t.Errorf("uniqueName = %q, want api-3", got)
+	}
+	if got := uniqueName("_x", nil); got != "x" {
+		t.Errorf("uniqueName(_x) = %q", got)
+	}
+}
