@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/catchmeif404/infrawalk/internal/space"
 	"github.com/catchmeif404/infrawalk/internal/validate"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -51,6 +52,21 @@ func newValidateCmd() *cobra.Command {
 					}
 				}
 				err = validate.WriteText(out, res, width, color)
+				// Work spaces are maps of their own; check them too.
+				for _, s := range space.List(abs) {
+					sdir, _ := space.Path(abs, s.Name)
+					sres := validate.Run(sdir)
+					if len(sres.Diags) == 0 {
+						continue
+					}
+					fmt.Fprintf(out, "\nWork space %s/%s:\n", space.Dir, s.Name)
+					if err = validate.WriteText(out, sres, width, color); err != nil {
+						break
+					}
+					if sres.Diags.HasErrors() {
+						res.Diags = append(res.Diags, sres.Diags...)
+					}
+				}
 			default:
 				return fmt.Errorf("unknown --format %q (use %s)", format, formatNames())
 			}
