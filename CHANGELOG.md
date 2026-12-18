@@ -31,6 +31,8 @@ First version.
   the MCP tools (title, system, place, unplace, note, connect, remove, move in a target), only on a loopback address,
   with a token per run, Host and Origin checks, a 64 KB limit and a file version check (409 when files changed).
   On loopback the server refuses other Host headers for reads too.
+- Edits (viewer and MCP) change only the block they touch: the rest of the file keeps its bytes instead of being
+  realigned, so `git diff` shows the edit alone.
 - Viewer edit mode, stage 4 (plans): **+ Plan** creates a target from a title; in a target, dragging writes a `move`,
   a selected box offers to add a resource or box, the + draws a connection inside the plan, a resource can be removed
   in the plan, and the panel summarises the plan (added, removed, moved, with old → new box) with a button per change
