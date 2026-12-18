@@ -222,6 +222,7 @@ AWS 액세스 키 ID 전체(`AKIA…`/`ASIA…`), 40자 시크릿 형태, 개인
 - 시크릿은 이름만, 키 ID는 앞 8자까지만 기록합니다.
 - 목록 수집(2026-12-16): 깊게 읽지 않는 나머지 리소스는 Resource Explorer(리전 기본 보기가 있을 때, 전부) 또는 태그 API(태그 붙은 것만)로 목록만 읽습니다. Lambda는 `function`, SQS는 `queue`, DynamoDB는 `database`, 나머지는 `resource`로 계정 상자에 둡니다. 스냅샷·로그 그룹·태스크 정의 같은 잡음과 이미 깊게 읽은 종류는 뺍니다.
 - 설정에서 연결 찾기(2026-12-16): Lambda(VPC 위치·환경 변수·트리거), API Gateway 연동, CloudFront 원본을 깊게 읽고, ECS·Lambda 환경 변수 값이 알려진 리소스(큐 URL·테이블·버킷 이름·DB/캐시/ALB 호스트·ARN)와 맞으면 연결로 둡니다(`via = "env"`, 근거는 변수 이름만). 이미 같은 두 리소스 사이 연결이 있으면 근거만 덧붙입니다. 찾은 후보는 모든 리소스를 읽은 뒤(목록 수집 포함) 한 번에 맞춥니다.
+- 부분 수집(2026-12-18): 한 공급자에서 일부(권한 없는 제품·리전)를 못 읽으면 나머지는 쓰고, 못 읽은 목록을 `observed/<계정>.sync.iw`의 `sync_status "<source>" { type, account, skipped }`로 남깁니다. 사람 파일에 쓰면 오류, observed에 있으면 `validate` 경고(Incomplete sync), 뷰어 띠·계정 배지·패널, MCP `overview.incomplete_sources`. 전부 읽은 sync는 이 파일을 만들지 않아 예전 파일이 지워집니다. 값이 바뀌지 않는 한 파일 내용도 같아서 git diff를 어지럽히지 않습니다(시각은 적지 않음).
 - 위치와 연결은 사람이나 AI(MCP)가 적습니다. 사람 파일이 `id`로 연결한 리소스에 부모 속성을 적으면 sync가 찾은 부모보다 우선합니다.
 
 ## 7. CLI

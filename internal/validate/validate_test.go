@@ -53,10 +53,11 @@ func TestGolden(t *testing.T) {
 	}
 }
 
-// TestDemoExample keeps the shipped example valid and warning-free.
+// TestDemoExample keeps the shipped example valid. Its only warning is the
+// incomplete Cloudflare sync it shows on purpose.
 func TestDemoExample(t *testing.T) {
 	res := Run(filepath.Join("..", "..", "examples", "demo"))
-	if len(res.Diags) > 0 {
+	if len(res.Diags) != 1 || res.Diags[0].Summary != "Incomplete sync" || len(res.Model.Gaps) != 1 {
 		var buf bytes.Buffer
 		_ = WriteText(&buf, res, goldenWide, false)
 		t.Fatalf("demo example has diagnostics:\n%s", buf.String())

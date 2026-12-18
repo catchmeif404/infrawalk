@@ -131,7 +131,12 @@ clusters and services, load balancers and their rules, RDS, ElastiCache, S3, Rou
 CloudFront and the IAM roles services use. It infers connections from what AWS configuration states:
 security group references, NAT IPs, load balancer rules, DNS records, Lambda triggers, API Gateway
 integrations, CloudFront origins, and **environment variables** of ECS tasks and Lambda functions whose value is a
-known queue URL, table, bucket, endpoint or ARN (the variable name is the evidence; values are never written). Secrets are recorded by name only. IAM policy, OIDC setup and what sync can see:
+known queue URL, table, bucket, endpoint or ARN (the variable name is the evidence; values are never written). Secrets are recorded by name only.
+
+When a source cannot read part of an account (a missing permission, an HTTP 403), sync still writes the rest and
+records what it skipped in `observed/<account>.sync.iw` (`sync_status`). `validate` warns about it, the viewer shows a
+banner and an "incomplete" badge on the account, and MCP `overview` lists it, so a partial map never looks complete.
+The next sync that reads everything removes the file. IAM policy, OIDC setup and what sync can see:
 [`docs/aws`](docs/aws/README.md).
 
 Every other resource in the account is **listed** too (Lambda, SQS, DynamoDB, CloudFront, API Gateway, ECR, ...):

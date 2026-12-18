@@ -16,6 +16,8 @@ First version.
   place them, and a parent written by hand wins over the synced one.
 - Connections from AWS configuration: Lambda (VPC placement, triggers), API Gateway integrations, CloudFront origins,
   and ECS/Lambda environment variables whose values name a known resource (evidence is the variable name only).
+- Partial syncs are visible: what a source skipped is written as `sync_status` in `observed/<account>.sync.iw`;
+  `validate` warns, the viewer shows a banner and an "incomplete" badge, MCP `overview` lists it.
 - MCP prompt `complete_map` and the `listed_only` filter: an AI names, places and connects the resources sync only
   listed, from application config, IaC and docs, and notes what it could not settle. Demo app in `examples/demo/app`.
 - Collector plugins: executables named `infrawalk-plugin-<type>` read `source "<type>"` blocks (protocol and rules
