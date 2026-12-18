@@ -6,6 +6,7 @@
       "Effect": "Allow",
       "Action": [
         "cloudfront:ListDistributions",
+        "ec2:DescribeInstances",
         "ec2:DescribeNatGateways",
         "ec2:DescribeRouteTables",
         "ec2:DescribeSecurityGroups",
@@ -19,6 +20,7 @@
         "elasticache:DescribeCacheClusters",
         "elasticache:DescribeCacheSubnetGroups",
         "elasticache:DescribeReplicationGroups",
+        "elasticache:DescribeServerlessCaches",
         "elasticloadbalancing:DescribeListeners",
         "elasticloadbalancing:DescribeLoadBalancers",
         "elasticloadbalancing:DescribeRules",

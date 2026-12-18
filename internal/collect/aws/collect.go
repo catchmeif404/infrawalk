@@ -150,6 +150,7 @@ func (c *collector) region(ctx context.Context, rc RegionalClients) {
 	r := rc.Region
 	if rc.EC2 != nil {
 		c.network(ctx, r, rc.EC2)
+		c.instances(ctx, r, rc.EC2)
 	}
 	if rc.ECS != nil {
 		c.containers(ctx, r, rc.ECS)

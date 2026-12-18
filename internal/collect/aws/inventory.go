@@ -51,6 +51,7 @@ var noiseTypes = []string{
 	"elasticloadbalancing:targetgroup", "elasticloadbalancing:listener", "elasticloadbalancing:listener-rule",
 	"rds:snapshot", "rds:cluster-snapshot", "rds:pg", "rds:cluster-pg", "rds:subgrp", "rds:og",
 	"elasticache:parametergroup", "elasticache:subnetgroup", "elasticache:snapshot", "elasticache:user",
+	"elasticbeanstalk:configurationtemplate", "elasticbeanstalk:platform",
 	"logs:log-group", "cloudwatch:alarm", "cloudwatch:dashboard", "backup:recovery-point",
 	"iam", "kms", "ssm", "acm", "cloudtrail", "config", "events:rule", "tag", "resource-explorer-2",
 }
@@ -79,7 +80,7 @@ func (c *collector) inventory(ctx context.Context, regions []RegionalClients) {
 	}
 	if len(taggedOnly) > 0 {
 		c.warnings = append(c.warnings, fmt.Sprintf(
-			"Resource Explorer has no default view in %s: only resources with tags are listed there. Turn on Resource Explorer to list every resource.",
+			"untagged resources in %s: Resource Explorer has no default view, so only resources with tags are listed (turn on Resource Explorer to list every resource)",
 			strings.Join(taggedOnly, ", ")))
 	}
 

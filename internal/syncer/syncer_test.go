@@ -41,4 +41,3 @@ func TestStatusFileComesAndGoes(t *testing.T) {
 		t.Errorf("a complete sync must remove the status file (err %v)", err)
 	}
 }
-
