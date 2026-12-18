@@ -90,6 +90,8 @@ export interface Document {
   targets: Scene[];
   /** Work spaces (docs/SPACES.md). */
   spaces?: Scene[];
+  /** Box kind → resource kinds that can be put in it; '' needs no box. */
+  placement?: Record<string, string[]>;
   systems: System[] | null;
   errors: string[];
   warnings: number;

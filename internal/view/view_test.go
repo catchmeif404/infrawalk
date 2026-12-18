@@ -135,3 +135,21 @@ func TestHealthOf(t *testing.T) {
 		}
 	}
 }
+
+func TestPlacement(t *testing.T) {
+	p := view.Placement()
+	has := func(box, kind string) bool {
+		for _, k := range p[box] {
+			if k == kind {
+				return true
+			}
+		}
+		return false
+	}
+	if !has("vpc", "cluster") || has("account", "cluster") || has("", "cluster") {
+		t.Errorf("a cluster sits only in a VPC: %v", p)
+	}
+	if !has("cluster", "service") || !has("", "account") || !has("account", "bucket") {
+		t.Errorf("placement misses common cases: %v", p)
+	}
+}
