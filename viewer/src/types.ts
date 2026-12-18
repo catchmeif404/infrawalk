@@ -64,7 +64,20 @@ export interface Edge {
   change?: Change;
 }
 
-export interface Scene { name: string; title: string; boxes: Box[]; nodes: Node[]; edges: Edge[] }
+export interface Scene {
+  name: string;
+  title: string;
+  boxes: Box[];
+  nodes: Node[];
+  edges: Edge[];
+  /** 'space' for a work space (docs/SPACES.md). */
+  kind?: string;
+  description?: string;
+  /** The space's marks compare it with the current map. */
+  compared?: boolean;
+  /** The space's own validation errors. */
+  errors?: string[];
+}
 
 export interface System { name: string; title: string; color: string }
 
@@ -75,6 +88,8 @@ export interface Document {
   title: string;
   current: Scene;
   targets: Scene[];
+  /** Work spaces (docs/SPACES.md). */
+  spaces?: Scene[];
   systems: System[] | null;
   errors: string[];
   warnings: number;
