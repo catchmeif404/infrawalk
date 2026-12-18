@@ -1,6 +1,7 @@
 package view_test
 
 import (
+	"github.com/catchmeif404/infrawalk/internal/testutil"
 	"path/filepath"
 	"testing"
 
@@ -69,7 +70,8 @@ func TestCurrentPlacement(t *testing.T) {
 }
 
 func TestTargetScene(t *testing.T) {
-	doc := demo(t)
+	res := validate.Run(testutil.Demo(t))
+	doc := view.Build("demo", res.Model)
 	if len(doc.Targets) != 1 {
 		t.Fatalf("want 1 target, got %d", len(doc.Targets))
 	}

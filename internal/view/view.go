@@ -154,14 +154,24 @@ type Edge struct {
 	Change   Change `json:"change,omitempty"`
 }
 
-// Scene is one state to draw: the current state or one target.
+// Scene is one state to draw: the current state, a target or a work space.
 type Scene struct {
 	Name  string `json:"name"`
 	Title string `json:"title"`
 	Boxes []Box  `json:"boxes"`
 	Nodes []Node `json:"nodes"`
 	Edges []Edge `json:"edges"`
+	// Kind is SceneSpace for a work space (docs/SPACES.md); empty otherwise.
+	Kind        string `json:"kind,omitempty"`
+	Description string `json:"description,omitempty"`
+	// Compared is true when Change marks compare the space with the current map.
+	Compared bool `json:"compared,omitempty"`
+	// Errors are the space's own validation errors.
+	Errors []string `json:"errors,omitempty"`
 }
+
+// SceneSpace is the Kind of a work space scene.
+const SceneSpace = "space"
 
 // System is a named group, for the legend.
 type System struct {
@@ -172,9 +182,11 @@ type System struct {
 
 // Document is everything the viewer loads.
 type Document struct {
-	Title    string   `json:"title"`
-	Current  Scene    `json:"current"`
-	Targets  []Scene  `json:"targets"`
+	Title   string  `json:"title"`
+	Current Scene   `json:"current"`
+	Targets []Scene `json:"targets"`
+	// Spaces are the work spaces in spaces/ (docs/SPACES.md).
+	Spaces   []Scene  `json:"spaces"`
 	Systems  []System `json:"systems"`
 	Errors   []string `json:"errors"`
 	Warnings int      `json:"warnings"`
@@ -212,7 +224,7 @@ const CurrentSceneName = "current"
 
 // Build makes the document for m.
 func Build(title string, m model.Model) Document {
-	doc := Document{Title: title, Errors: []string{}, Targets: []Scene{}, Gaps: []Gap{}}
+	doc := Document{Title: title, Errors: []string{}, Targets: []Scene{}, Spaces: []Scene{}, Gaps: []Gap{}}
 	for _, g := range m.Gaps {
 		gap := Gap{Source: g.Source, Type: g.Type, Skipped: g.Skipped}
 		if g.HasAccount {

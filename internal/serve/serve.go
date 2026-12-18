@@ -29,6 +29,7 @@ import (
 	"github.com/catchmeif404/infrawalk/internal/edit"
 
 	"github.com/catchmeif404/infrawalk/internal/lang"
+	"github.com/catchmeif404/infrawalk/internal/space"
 	"github.com/catchmeif404/infrawalk/internal/validate"
 	"github.com/catchmeif404/infrawalk/internal/view"
 	"github.com/hashicorp/hcl/v2"
@@ -57,6 +58,13 @@ const QueryToken = "token"
 
 // OpUndo puts back the files the last edit of this run changed.
 const OpUndo edit.OpKind = "undo"
+
+// Work space edits (docs/SPACES.md), handled here rather than in package edit.
+const (
+	OpNewSpace    edit.OpKind = "new_space"
+	OpSpaceTitle  edit.OpKind = "space_title"
+	OpDeleteSpace edit.OpKind = "delete_space"
+)
 
 // maxUndo is how many edits of one run can be undone.
 const maxUndo = 50
@@ -206,6 +214,10 @@ type change struct {
 // map the page was showing.
 type editRequest struct {
 	Version string `json:"version"`
+	// Space makes the edit in spaces/<Space>/ instead of the current map.
+	Space string `json:"space"`
+	// From is how new_space starts: current, empty or target:<name>.
+	From string `json:"from"`
 	edit.Op
 }
 
@@ -264,7 +276,7 @@ func (e *editor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		e.undoLast(w)
 		return
 	}
-	res, u, err := edit.DoOp(e.dir, req.Op)
+	res, u, err := e.do(req)
 	if err != nil {
 		status := http.StatusUnprocessableEntity
 		switch {
@@ -282,7 +294,40 @@ func (e *editor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			e.undo = e.undo[1:]
 		}
 	}
-	e.reply(w, edit.Describe(res, u), res)
+	message := edit.Describe(res, u)
+	if req.Op.Op == OpNewSpace || req.Op.Op == OpSpaceTitle || req.Op.Op == OpDeleteSpace {
+		message = res.File
+		res.File = ""
+	}
+	e.reply(w, message, res)
+}
+
+// do runs one edit: a work space edit, or an edit in the current map or in a
+// space's folder.
+func (e *editor) do(req editRequest) (edit.Result, edit.Upsert, error) {
+	switch req.Op.Op {
+	case OpNewSpace:
+		info, err := space.Create(e.dir, req.Op.Title, req.From)
+		return edit.Result{File: "created space " + info.Name}, edit.Upsert{}, err
+	case OpSpaceTitle:
+		err := space.Rename(e.dir, req.Space, req.Op.Title)
+		return edit.Result{File: "renamed space " + req.Space}, edit.Upsert{}, err
+	case OpDeleteSpace:
+		err := space.Delete(e.dir, req.Space)
+		return edit.Result{File: "deleted space " + req.Space}, edit.Upsert{}, err
+	}
+	dir := e.dir
+	if req.Space != "" {
+		d, err := space.Path(e.dir, req.Space)
+		if err != nil {
+			return edit.Result{}, edit.Upsert{}, err
+		}
+		if _, err := os.Stat(d); err != nil {
+			return edit.Result{}, edit.Upsert{}, fmt.Errorf("no space %q", req.Space)
+		}
+		dir = d
+	}
+	return edit.DoOp(dir, req.Op)
 }
 
 func (e *editor) reply(w http.ResponseWriter, message string, res edit.Result) {
@@ -309,8 +354,16 @@ func (e *editor) undoLast(w http.ResponseWriter) {
 		var err error
 		if before == nil {
 			err = os.Remove(path)
+			// A space folder left empty by the undo goes too.
+			if parent := filepath.Dir(path); err == nil && filepath.Dir(parent) == filepath.Join(e.dir, space.Dir) {
+				if rest, _ := os.ReadDir(parent); len(rest) == 0 {
+					_ = os.Remove(parent)
+				}
+			}
 		} else {
-			err = os.WriteFile(path, before, 0o644)
+			if err = os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
+				err = os.WriteFile(path, before, 0o644)
+			}
 		}
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, errorResponse{Error: err.Error(), Version: Version(e.dir)})
@@ -337,19 +390,30 @@ func (e *editor) changed() []string {
 	return out
 }
 
-// handWritten reads the map files directly in dir (not observed ones).
+// handWritten reads the hand-written map files: those directly in dir and
+// those of every work space, keyed by their path relative to dir.
 func handWritten(dir string) map[string][]byte {
 	out := map[string][]byte{}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return out
-	}
-	for _, en := range entries {
-		if en.IsDir() || !lang.IsMapFile(en.Name()) {
-			continue
+	read := func(rel string) {
+		entries, err := os.ReadDir(filepath.Join(dir, rel))
+		if err != nil {
+			return
 		}
-		if b, err := os.ReadFile(filepath.Join(dir, en.Name())); err == nil {
-			out[en.Name()] = b
+		for _, en := range entries {
+			if en.IsDir() || !lang.IsMapFile(en.Name()) {
+				continue
+			}
+			if b, err := os.ReadFile(filepath.Join(dir, rel, en.Name())); err == nil {
+				out[filepath.Join(rel, en.Name())] = b
+			}
+		}
+	}
+	read("")
+	if spaces, err := os.ReadDir(filepath.Join(dir, space.Dir)); err == nil {
+		for _, sp := range spaces {
+			if sp.IsDir() {
+				read(filepath.Join(space.Dir, sp.Name()))
+			}
 		}
 	}
 	return out
@@ -385,7 +449,22 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // listed in the document instead of failing, so the page can show them.
 func Scene(dir string) view.Document {
 	res := validate.Run(dir)
-	doc := view.Build(filepath.Base(dir), res.Model)
+	title := filepath.Base(dir)
+	if res.Config != nil && res.Config.Title != "" {
+		title = res.Config.Title
+	}
+	doc := view.Build(title, res.Model)
+	for _, info := range space.List(dir) {
+		sdir, _ := space.Path(dir, info.Name)
+		sres := validate.Run(sdir)
+		meta := view.SpaceMeta{Name: info.Name, Title: info.Title, Description: info.Description, Compare: info.BasedOnCurrent}
+		for _, d := range sres.Diags {
+			if d.Severity == hcl.DiagError {
+				meta.Errors = append(meta.Errors, diagLine(sdir, d))
+			}
+		}
+		doc.Spaces = append(doc.Spaces, view.BuildSpace(meta, res.Model, sres.Model))
+	}
 	for _, d := range res.Diags {
 		switch d.Severity {
 		case hcl.DiagError:
@@ -469,6 +548,9 @@ func mapFiles(dir string) []string {
 	add(dir)
 	cfg, _ := lang.Load(dir)
 	add(filepath.Join(dir, cfg.ObservedDir))
+	for _, s := range space.List(dir) {
+		add(filepath.Join(dir, space.Dir, s.Name))
+	}
 	sort.Strings(out)
 	return out
 }
@@ -493,6 +575,14 @@ func Fingerprint(dir string) string {
 	add(dir)
 	cfg, _ := lang.Load(dir)
 	add(filepath.Join(dir, cfg.ObservedDir))
+	if spaces, err := os.ReadDir(filepath.Join(dir, space.Dir)); err == nil {
+		for _, e := range spaces {
+			if e.IsDir() {
+				parts = append(parts, "space|"+e.Name())
+				add(filepath.Join(dir, space.Dir, e.Name()))
+			}
+		}
+	}
 	sort.Strings(parts)
 	return strings.Join(parts, "\n")
 }
