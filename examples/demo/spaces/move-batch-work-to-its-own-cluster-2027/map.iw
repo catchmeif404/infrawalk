@@ -1,0 +1,654 @@
+# Copied from the current map. The id of each block links it to the resource sync read.
+
+external "github" {
+  title    = "GitHub Actions"
+  provider = "GitHub"
+}
+
+connection "edge-to-origin" {
+  from = "cloudflare:0123456789abcdef0123456789abcdef:worker/demo-edge-api"
+  to   = "arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/app/demo-alb/0f1e2d3c4b5a6978"
+  kind = "http"
+  via  = "manual"
+  note = "Signs requests with ORIGIN_SHARED_KEY; the ALB only accepts Cloudflare IPs."
+}
+
+connection "deploy-api" {
+  from = external.github
+  to   = service.api
+  kind = "deploy"
+  via  = "manual"
+  note = "Deploys on v* tags through a role assumed with GitHub OIDC."
+}
+
+system "store" {
+  title = "Store"
+  color = "#2F6BEB"
+}
+
+system "platform" {
+  title = "Platform"
+  color = "#94A3B8"
+}
+
+vpc "main" {
+  id      = "vpc-0a1b2c3d4e5f60718"
+  title   = "Main VPC"
+  system  = system.platform
+  cidr    = "10.20.0.0/16"
+  region  = "ap-northeast-2"
+  account = "111122223333"
+}
+
+cluster "core" {
+  id     = "arn:aws:ecs:ap-northeast-2:111122223333:cluster/demo-core"
+  title  = "Core cluster"
+  system = system.platform
+  engine = "ecs"
+  vpc    = "vpc-0a1b2c3d4e5f60718"
+}
+
+service "api" {
+  id              = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
+  title           = "Store API"
+  system          = system.store
+  image           = "111122223333.dkr.ecr.ap-northeast-2.amazonaws.com/demo-api:1.4.2"
+  desired         = 2
+  task_role       = "demo-api-task"
+  execution_role  = "demo-ecs-execution"
+  secrets         = ["demo/api/database-url"]
+  subnets         = ["subnet-0bb2222222222222b"]
+  security_groups = ["sg-0a20000000000000b"]
+  cluster         = "arn:aws:ecs:ap-northeast-2:111122223333:cluster/demo-core"
+}
+
+service "web" {
+  id              = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-web"
+  title           = "Store web"
+  system          = system.store
+  image           = "111122223333.dkr.ecr.ap-northeast-2.amazonaws.com/demo-web:2.0.1"
+  desired         = 2
+  execution_role  = "demo-ecs-execution"
+  subnets         = ["subnet-0bb2222222222222b"]
+  security_groups = ["sg-0a20000000000000b"]
+  cluster         = "arn:aws:ecs:ap-northeast-2:111122223333:cluster/demo-core"
+}
+
+service "worker" {
+  id              = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-worker"
+  title           = "Order worker"
+  system          = system.store
+  image           = "111122223333.dkr.ecr.ap-northeast-2.amazonaws.com/demo-worker:1.4.2"
+  desired         = 1
+  task_role       = "demo-worker-task"
+  execution_role  = "demo-ecs-execution"
+  secrets         = ["demo/api/database-url"]
+  subnets         = ["subnet-0bb2222222222222b"]
+  security_groups = ["sg-0a20000000000000b"]
+  cluster         = cluster.batch
+}
+
+database "main" {
+  id              = "arn:aws:rds:ap-northeast-2:111122223333:db:demo-main"
+  title           = "Orders DB"
+  system          = system.store
+  engine          = "postgres"
+  version         = "16.4"
+  class           = "db.t4g.medium"
+  public          = false
+  subnets         = ["subnet-0bb2222222222222b"]
+  security_groups = ["sg-0a30000000000000c"]
+  vpc             = "vpc-0a1b2c3d4e5f60718"
+}
+
+bucket "assets" {
+  id                    = "arn:aws:s3:::demo-assets-111122223333"
+  title                 = "Product images"
+  system                = system.store
+  region                = "ap-northeast-2"
+  public_access_blocked = true
+  account               = "111122223333"
+}
+
+connection "api-to-assets" {
+  from = service.api
+  to   = bucket.assets
+  kind = "s3"
+  via  = "manual"
+  note = "Uploads use pre-signed URLs issued by the API."
+}
+
+note "api-payments" {
+  on   = service.api
+  text = "Payment callbacks arrive only on /payments/callback; the provider's IPs are allowed at the ALB."
+}
+
+note "db-backups" {
+  on   = database.main
+  text = "Automated backups are kept 7 days. Restore drills run once a quarter."
+}
+
+project "reviews" {
+  id       = "supabase:project/abcdefghijklmnopqrst"
+  title    = "Reviews backend"
+  system   = system.store
+  platform = "supabase"
+  region   = "ap-northeast-2"
+  status   = "ACTIVE_HEALTHY"
+  url      = "https://abcdefghijklmnopqrst.supabase.co"
+  account  = "supabase:org/demoorg"
+}
+
+connection "api-to-reviews" {
+  from = service.api
+  to   = "supabase:project/abcdefghijklmnopqrst/database"
+  kind = "sql"
+  via  = "manual"
+  note = "Reads approved reviews through a read-only database role."
+}
+
+connection "api-to-search" {
+  from = service.api
+  to   = "railway:project/prj-0001/service/svc-search"
+  kind = "http"
+  via  = "manual"
+  note = "Calls search-api over HTTPS with a shared key."
+}
+
+function "thumbs" {
+  id              = "arn:aws:lambda:ap-northeast-2:111122223333:function:demo-thumbs"
+  title           = "Thumbnail maker"
+  system          = system.store
+  platform        = "aws-lambda"
+  runtime         = "nodejs22.x"
+  task_role       = "demo-thumbs"
+  subnets         = ["subnet-0bb2222222222222b"]
+  security_groups = ["sg-0a20000000000000b"]
+  vpc             = "vpc-0a1b2c3d4e5f60718"
+}
+
+queue "orders" {
+  id       = "arn:aws:sqs:ap-northeast-2:111122223333:demo-orders"
+  title    = "Order queue"
+  system   = system.store
+  platform = "sqs"
+  account  = "111122223333"
+}
+
+connection "worker_reads_orders" {
+  from = queue.orders
+  to   = service.worker
+  kind = "queue"
+  via  = "manual"
+  note = "The worker polls the queue (store-worker README); its task definition has no queue variable."
+}
+
+subnet "demo-public-a" {
+  id       = "subnet-0aa1111111111111a"
+  title    = "demo-public-a"
+  cidr     = "10.20.0.0/24"
+  az       = "ap-northeast-2a"
+  internet = true
+  vpc      = "vpc-0a1b2c3d4e5f60718"
+}
+
+subnet "demo-private-a" {
+  id       = "subnet-0bb2222222222222b"
+  title    = "demo-private-a"
+  cidr     = "10.20.10.0/24"
+  az       = "ap-northeast-2a"
+  internet = false
+  nat      = "nat-0c3c3c3c3c3c3c3c3"
+  vpc      = "vpc-0a1b2c3d4e5f60718"
+}
+
+nat "demo-nat-a" {
+  id         = "nat-0c3c3c3c3c3c3c3c3"
+  title      = "demo-nat-a"
+  public_ips = ["203.0.113.10"]
+  subnet     = "subnet-0aa1111111111111a"
+}
+
+security_group "demo-alb" {
+  id          = "sg-0a10000000000000a"
+  title       = "demo-alb"
+  description = "Load balancer"
+  vpc         = "vpc-0a1b2c3d4e5f60718"
+  inbound {
+    cidr     = "0.0.0.0/0"
+    ports    = "443"
+    protocol = "tcp"
+  }
+}
+
+security_group "demo-app" {
+  id          = "sg-0a20000000000000b"
+  title       = "demo-app"
+  description = "ECS services"
+  vpc         = "vpc-0a1b2c3d4e5f60718"
+  inbound {
+    from     = "sg-0a10000000000000a"
+    ports    = "8080"
+    protocol = "tcp"
+  }
+}
+
+security_group "demo-data" {
+  id          = "sg-0a30000000000000c"
+  title       = "demo-data"
+  description = "Databases and caches"
+  vpc         = "vpc-0a1b2c3d4e5f60718"
+  inbound {
+    from     = "sg-0a20000000000000b"
+    ports    = "5432"
+    protocol = "tcp"
+  }
+  inbound {
+    from     = "sg-0a20000000000000b"
+    ports    = "6379"
+    protocol = "tcp"
+  }
+}
+
+load_balancer "demo-alb" {
+  id              = "arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/app/demo-alb/0f1e2d3c4b5a6978"
+  title           = "demo-alb"
+  scheme          = "internet-facing"
+  dns_name        = "demo-alb-123456789.ap-northeast-2.elb.amazonaws.com"
+  subnets         = ["subnet-0aa1111111111111a"]
+  security_groups = ["sg-0a10000000000000a"]
+  vpc             = "vpc-0a1b2c3d4e5f60718"
+  listener {
+    port     = 443
+    protocol = "HTTPS"
+    rule {
+      forward  = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
+      host     = "api.demo.example"
+      priority = 10
+    }
+    rule {
+      forward  = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-web"
+      host     = "www.demo.example"
+      priority = 20
+    }
+  }
+}
+
+connection "0f1e2d3c4b5a6978_to_demo_api" {
+  from     = "arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/app/demo-alb/0f1e2d3c4b5a6978"
+  to       = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
+  kind     = "http"
+  via      = "alb_rule"
+  evidence = "listener 443, host api.demo.example"
+}
+
+connection "0f1e2d3c4b5a6978_to_demo_web" {
+  from     = "arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/app/demo-alb/0f1e2d3c4b5a6978"
+  to       = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-web"
+  kind     = "http"
+  via      = "alb_rule"
+  evidence = "listener 443, host www.demo.example"
+}
+
+connection "demo_api_to_demo_main" {
+  from     = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
+  to       = "arn:aws:rds:ap-northeast-2:111122223333:db:demo-main"
+  kind     = "sql"
+  via      = "security_group"
+  evidence = "sg-0a30000000000000c allows tcp 5432 from sg-0a20000000000000b"
+}
+
+connection "demo_worker_to_demo_main" {
+  from     = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-worker"
+  to       = "arn:aws:rds:ap-northeast-2:111122223333:db:demo-main"
+  kind     = "sql"
+  via      = "security_group"
+  evidence = "sg-0a30000000000000c allows tcp 5432 from sg-0a20000000000000b"
+}
+
+resource "demo-store" {
+  id      = "arn:aws:apigateway:ap-northeast-2::/restapis/a1b2c3d4e5"
+  title   = "demo-store"
+  type    = "apigateway:restapis"
+  region  = "ap-northeast-2"
+  account = "111122223333"
+}
+
+database "demo-carts" {
+  id       = "arn:aws:dynamodb:ap-northeast-2:111122223333:table/demo-carts"
+  title    = "demo-carts"
+  platform = "dynamodb"
+  engine   = "dynamodb"
+  account  = "111122223333"
+}
+
+resource "demo-api" {
+  id      = "arn:aws:ecr:ap-northeast-2:111122223333:repository/demo-api"
+  title   = "demo-api"
+  type    = "ecr:repository"
+  region  = "ap-northeast-2"
+  account = "111122223333"
+}
+
+connection "demo_api_to_demo_orders" {
+  from     = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
+  to       = "arn:aws:sqs:ap-northeast-2:111122223333:demo-orders"
+  kind     = "queue"
+  via      = "env"
+  evidence = "variable ORDERS_QUEUE_URL (task definition demo-api:7)"
+}
+
+connection "demo_api_to_demo_carts" {
+  from     = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
+  to       = "arn:aws:dynamodb:ap-northeast-2:111122223333:table/demo-carts"
+  kind     = "kv"
+  via      = "env"
+  evidence = "variable CARTS_TABLE (task definition demo-api:7)"
+}
+
+connection "demo_thumbs_to_demo_assets_111122223333" {
+  from     = "arn:aws:lambda:ap-northeast-2:111122223333:function:demo-thumbs"
+  to       = "arn:aws:s3:::demo-assets-111122223333"
+  kind     = "s3"
+  via      = "env"
+  evidence = "variable IMAGES_BUCKET (Lambda demo-thumbs)"
+}
+
+connection "a1b2c3d4e5_to_demo_thumbs" {
+  from     = "arn:aws:apigateway:ap-northeast-2::/restapis/a1b2c3d4e5"
+  to       = "arn:aws:lambda:ap-northeast-2:111122223333:function:demo-thumbs"
+  kind     = "http"
+  via      = "integration"
+  evidence = "GET /thumbs/{key}"
+}
+
+account "demo-prod" {
+  id      = "111122223333"
+  title   = "demo-prod"
+  alias   = "demo-prod"
+  regions = ["ap-northeast-2"]
+}
+
+dns_record "example" {
+  id        = "Z0DEMO000000000/api.demo.example./A"
+  title     = "api.demo.example"
+  zone      = "demo.example."
+  record    = "api.demo.example."
+  type      = "A"
+  points_to = "arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/app/demo-alb/0f1e2d3c4b5a6978"
+  account   = "111122223333"
+}
+
+role "demo-thumbs" {
+  id         = "arn:aws:iam::111122223333:role/demo-thumbs"
+  title      = "demo-thumbs"
+  trusted_by = ["lambda.amazonaws.com"]
+  account    = "111122223333"
+}
+
+role "demo-api-task" {
+  id         = "arn:aws:iam::111122223333:role/demo-api-task"
+  title      = "demo-api-task"
+  trusted_by = ["ecs-tasks.amazonaws.com"]
+  account    = "111122223333"
+}
+
+role "demo-deploy" {
+  id         = "arn:aws:iam::111122223333:role/demo-deploy"
+  title      = "demo-deploy"
+  trusted_by = ["token.actions.githubusercontent.com"]
+  account    = "111122223333"
+}
+
+connection "a_to_0f1e2d3c4b5a6978" {
+  from     = "Z0DEMO000000000/api.demo.example./A"
+  to       = "arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/app/demo-alb/0f1e2d3c4b5a6978"
+  kind     = "dns"
+  via      = "dns"
+  evidence = "api.demo.example. → demo-alb-123456789.ap-northeast-2.elb.amazonaws.com"
+}
+
+resource "example" {
+  id      = "arn:aws:cloudfront::111122223333:distribution/E2DEMO0000000"
+  title   = "shop.demo.example"
+  type    = "cloudfront:distribution"
+  status  = "deployed"
+  account = "111122223333"
+}
+
+connection "e2demo0000000_to_0f1e2d3c4b5a6978" {
+  from     = "arn:aws:cloudfront::111122223333:distribution/E2DEMO0000000"
+  to       = "arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/app/demo-alb/0f1e2d3c4b5a6978"
+  kind     = "http"
+  via      = "origin"
+  evidence = "origin web"
+}
+
+connection "e2demo0000000_to_demo_assets_111122223333" {
+  from     = "arn:aws:cloudfront::111122223333:distribution/E2DEMO0000000"
+  to       = "arn:aws:s3:::demo-assets-111122223333"
+  kind     = "s3"
+  via      = "origin"
+  evidence = "origin images"
+}
+
+account "demo-edge" {
+  id       = "0123456789abcdef0123456789abcdef"
+  title    = "demo-edge"
+  provider = "cloudflare"
+}
+
+database "demo-edge-cache" {
+  id       = "cloudflare:0123456789abcdef0123456789abcdef:d1/4b1e0000-0000-4000-8000-000000000001"
+  title    = "demo-edge-cache"
+  platform = "d1"
+  engine   = "sqlite"
+  account  = "0123456789abcdef0123456789abcdef"
+}
+
+bucket "demo-media" {
+  id       = "cloudflare:0123456789abcdef0123456789abcdef:r2/demo-media"
+  title    = "demo-media"
+  platform = "r2"
+  region   = "apac"
+  account  = "0123456789abcdef0123456789abcdef"
+}
+
+dns_record "example-cname" {
+  id      = "cloudflare:0123456789abcdef0123456789abcdef:dns/demo.example/rec1"
+  title   = "edge.demo.example CNAME"
+  zone    = "demo.example"
+  record  = "edge.demo.example"
+  type    = "CNAME"
+  value   = "demo-edge-api.demo-edge.workers.dev"
+  account = "0123456789abcdef0123456789abcdef"
+}
+
+dns_record "example-cname-2" {
+  id      = "cloudflare:0123456789abcdef0123456789abcdef:dns/demo.example/rec4"
+  title   = "www.demo.example CNAME"
+  zone    = "demo.example"
+  record  = "www.demo.example"
+  type    = "CNAME"
+  value   = "demo-site.pages.dev"
+  account = "0123456789abcdef0123456789abcdef"
+}
+
+dns_record "example-cname-3" {
+  id      = "cloudflare:0123456789abcdef0123456789abcdef:dns/demo.example/rec5"
+  title   = "search.demo.example CNAME"
+  zone    = "demo.example"
+  record  = "search.demo.example"
+  type    = "CNAME"
+  value   = "search-demo.up.railway.app"
+  account = "0123456789abcdef0123456789abcdef"
+}
+
+function "demo-site" {
+  id       = "cloudflare:0123456789abcdef0123456789abcdef:pages/demo-site"
+  title    = "demo-site"
+  platform = "cloudflare-pages"
+  url      = "https://demo-site.pages.dev"
+  routes   = ["www.demo.example"]
+  account  = "0123456789abcdef0123456789abcdef"
+}
+
+function "demo-edge-api" {
+  id       = "cloudflare:0123456789abcdef0123456789abcdef:worker/demo-edge-api"
+  title    = "demo-edge-api"
+  platform = "cloudflare-workers"
+  routes   = ["edge.demo.example/*"]
+  secrets  = ["ORIGIN_SHARED_KEY"]
+  account  = "0123456789abcdef0123456789abcdef"
+}
+
+kv "demo-flags" {
+  id       = "cloudflare:0123456789abcdef0123456789abcdef:kv/kv1"
+  title    = "demo-flags"
+  platform = "workers-kv"
+  account  = "0123456789abcdef0123456789abcdef"
+}
+
+connection "demo_edge_api_to_4b1e0000_0000_4000_8000_000000000001" {
+  from     = "cloudflare:0123456789abcdef0123456789abcdef:worker/demo-edge-api"
+  to       = "cloudflare:0123456789abcdef0123456789abcdef:d1/4b1e0000-0000-4000-8000-000000000001"
+  kind     = "sql"
+  via      = "binding"
+  evidence = "binding DB"
+}
+
+connection "demo_edge_api_to_kv1" {
+  from     = "cloudflare:0123456789abcdef0123456789abcdef:worker/demo-edge-api"
+  to       = "cloudflare:0123456789abcdef0123456789abcdef:kv/kv1"
+  kind     = "kv"
+  via      = "binding"
+  evidence = "binding FLAGS"
+}
+
+connection "demo_edge_api_to_demo_media" {
+  from     = "cloudflare:0123456789abcdef0123456789abcdef:worker/demo-edge-api"
+  to       = "cloudflare:0123456789abcdef0123456789abcdef:r2/demo-media"
+  kind     = "storage"
+  via      = "binding"
+  evidence = "binding MEDIA"
+}
+
+connection "rec1_to_demo_edge_api" {
+  from     = "cloudflare:0123456789abcdef0123456789abcdef:dns/demo.example/rec1"
+  to       = "cloudflare:0123456789abcdef0123456789abcdef:worker/demo-edge-api"
+  kind     = "http"
+  via      = "route"
+  evidence = "route edge.demo.example/*"
+}
+
+connection "rec4_to_demo_site" {
+  from     = "cloudflare:0123456789abcdef0123456789abcdef:dns/demo.example/rec4"
+  to       = "cloudflare:0123456789abcdef0123456789abcdef:pages/demo-site"
+  kind     = "http"
+  via      = "route"
+  evidence = "custom domain www.demo.example"
+}
+
+account "demo-apps" {
+  id       = "railway:workspace/ws-0001"
+  title    = "demo-apps"
+  provider = "railway"
+}
+
+project "demo-search" {
+  id       = "railway:project/prj-0001"
+  title    = "demo-search"
+  tags     = { "environment" = "production" }
+  platform = "railway"
+  account  = "railway:workspace/ws-0001"
+}
+
+service "search-api" {
+  id       = "railway:project/prj-0001/service/svc-search"
+  title    = "search-api"
+  platform = "railway"
+  image    = "github.com/demo/search-api"
+  region   = "asia-southeast1"
+  status   = "success"
+  routes   = ["search-demo.up.railway.app"]
+  desired  = 1
+  project  = "railway:project/prj-0001"
+}
+
+database "postgres" {
+  id       = "railway:project/prj-0001/service/svc-pg"
+  title    = "Postgres"
+  platform = "railway"
+  engine   = "postgres"
+  project  = "railway:project/prj-0001"
+}
+
+account "demo-data" {
+  id       = "supabase:org/demoorg"
+  title    = "demo-data"
+  provider = "supabase"
+}
+
+database "postgres-2" {
+  id       = "supabase:project/abcdefghijklmnopqrst/database"
+  title    = "Postgres"
+  platform = "supabase-postgres"
+  engine   = "postgres"
+  version  = "15.8.1"
+  project  = "supabase:project/abcdefghijklmnopqrst"
+}
+
+bucket "avatars" {
+  id                    = "supabase:project/abcdefghijklmnopqrst/bucket/avatars"
+  title                 = "avatars"
+  platform              = "supabase-storage"
+  public_access_blocked = false
+  project               = "supabase:project/abcdefghijklmnopqrst"
+}
+
+bucket "review-photos" {
+  id                    = "supabase:project/abcdefghijklmnopqrst/bucket/review-photos"
+  title                 = "review-photos"
+  platform              = "supabase-storage"
+  public_access_blocked = true
+  project               = "supabase:project/abcdefghijklmnopqrst"
+}
+
+function "moderate-review" {
+  id       = "supabase:project/abcdefghijklmnopqrst/function/moderate-review"
+  title    = "moderate-review"
+  platform = "supabase-edge-functions"
+  runtime  = "deno"
+  status   = "ACTIVE"
+  url      = "https://abcdefghijklmnopqrst.supabase.co/functions/v1/moderate-review"
+  project  = "supabase:project/abcdefghijklmnopqrst"
+}
+
+function "weekly-digest" {
+  id       = "supabase:project/abcdefghijklmnopqrst/function/weekly-digest"
+  title    = "weekly-digest"
+  platform = "supabase-edge-functions"
+  runtime  = "deno"
+  status   = "ACTIVE"
+  url      = "https://abcdefghijklmnopqrst.supabase.co/functions/v1/weekly-digest"
+  project  = "supabase:project/abcdefghijklmnopqrst"
+}
+
+cluster "batch" {
+  title  = "Batch cluster"
+  engine = "ecs"
+  vpc    = vpc.main
+}
+
+cache "sessions-v2" {
+  title     = "Session cache (Valkey)"
+  engine    = "valkey"
+  node_type = "cache.t4g.small"
+  vpc       = vpc.main
+}
+
+connection "api-to-sessions-v2" {
+  from = service.api
+  to   = cache.sessions-v2
+  kind = "cache"
+}

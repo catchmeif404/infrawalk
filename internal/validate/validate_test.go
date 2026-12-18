@@ -63,8 +63,18 @@ func TestDemoExample(t *testing.T) {
 		t.Fatalf("demo example has diagnostics:\n%s", buf.String())
 	}
 	c := res.Model.Count()
-	if c.Merged == 0 || c.Observed == 0 || c.Declared == 0 || c.Targets != 1 {
-		t.Fatalf("demo example should cover merged, observed-only, hand-written nodes and one target; got %+v", c)
+	if c.Merged == 0 || c.Observed == 0 || c.Declared == 0 {
+		t.Fatalf("demo example should cover merged, observed-only and hand-written nodes; got %+v", c)
+	}
+	// Its work space (the old target) is valid too.
+	spaces, _ := filepath.Glob(filepath.Join("..", "..", "examples", "demo", "spaces", "*"))
+	if len(spaces) == 0 {
+		t.Fatal("demo example has no work space")
+	}
+	for _, dir := range spaces {
+		if sres := Run(dir); sres.Diags.HasErrors() || len(sres.Model.Nodes) == 0 {
+			t.Errorf("demo space %s: %v", filepath.Base(dir), sres.Diags)
+		}
 	}
 }
 

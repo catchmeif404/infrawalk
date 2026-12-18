@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"github.com/catchmeif404/infrawalk/internal/testutil"
 	"io"
 	"io/fs"
 	"net"
@@ -27,26 +28,7 @@ var fakeAccessKey = "AKIA" + "ABCDEFGHIJKLMNOP"
 // copyDemo copies examples/demo to a temporary directory.
 func copyDemo(t *testing.T) string {
 	t.Helper()
-	src := filepath.Join("..", "..", "examples", "demo")
-	dst := t.TempDir()
-	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(src, path)
-		if d.IsDir() {
-			return os.MkdirAll(filepath.Join(dst, rel), 0o755)
-		}
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(filepath.Join(dst, rel), b, 0o644)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return dst
+	return testutil.Demo(t)
 }
 
 // editServer serves a copy of the demo in edit mode on a loopback port, with
@@ -328,4 +310,66 @@ func TestEditNeedsLoopback(t *testing.T) {
 	if _, err := Handler(t.TempDir(), Options{Edit: true}); err == nil {
 		t.Error("edit mode without a token was accepted")
 	}
+}
+
+type spaceBody struct {
+	Version string `json:"version"`
+	Space   string `json:"space,omitempty"`
+	From    string `json:"from,omitempty"`
+	edit.Op
+}
+
+func TestSpacesOverTheAPI(t *testing.T) {
+	srv, dir := editServer(t)
+	version := getScene(t, srv).Version
+	send := func(b spaceBody, want int) map[string]any {
+		t.Helper()
+		b.Version = version
+		status, body := post(t, srv, b, nil)
+		if status != want {
+			t.Fatalf("%s: status %d, want %d: %v", b.Op.Op, status, want, body)
+		}
+		if v, _ := body["version"].(string); v != "" {
+			version = v
+		}
+		return body
+	}
+	body := send(spaceBody{From: "current", Op: edit.Op{Op: OpNewSpace, Title: "Cost cut"}}, http.StatusOK)
+	if body["message"] != "created space cost-cut" {
+		t.Fatalf("new space: %v", body)
+	}
+	doc := getScene(t, srv)
+	if len(doc.Spaces) != 1 || doc.Spaces[0].Name != "cost-cut" || !doc.Spaces[0].Compared || len(doc.Spaces[0].Nodes) == 0 {
+		t.Fatalf("scene spaces: %+v", doc.Spaces)
+	}
+	// An edit in the space changes the space's files, not the map's.
+	storeBefore, _ := os.ReadFile(filepath.Join(dir, "store.iw"))
+	send(spaceBody{Space: "cost-cut", Op: edit.Op{Op: edit.OpRemoveResource, Key: "service.web"}}, http.StatusOK)
+	if after, _ := os.ReadFile(filepath.Join(dir, "store.iw")); string(after) != string(storeBefore) {
+		t.Error("an edit in a space changed the current map")
+	}
+	removed := 0
+	for _, n := range getScene(t, srv).Spaces[0].Nodes {
+		if n.Change == view.ChangeRemoved {
+			removed++
+		}
+	}
+	if removed != 1 {
+		t.Errorf("the space shows %d removed resources, want 1", removed)
+	}
+	send(spaceBody{Space: "cost-cut", Op: edit.Op{Op: OpSpaceTitle, Title: "Cheaper"}}, http.StatusOK)
+	if got := getScene(t, srv).Spaces[0].Title; got != "Cheaper" {
+		t.Errorf("space title %q", got)
+	}
+	// Deleting a space can be undone.
+	send(spaceBody{Space: "cost-cut", Op: edit.Op{Op: OpDeleteSpace}}, http.StatusOK)
+	if n := len(getScene(t, srv).Spaces); n != 0 {
+		t.Fatalf("%d spaces after delete", n)
+	}
+	send(spaceBody{Op: edit.Op{Op: OpUndo}}, http.StatusOK)
+	if got := getScene(t, srv).Spaces; len(got) != 1 || got[0].Title != "Cheaper" {
+		t.Errorf("after undoing the delete: %+v", got)
+	}
+	// Names cannot leave the spaces folder.
+	send(spaceBody{Space: "../x", Op: edit.Op{Op: edit.OpTitle, Key: "service.api", Title: "x"}}, http.StatusUnprocessableEntity)
 }

@@ -37,8 +37,8 @@ func TestSceneAndAssets(t *testing.T) {
 	if err := json.NewDecoder(res.Body).Decode(&doc); err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.Current.Nodes) == 0 || len(doc.Targets) != 1 || len(doc.Errors) != 0 {
-		t.Fatalf("unexpected document: %d nodes, %d targets, errors %v", len(doc.Current.Nodes), len(doc.Targets), doc.Errors)
+	if len(doc.Current.Nodes) == 0 || len(doc.Spaces) != 1 || len(doc.Errors) != 0 || len(doc.Spaces[0].Errors) != 0 {
+		t.Fatalf("unexpected document: %d nodes, %d spaces, errors %v", len(doc.Current.Nodes), len(doc.Spaces), doc.Errors)
 	}
 	if res.Header.Get("Content-Security-Policy") == "" {
 		t.Error("missing Content-Security-Policy")

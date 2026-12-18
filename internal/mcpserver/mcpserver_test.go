@@ -3,6 +3,8 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"github.com/catchmeif404/infrawalk/internal/space"
+	"github.com/catchmeif404/infrawalk/internal/testutil"
 	"io"
 	"os"
 	"path/filepath"
@@ -17,26 +19,7 @@ const albARN = "arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbal
 // copyDemo copies examples/demo so edits do not touch the repository.
 func copyDemo(t *testing.T) string {
 	t.Helper()
-	src := filepath.Join("..", "..", "examples", "demo")
-	dst := t.TempDir()
-	err := filepath.WalkDir(src, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(src, path)
-		if d.IsDir() {
-			return os.MkdirAll(filepath.Join(dst, rel), 0o755)
-		}
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(filepath.Join(dst, rel), b, 0o644)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return dst
+	return testutil.Demo(t)
 }
 
 func connect(t *testing.T, dir string) *mcp.ClientSession {
@@ -217,5 +200,39 @@ func TestEditTools(t *testing.T) {
 	_, res = call[EditOutput](t, cs, "remove_block", map[string]any{"block_type": "note", "labels": []string{"edge-tls"}})
 	if res.IsError {
 		t.Fatalf("remove_block: %s", text(res))
+	}
+}
+
+func TestSpaceTools(t *testing.T) {
+	dir := copyDemo(t)
+	cs := connect(t, dir)
+	info, res := call[space.Info](t, cs, "new_space", map[string]any{"title": "Cost cut"})
+	if res.IsError || info.Name != "cost-cut" || !info.BasedOnCurrent {
+		t.Fatalf("new_space: %s %+v", text(res), info)
+	}
+	list, _ := call[SpacesOutput](t, cs, "list_spaces", map[string]any{})
+	if len(list.Spaces) != 1 {
+		t.Fatalf("list_spaces: %+v", list)
+	}
+	storeBefore, _ := os.ReadFile(filepath.Join(dir, "store.iw"))
+	_, res = call[EditOutput](t, cs, "upsert_block", map[string]any{"space": "cost-cut", "block_type": "cluster", "labels": []string{"batch"},
+		"set": map[string]string{"title": `"Batch"`, "vpc": "vpc.main"}})
+	if res.IsError {
+		t.Fatalf("upsert_block in a space: %s", text(res))
+	}
+	_, res = call[EditOutput](t, cs, "add_note", map[string]any{"space": "cost-cut", "name": "why", "on": "cluster.batch", "text": "Cheaper spot capacity."})
+	if res.IsError {
+		t.Fatalf("add_note in a space: %s", text(res))
+	}
+	if after, _ := os.ReadFile(filepath.Join(dir, "store.iw")); string(after) != string(storeBefore) {
+		t.Error("an edit in a space changed the current map")
+	}
+	spaceMap, _ := os.ReadFile(filepath.Join(dir, "spaces", "cost-cut", "annotations.iw"))
+	if !strings.Contains(string(spaceMap), `cluster "batch"`) {
+		t.Errorf("space file:\n%s", spaceMap)
+	}
+	_, res = call[EditOutput](t, cs, "add_note", map[string]any{"space": "../x", "name": "n", "on": "service.api", "text": "x"})
+	if !res.IsError {
+		t.Error("a space name outside spaces/ was accepted")
 	}
 }
