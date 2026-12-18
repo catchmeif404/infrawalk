@@ -1,49 +1,64 @@
+/* Tokens (docs/BRAND.md 4): every colour, font and size the page uses. */
 :root {
-  --bg: #f6f7f9;
+  --ink: #1b2430;
+  --ink-soft: #3a4553;
+  --brand: #1b2430;
+  --brand-ink: #ffffff;
+  --brand-muted: #9aa4b2;
+  --bg: #f5f7fa;
   --surface: #ffffff;
-  --surface-2: #f2f4f7;
-  --line: #e3e7ed;
+  --surface-2: #f1f4f8;
+  --line: #e3e7ee;
   --text: #1b2430;
   --muted: #6b7686;
   --accent: #2f6beb;
   --accent-ink: #ffffff;
+  --accent-soft: #eaf1fe;
   --ok: #16a34a;
   --failed: #dc2626;
   --pending: #d97706;
-  --added: #b45309;
+  --added: #ca8a04;
   --removed: #dc2626;
-  --moved: #0369a1;
-  --label-bg: rgba(255, 255, 255, .92);
-  --label-shadow: 0 1px 2px rgba(16, 24, 40, .08), 0 1px 3px rgba(16, 24, 40, .06);
-  --note-bg: #f4f7ff;
-  font-family: Inter, "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  --moved: #2f6beb;
+  --label-bg: rgba(255, 255, 255, .96);
+  --label-line: rgba(27, 36, 48, .10);
+  --label-shadow: 0 1px 2px rgba(27, 36, 48, .08);
+  --note-bg: #eaf1fe;
+  --font-ui: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, -apple-system, sans-serif;
+  --font-display: "Outfit", "Noto Sans KR", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  font-family: var(--font-ui);
   color: var(--text);
   background: var(--bg);
 }
 
 :root[data-theme="dark"] {
-  --bg: #0d1117;
-  --surface: #121821;
-  --surface-2: #18202b;
-  --line: #243041;
-  --text: #dbe4ee;
-  --muted: #8a9aad;
-  --accent: #4f8cff;
+  --ink: #e6ebf2;
+  --ink-soft: #b8c2cf;
+  --bg: #0f1620;
+  --surface: #151e2a;
+  --surface-2: #1b2430;
+  --line: #263243;
+  --text: #e6ebf2;
+  --muted: #7f8c9d;
+  --accent: #5b8cff;
+  --accent-soft: #1a2a4a;
   --ok: #4ade80;
   --failed: #f87171;
   --pending: #fbbf24;
-  --added: #fbbf24;
+  --added: #facc15;
   --removed: #f87171;
-  --moved: #38bdf8;
-  --label-bg: rgba(18, 24, 33, .9);
-  --label-shadow: 0 1px 3px rgba(0, 0, 0, .4);
-  --note-bg: #182234;
+  --moved: #5b8cff;
+  --label-bg: rgba(21, 30, 42, .94);
+  --label-line: rgba(230, 235, 242, .10);
+  --label-shadow: 0 1px 3px rgba(0, 0, 0, .45);
+  --note-bg: #1a2a4a;
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 button, input, select { font: inherit; color: inherit; }
-code, .mono { font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; font-size: 12px; }
+code, .mono { font-family: var(--font-mono); font-size: 12px; }
 
 #bar {
   height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 16px;
@@ -306,3 +321,56 @@ body.editing #bar { box-shadow: inset 0 -3px 0 var(--accent); }
 .addform { display: grid; grid-template-columns: 1fr; gap: 6px; }
 .addform select, .addform input { width: 100%; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 13px; outline: none; }
 .addform .btn { justify-self: start; }
+
+
+/* ── brand (docs/BRAND.md 6) ───────────────────────────────────────────── */
+body { -webkit-font-smoothing: antialiased; }
+#bar { background: var(--brand); color: var(--brand-ink); border-bottom: 0; height: 52px; }
+#bar .mark { display: inline-flex; align-items: center; gap: 8px; flex: none; text-decoration: none; color: inherit; }
+#bar .mark svg { display: block; }
+#bar .mark span { font-family: var(--font-display); font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
+#bar .sep { width: 1px; height: 20px; background: rgba(255, 255, 255, .16); flex: none; }
+#title { font-family: var(--font-display); font-weight: 600; font-size: 14px; color: var(--brand-ink); }
+#crumbs, #crumbs button { color: var(--brand-muted); }
+#crumbs button:hover { background: rgba(255, 255, 255, .08); color: var(--brand-ink); }
+#crumbs button:last-child { color: var(--brand-ink); }
+#scenes { background: rgba(255, 255, 255, .08); }
+#scenes button { color: var(--brand-muted); }
+#scenes button[aria-pressed="true"] { background: var(--brand-ink); color: var(--brand); box-shadow: none; }
+#scenes .newplan { color: #8fb0ff; }
+#search { background: rgba(255, 255, 255, .08); color: var(--brand-ink); border-color: transparent; }
+#search::placeholder { color: var(--brand-muted); }
+#search:focus { background: rgba(255, 255, 255, .14); border-color: var(--accent); }
+#theme, #lang { background: transparent; border-color: rgba(255, 255, 255, .18); color: var(--brand-ink); }
+#theme:hover, #lang:hover { background: rgba(255, 255, 255, .08); }
+#editbtn { background: transparent; border-color: rgba(255, 255, 255, .18); color: var(--brand-ink); }
+#editbtn:hover { background: rgba(255, 255, 255, .08); }
+#editbtn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+#editinfo { color: #8fb0ff; }
+#changed { border-color: #8fb0ff; color: #8fb0ff; }
+body.editing #bar { box-shadow: inset 0 -3px 0 var(--accent); }
+
+/* warnings: one quiet line under the bar instead of a banner */
+#errors, #errors.warn { background: var(--surface); color: var(--text); border-bottom: 1px solid var(--line); border-left: 3px solid var(--pending);
+  padding: 6px 14px; font-size: 12px; max-height: 64px; }
+#errors:not(.warn) { border-left-color: var(--failed); }
+#errors b { font-weight: 600; }
+#errors ul { display: inline; margin: 0; padding: 0; list-style: none; }
+#errors li { display: inline; margin-left: 8px; color: var(--muted); }
+#errors .link { color: var(--accent); text-decoration: none; }
+
+/* labels on the map */
+.bl, .nl { border: 1px solid var(--label-line); }
+.bl { font-family: var(--font-display); font-size: 12px; padding: 2px 8px 2px 2px; border-radius: 7px; gap: 7px; }
+.bl .k { font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); padding: 2px 6px; border-radius: 5px; }
+.bl b { font-weight: 600; color: var(--text); }
+.bl .n { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.nl { font-size: 11px; color: var(--text); }
+.nl .ty { font-family: var(--font-mono); font-size: 9px; letter-spacing: .05em; }
+#hint { font-family: var(--font-mono); font-size: 11px; }
+
+/* panel */
+#panel h2 { font-family: var(--font-display); font-weight: 650; letter-spacing: -.01em; }
+#panel h3 { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .08em; font-weight: 600; }
+#panel .cnt, .pstats { font-variant-numeric: tabular-nums; }

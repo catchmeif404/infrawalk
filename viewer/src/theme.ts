@@ -22,75 +22,85 @@ export interface Theme {
   sun: number;
 }
 
-const nodeColors: Record<string, string> = {
-  service: '#3b82f6',
-  database: '#10b981',
-  cache: '#e11d48',
-  load_balancer: '#8b5cf6',
-  function: '#f97316',
-  bucket: '#eab308',
-  dns_record: '#06b6d4',
-  nat: '#64748b',
-  role: '#d946ef',
-  kv: '#14b8a6',
-  queue: '#84cc16',
-  external: '#94a3b8',
-  resource: '#64748b',
-  instance: '#1e40af',
-  subnet: '#cbd5e1',
+// One palette for resources and connections (docs/BRAND.md 4.3): ten hues of
+// matched lightness, so a resource and its connections share a colour and no
+// hue shouts over the others. Boxes stay neutral; colour belongs to content.
+const PALETTE_LIGHT = {
+  blue: '#2f6beb', teal: '#0e9f8e', rose: '#e0445e', amber: '#d98b06', violet: '#7c5cfa',
+  orange: '#ea6a1a', lime: '#5e9e1e', cyan: '#0b8fb3', slate: '#64748b', magenta: '#c0399a',
+};
+const PALETTE_DARK: typeof PALETTE_LIGHT = {
+  blue: '#5b8cff', teal: '#2dd4bf', rose: '#fb7185', amber: '#fbbf24', violet: '#a78bfa',
+  orange: '#fb923c', lime: '#a3e635', cyan: '#22d3ee', slate: '#94a3b8', magenta: '#e879f9',
 };
 
-const edgeColors: Record<string, string> = {
-  http: '#3b82f6', sql: '#10b981', cache: '#e11d48', s3: '#eab308', storage: '#eab308', kv: '#14b8a6',
-  queue: '#84cc16', dns: '#06b6d4', deploy: '#d946ef', network_allow: '#ef4444', other: '#94a3b8',
-};
+function nodes(p: typeof PALETTE_LIGHT, subnet: string): Record<string, string> {
+  return {
+    service: p.blue, instance: p.blue, database: p.teal, kv: p.teal, cache: p.rose, bucket: p.amber,
+    load_balancer: p.violet, function: p.orange, queue: p.lime, dns_record: p.cyan, role: p.magenta,
+    nat: p.slate, external: p.slate, resource: p.slate, subnet,
+  };
+}
 
+function edges(p: typeof PALETTE_LIGHT): Record<string, string> {
+  return {
+    http: p.blue, sql: p.teal, kv: p.teal, cache: p.rose, s3: p.amber, storage: p.amber, queue: p.lime,
+    dns: p.cyan, deploy: p.magenta, network_allow: p.slate, other: p.slate,
+  };
+}
+
+// Boxes are a neutral staircase (docs/BRAND.md 4.2): the kind is told by the
+// label's tag, not by a colour.
 export const LIGHT: Theme = {
   name: 'light',
-  background: '#f6f7f9',
-  grid: '#e5e8ee',
-  gridMajor: '#d6dae2',
-  plinth: '#e2e6ec',
-  trim: '#f8fafc',
+  background: '#f5f7fa',
+  grid: '#edf0f4',
+  gridMajor: '#e6e9ef',
+  plinth: '#e3e8ef',
+  trim: '#ffffff',
   box: {
-    account: { fill: '#eef2ff', edge: '#6366f1', opacity: 0.9, wall: 0 },
-    project: { fill: '#e6f7ef', edge: '#059669', opacity: 0.92, wall: 0 },
-    vpc: { fill: '#e8f4fd', edge: '#0284c7', opacity: 0.9, wall: 2.0 },
-    public: { fill: '#e7f8ec', edge: '#16a34a', opacity: 0.92, wall: 0 },
-    private: { fill: '#f1edfd', edge: '#7c3aed', opacity: 0.92, wall: 0 },
-    cluster: { fill: '#fdf4e3', edge: '#d97706', opacity: 0.95, wall: 0 },
-    global: { fill: '#f1f3f6', edge: '#64748b', opacity: 0.92, wall: 0 },
-    outside: { fill: '#f3f2f0', edge: '#78716c', opacity: 0.92, wall: 0 },
+    account: { fill: '#ffffff', edge: '#1b2430', opacity: 0.96, wall: 0 },
+    project: { fill: '#f3f6fb', edge: '#2f6beb', opacity: 0.96, wall: 0 },
+    vpc: { fill: '#f3f6fb', edge: '#2f6beb', opacity: 0.94, wall: 1.6 },
+    public: { fill: '#f7f9fc', edge: '#9aa4b2', opacity: 0.96, wall: 0 },
+    private: { fill: '#eef2f7', edge: '#9aa4b2', opacity: 0.96, wall: 0 },
+    cluster: { fill: '#ffffff', edge: '#3a4553', opacity: 0.98, wall: 0 },
+    global: { fill: '#f1f3f6', edge: '#c9d0da', opacity: 0.96, wall: 0 },
+    outside: { fill: '#f1f3f6', edge: '#c9d0da', opacity: 0.96, wall: 0 },
   },
-  node: nodeColors,
-  edge: edgeColors,
-  health: { ok: '#22c55e', failed: '#ef4444', pending: '#f59e0b' },
-  change: { added: '#f59e0b', removed: '#ef4444', moved: '#0ea5e9' },
+  node: nodes(PALETTE_LIGHT, '#cbd3de'),
+  edge: edges(PALETTE_LIGHT),
+  health: { ok: '#16a34a', failed: '#dc2626', pending: '#d97706' },
+  change: { added: '#ca8a04', removed: '#dc2626', moved: '#2f6beb' },
   hemiSky: '#ffffff',
-  hemiGround: '#c7ccd6',
-  sun: 2.2,
+  hemiGround: '#cdd4de',
+  sun: 2.1,
 };
 
 export const DARK: Theme = {
   ...LIGHT,
   name: 'dark',
-  background: '#0d1117',
-  grid: '#161c25',
-  gridMajor: '#1f2733',
-  plinth: '#2a3341',
-  trim: '#dbe4ee',
+  background: '#0f1620',
+  grid: '#141c27',
+  gridMajor: '#182230',
+  plinth: '#263243',
+  trim: '#e6ebf2',
   box: {
-    account: { fill: '#151b2e', edge: '#818cf8', opacity: 0.9, wall: 0 },
-    project: { fill: '#0f241c', edge: '#34d399', opacity: 0.92, wall: 0 },
-    vpc: { fill: '#0f2233', edge: '#38bdf8', opacity: 0.9, wall: 2.0 },
-    public: { fill: '#0f2618', edge: '#4ade80', opacity: 0.92, wall: 0 },
-    private: { fill: '#1c1730', edge: '#a78bfa', opacity: 0.92, wall: 0 },
-    cluster: { fill: '#2a2111', edge: '#fbbf24', opacity: 0.95, wall: 0 },
-    global: { fill: '#1a1f27', edge: '#94a3b8', opacity: 0.92, wall: 0 },
-    outside: { fill: '#1d1d1f', edge: '#a8a29e', opacity: 0.92, wall: 0 },
+    account: { fill: '#151e2a', edge: '#8796aa', opacity: 0.95, wall: 0 },
+    project: { fill: '#172235', edge: '#5b8cff', opacity: 0.95, wall: 0 },
+    vpc: { fill: '#172235', edge: '#5b8cff', opacity: 0.93, wall: 1.6 },
+    public: { fill: '#18212d', edge: '#556275', opacity: 0.95, wall: 0 },
+    private: { fill: '#141c27', edge: '#556275', opacity: 0.95, wall: 0 },
+    cluster: { fill: '#1b2430', edge: '#9aa4b2', opacity: 0.97, wall: 0 },
+    global: { fill: '#121a24', edge: '#3a4657', opacity: 0.95, wall: 0 },
+    outside: { fill: '#121a24', edge: '#3a4657', opacity: 0.95, wall: 0 },
   },
+  node: nodes(PALETTE_DARK, '#3a4657'),
+  edge: edges(PALETTE_DARK),
+  health: { ok: '#4ade80', failed: '#f87171', pending: '#fbbf24' },
+  change: { added: '#facc15', removed: '#f87171', moved: '#5b8cff' },
   hemiSky: '#dbe4ff',
-  hemiGround: '#1e2430',
+  hemiGround: '#1b2430',
   sun: 1.6,
 };
 
