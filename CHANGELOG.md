@@ -31,6 +31,9 @@ First version.
   the MCP tools (title, system, place, unplace, note, connect, remove, move in a target), only on a loopback address,
   with a token per run, Host and Origin checks, a 64 KB limit and a file version check (409 when files changed).
   On loopback the server refuses other Host headers for reads too.
+- Viewer edit mode, stage 3: drag the + above a selected resource onto another resource, pick the kind and add the
+  evidence to write a connection (`via = "manual"`); hand-written connections get a remove button in the panel. New
+  blocks list `from`, `to`, `kind`, `via` first (MCP `connect` too).
 - Viewer edit mode (docs/EDIT.md, stage 2) with `serve --edit`: an Edit button (`E`), name and system fields and notes
   in the panel, drag a resource onto a box to place it, a "saved to <file>" notice with undo (⌘Z, server-side, refused
   if the file changed since), and the list of hand-written files changed in this run. The token moves from the

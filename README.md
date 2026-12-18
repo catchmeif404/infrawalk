@@ -215,8 +215,9 @@ infrawalk serve examples/demo   # http://127.0.0.1:4310
 - The page reloads when files change, and it is read-only: the server accepts only `GET`. English and Korean.
 - `infrawalk serve --edit` (loopback only; open the printed address, which carries a token) lets you edit on the
   page: press **Edit** (`E`), rename a resource, pick its system, add or remove notes, drag a resource onto a box to
-  move it there, and undo with ⌘Z. Only hand-written `*.iw` files change, never observed files or the cloud; review
-  them with `git diff`. Drawing connections and plans comes next (docs/EDIT.md).
+  move it there, drag the + above a selected resource onto another to connect them (pick the kind, add the evidence),
+  remove hand-written connections, and undo with ⌘Z. Only hand-written `*.iw` files change, never observed files or
+  the cloud; review them with `git diff`. Drawing plans comes next (docs/EDIT.md).
 
 ## Let an AI complete the map (MCP)
 
