@@ -10,7 +10,8 @@ const API_EDIT = './api/edit';
 
 /** The edits the server knows (internal/edit.OpKind, plus undo). */
 export type OpKind = 'title' | 'system' | 'place' | 'unplace' | 'note' | 'remove_note' | 'connect' | 'remove_connection' | 'move'
-  | 'new_target' | 'plan_remove' | 'plan_add' | 'plan_undo' | 'undo';
+  | 'new_target' | 'plan_remove' | 'plan_add' | 'plan_undo' | 'add' | 'remove_resource'
+  | 'new_space' | 'space_title' | 'delete_space' | 'undo';
 
 /** One edit; which fields count depends on op (see internal/edit.Op). */
 export interface EditOp {
@@ -25,6 +26,10 @@ export interface EditOp {
   kind?: string;
   note?: string;
   target?: string;
+  /** The work space the edit is made in; '' for the current map. */
+  space?: string;
+  /** How new_space starts: current, empty or target:<name>. */
+  from?: string;
 }
 
 /** The server's answer to an edit. */

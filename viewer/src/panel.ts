@@ -28,6 +28,8 @@ export interface PanelContext {
   editing: boolean;
   /** Edit mode is on but a target is shown. */
   editingTarget: boolean;
+  /** Edit mode is on and a work space is shown. */
+  editingSpace: boolean;
 }
 
 // Most rows listed in one section before "and N more".
@@ -137,7 +139,8 @@ function attention(ctx: PanelContext, boxId: string): string {
     const more = failed.length > ATTENTION_LIMIT ? ` ${esc(tr.more(failed.length - ATTENTION_LIMIT))}` : '';
     rows.push(`<li><span class="dot bad"></span><b>${esc(tr.checkFailed(failed.length))}</b> ${names}${more}</li>`);
   }
-  const gaps = (ctx.doc.gaps ?? []).filter(g => !boxId || (g.account && (g.account === boxId || ctx.inside(g.account, boxId) || ctx.ancestors(boxId).includes(g.account))));
+  // A work space is drawn, not synced: the current map's sync gaps do not apply.
+  const gaps = ctx.scene.kind === 'space' ? [] : (ctx.doc.gaps ?? []).filter(g => !boxId || (g.account && (g.account === boxId || ctx.inside(g.account, boxId) || ctx.ancestors(boxId).includes(g.account))));
   for (const g of gaps) {
     const where = g.account ? link(ctx, g.account, `${g.type} “${g.source}”`) : esc(`${g.type} “${g.source}”`);
     rows.push(`<li><span class="dot warn"></span><b>${esc(tr.checkGap)}</b> ${where}<small>${esc(g.skipped.join(' · '))}</small></li>`);
@@ -339,7 +342,8 @@ function middle(s: string): string {
 // taken back out of the plan.
 function planSummary(ctx: PanelContext): string {
   const tr = t();
-  if (ctx.scene.name === ctx.doc.current.name) return '';
+  if (ctx.scene.name === ctx.doc.current.name && ctx.scene.kind !== 'space') return '';
+  if (ctx.scene.kind === 'space' && !ctx.scene.compared) return '';
   type Row = { change: string; key: string; kind: string; title: string; extra: string };
   const rows: Row[] = [];
   const before = new Map(ctx.doc.current.nodes.map(n => [n.key, n.box]));
@@ -357,29 +361,47 @@ function planSummary(ctx: PanelContext): string {
   const count = (c: string) => rows.filter(r => r.change === c).length;
   const list = rows.map(r => {
     const name = r.key.startsWith('connection.') ? esc(r.title) : link(ctx, r.key, r.title);
-    const undo = ctx.editingTarget ? `<button class="x" data-edit="plan_undo" data-key="${esc(r.key)}" title="${esc(tr.planUndo)}" aria-label="${esc(tr.planUndo)}">×</button>` : '';
+    const undo = ctx.editingTarget && !r.key.startsWith('removed:') ? `<button class="x" data-edit="plan_undo" data-key="${esc(r.key)}" title="${esc(tr.planUndo)}" aria-label="${esc(tr.planUndo)}">×</button>` : '';
     return `<li><span class="dot ${esc(r.change)}"></span>${chip(r.kind, 'kind')}${name}${undo}${r.extra ? `<small>${r.extra}</small>` : ''}</li>`;
   });
   const body = `<p class="pstats">${esc(tr.planCounts(count('added'), count('removed'), count('moved')))}</p>` +
     (list.length ? `<ul class="rows plan">${list.join('')}</ul>` : `<p class="muted">${esc(tr.planEmpty)}</p>`);
-  return section(`${tr.plan} · ${esc(ctx.scene.title || ctx.scene.name)}`, body, rows.length, 'plan');
+  const head = ctx.scene.kind === 'space' ? tr.spaceCompared : `${tr.plan} · ${esc(ctx.scene.title || ctx.scene.name)}`;
+  const move = ctx.editingTarget ? `<div class="acts"><button class="btn" data-edit="to_space">${esc(tr.toSpace)}</button></div>` : '';
+  return section(head, body + move, rows.length, 'plan');
 }
 
 // planAddForm offers a new resource or box inside box, in the plan shown.
 const ADD_KINDS = ['service', 'function', 'database', 'cache', 'queue', 'bucket', 'kv', 'load_balancer', 'cluster', 'instance', 'resource'];
-function planAddForm(boxKey: string): string {
+function planAddForm(boxKey: string, op = 'plan_add', title = t().addHere): string {
   const tr = t();
   const options = ADD_KINDS.map(k => `<option value="${k}">${esc(tr.kind[k] ?? k)}</option>`).join('');
-  return section(tr.addHere, `<div class="addform" data-in="${esc(boxKey)}"><select class="add-kind">${options}</select>` +
-    `<input class="add-title" maxlength="200" placeholder="${esc(tr.addTitle)}"><button class="btn" data-edit="plan_add">${esc(tr.create)}</button></div>`);
+  return section(title, `<div class="addform" data-in="${esc(boxKey)}"><select class="add-kind">${options}</select>` +
+    `<input class="add-title" maxlength="200" placeholder="${esc(tr.addTitle)}"><button class="btn" data-edit="${op}">${esc(tr.create)}</button></div>`);
 }
 
 function mapPanel(ctx: PanelContext): string {
   const tr = t();
-  const mode = ctx.editing ? tr.dragHint : ctx.editingTarget ? tr.planHint : ctx.editable ? tr.editHint : tr.readOnlyServe;
-  return `<header class="ph"><h2>${esc(ctx.doc.title || 'infrawalk')}</h2>${stats(ctx, '')}</header>` +
+  const space = ctx.scene.kind === 'space';
+  const mode = ctx.editingSpace ? tr.spaceHint : ctx.editing ? tr.dragHint : ctx.editingTarget ? tr.planHint : ctx.editable ? tr.editHint : tr.readOnlyServe;
+  return spaceHead(ctx) + (space ? `<header class="ph sub">${stats(ctx, '')}</header>` : `<header class="ph"><h2>${esc(ctx.doc.title || 'infrawalk')}</h2>${stats(ctx, '')}</header>`) +
+    (space && !ctx.scene.boxes.length && !ctx.scene.nodes.length && ctx.editingSpace ? planAddForm('', 'add', tr.addInBox) : '') +
     planSummary(ctx) + attention(ctx, '') + boxList(ctx, '') + connectionsByKind(ctx) + legend(ctx) +
     `<p class="muted hint">${tr.pickHint} ${esc(mode)}</p>`;
+}
+
+// spaceHead names the work space shown: its title (a field in edit mode),
+// what it is, and in edit mode a delete button.
+function spaceHead(ctx: PanelContext): string {
+  if (ctx.scene.kind !== 'space') return '';
+  const tr = t();
+  const title = ctx.scene.title || ctx.scene.name;
+  const kind = chip(tr.space, 'kind');
+  const what = `<p class="muted">${esc(ctx.scene.compared ? tr.spaceCompared : tr.spaceBlank)}${ctx.scene.description ? ` · ${esc(ctx.scene.description)}` : ''}</p>`;
+  if (!ctx.editingSpace) return `<header class="ph space"><div class="chips">${kind}</div><h2>${esc(title)}</h2>${what}</header>`;
+  return `<header class="ph space editing"><div class="chips">${kind}</div>` +
+    `<label class="ed"><span>${esc(tr.renameSpace)}</span><input class="ed-title" data-edit="space_title" value="${esc(title)}" maxlength="120"></label>${what}` +
+    `<div class="acts"><button class="btn danger" data-edit="delete_space">${esc(tr.deleteSpace)}</button></div></header>`;
 }
 
 // ── edit mode ───────────────────────────────────────────────────────────────
@@ -415,6 +437,8 @@ function boxPanel(ctx: PanelContext, box: Box): string {
     `<div class="chips">${chips.join('')}</div>${stats(ctx, box.id)}${info ? actions(ctx, info, box.id) : ''}</header>`;
   if (info?.notes?.length) html += section(tr.notes, info.notes.map(n => `<div class="note">${esc(n)}</div>`).join(''));
   if (ctx.editingTarget && info) html += planAddForm(box.id);
+  if (ctx.editingSpace && info && info.change !== 'removed') html += planAddForm(box.id, 'add', t().addInBox);
+  if (ctx.editingSpace && info && info.change !== 'removed') html += section(t().space, `<div class="acts"><button class="btn danger" data-edit="remove_resource">${esc(t().removeResource)}</button></div>`);
   html += attention(ctx, box.id) + boxList(ctx, box.id) + directNodes(ctx, box.id) + connectionsByKind(ctx);
   if (info) html += section(tr.boxInfo, facts(info) + allDetails(info)) + footer(info);
   return html;
@@ -428,9 +452,12 @@ function resourcePanel(ctx: PanelContext, node: Node): string {
   const sys = ctx.doc.systems?.find(s => s.name === info.system);
   if (sys) chips.push(chip(sys.title || sys.name, 'sys', sys.color));
   if (info.change) chips.push(chip(tr.change[info.change], info.change));
-  const head = ctx.editing ? editHead(ctx, info) : `<h2>${esc(info.title)}</h2>`;
-  let html = `<header class="ph${ctx.editing ? ' editing' : ''}">${path(ctx, node.box)}${head}<div class="chips">${chips.join('')}</div>${actions(ctx, info, node.box)}</header>`;
-  if (ctx.editing) html += editNotes(info);
+  const ghost = info.change === 'removed' && ctx.scene.kind === 'space';
+  const editing = ctx.editing && !ghost;
+  const head = editing ? editHead(ctx, info) : `<h2>${esc(info.title)}</h2>`;
+  let html = `<header class="ph${editing ? ' editing' : ''}">${path(ctx, node.box)}${head}<div class="chips">${chips.join('')}</div>${actions(ctx, info, node.box)}</header>`;
+  if (editing) html += editNotes(info);
+  if (editing && ctx.editingSpace) html += section(tr.space, `<div class="acts"><button class="btn danger" data-edit="remove_resource">${esc(tr.removeResource)}</button></div>`);
   if (ctx.editingTarget) {
     const btn = info.change
       ? `<button class="btn" data-edit="plan_undo" data-key="${esc(info.key)}">${esc(tr.planUndo)}</button>`

@@ -26,6 +26,13 @@ import type { Box, Document, Edge, Info, Node, Scene } from './types';
 const API_SCENE = './api/scene';
 const API_EVENTS = './api/events';
 const CURRENT = 'current';
+// A work space scene is named SPACE + its folder name (docs/SPACES.md); any
+// other name but CURRENT is a target.
+const SPACE = 'space:';
+const spaceOf = (name = st.sceneName) => (name.startsWith(SPACE) ? name.slice(SPACE.length) : '');
+const targetOf = (name = st.sceneName) => (name !== CURRENT && !name.startsWith(SPACE) ? name : '');
+// Keys of resources a compared space lacks: drawn, never edited.
+const GHOST = 'removed:';
 const FLY_MS = 450;
 const DIM = 0.14;
 // What is not connected to the selected resource nearly disappears.
@@ -51,6 +58,8 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&a
 
 function scene(): Scene {
   const doc = st.doc!;
+  const sp = spaceOf();
+  if (sp) return doc.spaces?.find(s => s.name === sp) ?? doc.current;
   return doc.targets.find(s => s.name === st.sceneName) ?? doc.current;
 }
 
@@ -562,7 +571,7 @@ function markSelection(sel: string) {
   const tr = t();
   // In edit mode a + above the selected resource starts a new connection.
   const obj = nodeObjs.get(sel);
-  if (ed.on && obj) {
+  if (ed.on && obj && !sel.startsWith(GHOST)) {
     const handle = document.createElement('button');
     handle.type = 'button';
     handle.className = 'connect-handle';
@@ -873,8 +882,9 @@ function renderPanel() {
     nodeColor: kind => theme.node[kind] ?? theme.fallback,
     edgeInView, ancestors, inside, boxKindLabel,
     editable: !!st.doc.editable,
-    editing: ed.on && st.sceneName === CURRENT,
-    editingTarget: ed.on && st.sceneName !== CURRENT,
+    editing: ed.on && !targetOf(),
+    editingTarget: ed.on && !!targetOf(),
+    editingSpace: ed.on && !!spaceOf(),
   });
 }
 
@@ -923,8 +933,10 @@ $('crumbs').addEventListener('click', ev => {
 function renderScenes() {
   const doc = st.doc!;
   const tr = t();
-  const list = [{ name: CURRENT, title: tr.current }, ...doc.targets.map(s => ({ name: s.name, title: `${tr.target}: ${s.title || s.name}` }))];
-  const add = ed.on ? `<button class="newplan" data-newplan>${esc(tr.newPlan)}</button>` : '';
+  const list = [{ name: CURRENT, title: tr.current },
+    ...(doc.spaces ?? []).map(s => ({ name: SPACE + s.name, title: s.title || s.name })),
+    ...doc.targets.map(s => ({ name: s.name, title: `${tr.target}: ${s.title || s.name}` }))];
+  const add = ed.on ? `<button class="newplan" data-newplan>${esc(tr.newSpace)}</button>` : '';
   $('scenes').innerHTML = list.map(s => `<button data-scene="${esc(s.name)}" aria-pressed="${s.name === st.sceneName}">${esc(s.title)}</button>`).join('') + add;
 }
 $('scenes').addEventListener('click', ev => {
@@ -939,6 +951,7 @@ function setScene(name: string) {
   if (st.focus && !boxById(st.focus)) st.focus = '';
   if (st.selected && !infoOf(st.selected)) st.selected = '';
   renderScenes();
+  renderErrors();
   build();
   fly(st.focus, true);
   renderPanel();
@@ -1013,6 +1026,8 @@ function renderErrors() {
   const parts: string[] = [];
   const gaps = doc.gaps ?? [];
   if (doc.errors.length) parts.push(`${tr.errors}${doc.errors.map(e => `<code>${esc(e)}</code>`).join('')}`);
+  const own = spaceOf() ? scene().errors ?? [] : [];
+  if (own.length) parts.push(`${tr.errors}${own.map(e => `<code>${esc(e)}</code>`).join('')}`);
   if (gaps.length) {
     const items = gaps.map(g => `<li>${g.account ? link(g.account, `${g.type} “${g.source}”`) : esc(`${g.type} “${g.source}”`)}: ${esc(g.skipped.join(' · '))}</li>`);
     parts.push(`<b>⚠ ${esc(tr.gapsBanner)}</b><ul>${items.join('')}</ul>`);
@@ -1035,7 +1050,7 @@ document.addEventListener('keydown', ev => {
   else if (ev.key === 'Escape' && st.query) { ev.preventDefault(); clearSearch(); applyFocus(); }
   else if (ev.key === 'Escape' || ev.key === 'Backspace') { ev.preventDefault(); up(); }
   else if (ev.key === 't' || ev.key === 'T') {
-    const names = [CURRENT, ...(st.doc?.targets.map(s => s.name) ?? [])];
+    const names = [CURRENT, ...(st.doc?.spaces ?? []).map(s => SPACE + s.name), ...(st.doc?.targets.map(s => s.name) ?? [])];
     setScene(names[(names.indexOf(st.sceneName) + 1) % names.length]);
   }
 });
@@ -1043,7 +1058,8 @@ document.addEventListener('keydown', ev => {
 // ── address: #scene=…&box=…&sel=… ───────────────────────────────────────────
 function syncHash() {
   const p = new URLSearchParams();
-  if (st.sceneName !== CURRENT) p.set('scene', st.sceneName);
+  if (spaceOf()) p.set('space', spaceOf());
+  else if (st.sceneName !== CURRENT) p.set('scene', st.sceneName);
   if (st.focus) p.set('box', st.focus);
   if (st.selected) p.set('sel', st.selected);
   const next = p.toString();
@@ -1052,7 +1068,8 @@ function syncHash() {
 
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
-  st.sceneName = p.get('scene') ?? CURRENT;
+  const sp = p.get('space');
+  st.sceneName = sp ? SPACE + sp : p.get('scene') ?? CURRENT;
   st.focus = p.get('box') ?? '';
   st.selected = p.get('sel') ?? '';
 }
@@ -1090,7 +1107,8 @@ async function load(first: boolean) {
   document.title = `${st.doc.title} · infrawalk`;
   $('title').textContent = st.doc.title;
   if (first) readHash();
-  if (!st.doc.targets.some(s => s.name === st.sceneName)) st.sceneName = CURRENT;
+  const known = spaceOf() ? (st.doc.spaces ?? []).some(s => s.name === spaceOf()) : st.doc.targets.some(s => s.name === st.sceneName);
+  if (st.sceneName !== CURRENT && !known) st.sceneName = CURRENT;
   if (st.focus && !boxById(st.focus)) st.focus = '';
   if (st.selected && !infoOf(st.selected)) st.selected = '';
   renderChrome();
@@ -1166,6 +1184,8 @@ async function edit(op: EditOp) {
   busy = true;
   const tr = t();
   let reply: EditReply;
+  // Edits in a work space go to its folder; new_space names none.
+  if (op.space === undefined && op.op !== 'new_space' && op.op !== 'undo') op.space = spaceOf();
   try {
     reply = await send(op, ed.version);
   } catch (err) {
@@ -1186,11 +1206,15 @@ async function edit(op: EditOp) {
   ed.undo = reply.undo;
   if (op.key && NAMING.has(op.op) && st.selected === op.key) st.selected = renamedKey(op.key, reply.message);
   renderEditBar();
-  toast(op.op === 'undo' ? tr.undone : tr.saved(reply.file), false, reply.undo > 0);
+  const spaceDone: Record<string, string> = { new_space: tr.spaceCreated, space_title: tr.spaceRenamed, delete_space: tr.spaceDeleted };
+  toast(op.op === 'undo' ? tr.undone : spaceDone[op.op] ?? (reply.file ? tr.saved(reply.file) : reply.message), false, reply.undo > 0);
   await load(false);
-  // A new plan opens right away.
+  // A new plan or space opens right away; a deleted space goes back to the current map.
   const plan = op.op === 'new_target' ? /^created target (\S+) in /.exec(reply.message)?.[1] : undefined;
   if (plan && st.doc?.targets.some(s => s.name === plan)) setScene(plan);
+  const made = op.op === 'new_space' ? /^created space (\S+)$/.exec(reply.message)?.[1] : undefined;
+  if (made && st.doc?.spaces?.some(s => s.name === made)) setScene(SPACE + made);
+  if (op.op === 'delete_space' && spaceOf()) setScene(CURRENT);
   syncHash();
 }
 
@@ -1199,6 +1223,11 @@ $('panel').addEventListener('change', ev => {
   const el = ev.target as HTMLInputElement | HTMLSelectElement;
   const kind = el.dataset.edit;
   const key = st.selected;
+  if (ed.on && kind === 'space_title' && spaceOf()) {
+    const title = el.value.trim();
+    if (title && title !== scene().title) void edit({ op: 'space_title', space: spaceOf(), title });
+    return;
+  }
   if (!ed.on || !key) return;
   if (kind === 'title') {
     const title = el.value.trim();
@@ -1211,7 +1240,26 @@ $('panel').addEventListener('change', ev => {
 $('panel').addEventListener('click', ev => {
   const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-edit]');
   if (!el || !ed.on || el.tagName !== 'BUTTON') return;
-  const plan = st.sceneName !== CURRENT ? st.sceneName : '';
+  const plan = targetOf();
+  const tr = t();
+  switch (el.dataset.edit) {
+    case 'to_space':
+      if (plan) void edit({ op: 'new_space', title: scene().title || plan, from: `target:${plan}` });
+      return;
+    case 'delete_space':
+      if (spaceOf() && confirm(tr.deleteSpaceConfirm(scene().title || spaceOf()))) void edit({ op: 'delete_space', space: spaceOf() });
+      return;
+    case 'add': {
+      const form = el.closest<HTMLElement>('.addform');
+      const title = form?.querySelector<HTMLInputElement>('.add-title')?.value.trim() ?? '';
+      const kind = form?.querySelector<HTMLSelectElement>('.add-kind')?.value ?? '';
+      if (title && kind) void edit({ op: 'add', kind, title, in: form?.dataset.in ?? '' });
+      return;
+    }
+    case 'remove_resource':
+      if (st.selected && confirm(tr.removeResourceConfirm(titleOf(st.selected)))) void edit({ op: 'remove_resource', key: st.selected });
+      return;
+  }
   if (plan && el.dataset.edit === 'plan_undo') { void edit({ op: 'plan_undo', target: plan, key: el.dataset.key ?? '' }); return; }
   if (plan && el.dataset.edit === 'plan_add') {
     const form = el.closest<HTMLElement>('.addform');
@@ -1282,7 +1330,7 @@ function cancelDrag() {
 window.addEventListener('pointerdown', ev => {
   if (ev.target !== renderer.domElement || !ed.on || ev.button !== 0) return;
   const hit = pick(ev);
-  const o = hit.node ? nodeObjs.get(hit.node) : undefined;
+  const o = hit.node && !hit.node.startsWith(GHOST) ? nodeObjs.get(hit.node) : undefined;
   if (!o) return;
   dragging = { key: hit.node!, from: o.group.position.clone(), started: false, target: '', x: ev.clientX, y: ev.clientY };
   controls.enabled = false;
@@ -1320,8 +1368,8 @@ window.addEventListener('pointerup', () => {
   cancelDrag();
   // A click right after a drag must not also select or walk into a box.
   downAt = null;
-  if (drop && st.sceneName === CURRENT) void edit({ op: 'place', key, in: drop });
-  else if (drop) void edit({ op: 'move', target: st.sceneName, key, in: drop });
+  if (drop && targetOf()) void edit({ op: 'move', target: targetOf(), key, in: drop });
+  else if (drop) void edit({ op: 'place', key, in: drop });
 }, true);
 
 // ── draw a connection ───────────────────────────────────────────────────────
@@ -1422,7 +1470,7 @@ $('connectpick').addEventListener('click', ev => {
   const { from, to } = picking;
   const note = $('connectpick').querySelector<HTMLInputElement>('.cp-note')?.value.trim() ?? '';
   closePicker();
-  if (kind) void edit({ op: 'connect', key: from, to, kind, note, target: st.sceneName !== CURRENT ? st.sceneName : '' });
+  if (kind) void edit({ op: 'connect', key: from, to, kind, note, target: targetOf() });
 });
 
 $('connectpick').addEventListener('keydown', ev => {
@@ -1434,8 +1482,9 @@ function openNewPlan(at: DOMRect) {
   const tr = t();
   closePicker();
   const el = $('connectpick');
-  el.innerHTML = `<p class="cp-title">${esc(tr.newPlanTitle)}</p><input class="cp-note np-title" maxlength="120">` +
-    `<div class="cp-row"><button type="button" class="btn primary" data-np="create">${esc(tr.create)}</button>` +
+  el.innerHTML = `<p class="cp-title">${esc(tr.newSpaceTitle)}</p><input class="cp-note np-title" maxlength="120">` +
+    `<div class="cp-row"><button type="button" class="btn primary" data-np="current">${esc(tr.fromCurrent)}</button>` +
+    `<button type="button" class="btn" data-np="empty">${esc(tr.fromEmpty)}</button>` +
     `<button type="button" class="cp-cancel" data-np="">${esc(tr.cancel)}</button></div>`;
   el.hidden = false;
   el.style.left = `${Math.max(8, Math.min(at.left, innerWidth - el.offsetWidth - 8))}px`;
@@ -1443,17 +1492,19 @@ function openNewPlan(at: DOMRect) {
   el.querySelector<HTMLInputElement>('.np-title')?.focus();
 }
 
-function createPlan() {
+// createSpace makes a work space from the title in the box: a copy of the
+// current map, or an empty one (docs/SPACES.md).
+function createSpace(from: string) {
   const title = $('connectpick').querySelector<HTMLInputElement>('.np-title')?.value.trim() ?? '';
   closePicker();
-  if (title) void edit({ op: 'new_target', title });
+  if (title) void edit({ op: 'new_space', title, from });
 }
 
 $('connectpick').addEventListener('click', ev => {
   const np = (ev.target as HTMLElement).closest<HTMLElement>('[data-np]');
   if (!np) return;
-  if (np.dataset.np === 'create') createPlan(); else closePicker();
+  if (np.dataset.np) createSpace(np.dataset.np); else closePicker();
 });
 $('connectpick').addEventListener('keydown', ev => {
-  if (ev.key === 'Enter' && (ev.target as HTMLElement).classList.contains('np-title')) { ev.preventDefault(); createPlan(); }
+  if (ev.key === 'Enter' && (ev.target as HTMLElement).classList.contains('np-title')) { ev.preventDefault(); createSpace('current'); }
 });

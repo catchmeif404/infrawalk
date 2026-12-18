@@ -410,3 +410,9 @@ body.editing #bar { box-shadow: inset 0 -3px 0 var(--accent); }
 #loading .m-in { fill: var(--accent); stroke: var(--accent); }
 @keyframes iw-pulse { 50% { opacity: .35; transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { #loading svg { animation: none; } }
+
+/* work spaces */
+#panel .btn.danger { color: var(--failed); border-color: color-mix(in srgb, var(--failed) 35%, var(--line)); }
+#panel .btn.danger:hover { background: var(--soft-failed); }
+#panel .ph.space h2 { margin-top: 6px; }
+#panel .ph.sub { margin-top: 0; padding-top: 0; }
