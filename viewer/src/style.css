@@ -232,3 +232,10 @@ td:first-child { color: var(--muted); width: 36%; padding-right: 10px; }
 #panel .hint { padding: 12px 20px 18px; margin: 0; line-height: 1.5; }
 #panel .note { margin: 0 0 6px; }
 #panel .ek { margin: 6px 0; }
+
+#panel .acts { display: flex; gap: 8px; margin-top: 10px; }
+#panel .btn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; }
+#panel .btn:hover { background: var(--surface-2); }
+#panel .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+#panel .btn.primary:hover { filter: brightness(1.08); }

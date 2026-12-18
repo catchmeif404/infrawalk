@@ -4,6 +4,7 @@
 // Important first, people's words instead of attribute names, empty sections
 // not drawn, and every name is a link (data-go) back into the map.
 
+import { consoleURL } from './console';
 import { t } from './i18n';
 import type { Box, Detail, Document, Edge, Gap, Info, Node, Rule, Scene } from './types';
 
@@ -291,6 +292,32 @@ function footer(info: Info | undefined): string {
   return `<footer class="pfoot">${id}<small>${esc(tr.originLong[info.origin] ?? info.origin)}</small></footer>`;
 }
 
+// regionOf finds the region a resource lives in, for console links of IDs
+// that carry none (vpc-…, subnet-…): its own region, else the nearest box's,
+// else its account's first region.
+function regionOf(ctx: PanelContext, info: Info, boxId: string): string {
+  const own = info.details.find(d => d.label === 'region')?.value;
+  if (own) return own;
+  for (const id of [...ctx.ancestors(boxId)].reverse()) {
+    const d = ctx.scene.boxes.find(b => b.id === id)?.info?.details ?? [];
+    const r = d.find(x => x.label === 'region')?.value ?? d.find(x => x.label === 'regions')?.value.split(/[\s,]+/)[0];
+    if (r) return r;
+  }
+  return '';
+}
+
+const PROVIDER_HOSTS: Array<[string, string]> = [['console.aws.amazon.com', 'AWS'], ['railway.com', 'Railway'], ['supabase.com', 'Supabase'], ['dash.cloudflare.com', 'Cloudflare']];
+
+// actions is the row under the title: open in the provider console, copy the ID.
+function actions(ctx: PanelContext, info: Info, boxId: string): string {
+  if (!info.id) return '';
+  const tr = t();
+  const url = consoleURL(info.kind, info.id, regionOf(ctx, info, boxId));
+  const name = PROVIDER_HOSTS.find(([h]) => url.includes(h))?.[1] ?? '';
+  const open = url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(tr.openIn(name))} ↗</a>` : '';
+  return `<div class="acts">${open}<button class="btn" data-copy="${esc(info.id)}">${esc(tr.copyID)}</button></div>`;
+}
+
 // middle shortens a long ID in the middle: arn:aws:ecs:…/demo-api.
 function middle(s: string): string {
   return s.length > 48 ? `${s.slice(0, 22)}…${s.slice(-22)}` : s;
@@ -311,7 +338,7 @@ function boxPanel(ctx: PanelContext, box: Box): string {
   const chips = [chip(ctx.boxKindLabel(box), 'kind')];
   if (info?.change) chips.push(chip(tr.change[info.change], info.change));
   let html = `<header class="ph">${path(ctx, box.parent ?? '')}<h2>${esc(info ? box.title : ctx.boxKindLabel(box))}</h2>` +
-    `<div class="chips">${chips.join('')}</div>${stats(ctx, box.id)}</header>`;
+    `<div class="chips">${chips.join('')}</div>${stats(ctx, box.id)}${info ? actions(ctx, info, box.id) : ''}</header>`;
   if (info?.notes?.length) html += section(tr.notes, info.notes.map(n => `<div class="note">${esc(n)}</div>`).join(''));
   html += attention(ctx, box.id) + boxList(ctx, box.id) + directNodes(ctx, box.id) + connectionsByKind(ctx);
   if (info) html += section(tr.boxInfo, facts(info) + allDetails(info)) + footer(info);
@@ -326,7 +353,7 @@ function resourcePanel(ctx: PanelContext, node: Node): string {
   const sys = ctx.doc.systems?.find(s => s.name === info.system);
   if (sys) chips.push(chip(sys.title || sys.name, 'sys', sys.color));
   if (info.change) chips.push(chip(tr.change[info.change], info.change));
-  let html = `<header class="ph">${path(ctx, node.box)}<h2>${esc(info.title)}</h2><div class="chips">${chips.join('')}</div></header>`;
+  let html = `<header class="ph">${path(ctx, node.box)}<h2>${esc(info.title)}</h2><div class="chips">${chips.join('')}</div>${actions(ctx, info, node.box)}</header>`;
   if (info.notes?.length) html += section(tr.notes, info.notes.map(n => `<div class="note">${esc(n)}</div>`).join(''));
   const gaps: Gap[] = (ctx.doc.gaps ?? []).filter(g => g.account === info.key);
   if (gaps.length) html += section(`⚠ ${tr.gapTitle}`, `<div class="gap"><ul>${gaps.flatMap(g => g.skipped.map(s => `<li>${esc(s)}</li>`)).join('')}</ul><small>${esc(tr.gapHint)}</small></div>`);
