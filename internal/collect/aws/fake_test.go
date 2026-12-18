@@ -110,6 +110,10 @@ func (fakeEC2) DescribeSecurityGroups(context.Context, *ec2.DescribeSecurityGrou
 	}}, nil
 }
 
+func (fakeEC2) DescribeInstances(context.Context, *ec2.DescribeInstancesInput, ...func(*ec2.Options)) (*ec2.DescribeInstancesOutput, error) {
+	return &ec2.DescribeInstancesOutput{}, nil
+}
+
 type fakeECS struct{}
 
 func (fakeECS) ListClusters(context.Context, *ecs.ListClustersInput, ...func(*ecs.Options)) (*ecs.ListClustersOutput, error) {
@@ -202,6 +206,10 @@ func (fakeCache) DescribeCacheSubnetGroups(context.Context, *elasticache.Describ
 	return &elasticache.DescribeCacheSubnetGroupsOutput{CacheSubnetGroups: []ectypes.CacheSubnetGroup{{
 		CacheSubnetGroupName: aws.String("demo-cache"), VpcId: aws.String(fVPC), Subnets: []ectypes.Subnet{{SubnetIdentifier: aws.String(fPrivate)}},
 	}}}, nil
+}
+
+func (fakeCache) DescribeServerlessCaches(context.Context, *elasticache.DescribeServerlessCachesInput, ...func(*elasticache.Options)) (*elasticache.DescribeServerlessCachesOutput, error) {
+	return &elasticache.DescribeServerlessCachesOutput{}, nil
 }
 
 type fakeSTS struct{}

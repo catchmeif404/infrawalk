@@ -12,6 +12,10 @@ import (
 	ag2types "github.com/aws/aws-sdk-go-v2/service/apigatewayv2/types"
 	"github.com/aws/aws-sdk-go-v2/service/cloudfront"
 	cftypes "github.com/aws/aws-sdk-go-v2/service/cloudfront/types"
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	"github.com/aws/aws-sdk-go-v2/service/elasticache"
+	ectypes "github.com/aws/aws-sdk-go-v2/service/elasticache/types"
 	"github.com/aws/aws-sdk-go-v2/service/lambda"
 	lambdatypes "github.com/aws/aws-sdk-go-v2/service/lambda/types"
 	"github.com/aws/aws-sdk-go-v2/service/rds"
@@ -42,6 +46,7 @@ func (fakeLambda) ListFunctions(context.Context, *lambda.ListFunctionsInput, ...
 				"IMAGES_BUCKET":    "demo-assets-111122223333",
 				"API_TOKEN":        fSecret,
 				"STAGE":            "prod",
+				"SESSION_HOST":     fSLHost + ":6379",
 			}}},
 		{FunctionArn: aws.String(fStreamFn), FunctionName: aws.String("demo-carts-audit"), Runtime: lambdatypes.RuntimePython313},
 	}}, nil
@@ -102,12 +107,68 @@ func (f fakeRDSWithEndpoint) DescribeDBInstances(ctx context.Context, in *rds.De
 	return out, err
 }
 
+const (
+	fInstance   = "arn:aws:ec2:ap-northeast-2:111122223333:instance/i-0a1b2c3d4e5f60718"
+	fServerless = "arn:aws:elasticache:ap-northeast-2:111122223333:serverlesscache:demo-sessions-sl"
+	fSLHost     = "demo-sessions-sl-abc123.serverless.apn2.cache.amazonaws.com"
+)
+
+// fakeEC2Instances adds one running and one terminated instance.
+type fakeEC2Instances struct{ fakeEC2 }
+
+func (fakeEC2Instances) DescribeInstances(context.Context, *ec2.DescribeInstancesInput, ...func(*ec2.Options)) (*ec2.DescribeInstancesOutput, error) {
+	return &ec2.DescribeInstancesOutput{Reservations: []ec2types.Reservation{{Instances: []ec2types.Instance{
+		{InstanceId: aws.String("i-0a1b2c3d4e5f60718"), VpcId: aws.String(fVPC), SubnetId: aws.String(fPrivate), InstanceType: ec2types.InstanceTypeT3Small,
+			State: &ec2types.InstanceState{Name: ec2types.InstanceStateNameRunning}, PrivateIpAddress: aws.String("10.20.10.15"),
+			SecurityGroups: []ec2types.GroupIdentifier{{GroupId: aws.String(fSGData)}},
+			Tags:           []ec2types.Tag{{Key: aws.String("Name"), Value: aws.String("demo-bastion")}}},
+		{InstanceId: aws.String("i-0dead000000000000"), State: &ec2types.InstanceState{Name: ec2types.InstanceStateNameTerminated}},
+	}}}}, nil
+}
+
+type fakeServerless struct{ fakeCache }
+
+func (fakeServerless) DescribeServerlessCaches(context.Context, *elasticache.DescribeServerlessCachesInput, ...func(*elasticache.Options)) (*elasticache.DescribeServerlessCachesOutput, error) {
+	return &elasticache.DescribeServerlessCachesOutput{ServerlessCaches: []ectypes.ServerlessCache{{
+		ARN: aws.String(fServerless), ServerlessCacheName: aws.String("demo-sessions-sl"), Engine: aws.String("valkey"), MajorEngineVersion: aws.String("8"),
+		SubnetIds: []string{fPrivate}, SecurityGroupIds: []string{fSGData},
+		Endpoint: &ectypes.Endpoint{Address: aws.String(fSLHost), Port: aws.Int32(6379)},
+	}}}, nil
+}
+
 func relationClients() Clients {
 	c := inventoryClients(fakeExplorer{})
 	c.CloudFront = fakeCDN{}
 	r := &c.Regions[0]
 	r.Lambda, r.APIGateway, r.APIGatewayV2, r.RDS = fakeLambda{}, fakeREST{}, fakeHTTP{}, fakeRDSWithEndpoint{}
+	r.EC2, r.ElastiCache = fakeEC2Instances{}, fakeServerless{}
 	return c
+}
+
+func TestInstancesAndServerlessCaches(t *testing.T) {
+	res, err := Collect(context.Background(), relationClients())
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocks := blocksByLabel(res)
+	in := blocks[fInstance]
+	if in.Kind != lang.KindInstance || attr(in, lang.AttrVPC) != fVPC || attr(in, lang.AttrTitle) != "demo-bastion" || attr(in, "status") != "running" {
+		t.Errorf("instance: %+v", in)
+	}
+	for label := range blocks {
+		if strings.Contains(label, "i-0dead") {
+			t.Errorf("terminated instance listed: %s", label)
+		}
+	}
+	sl := blocks[fServerless]
+	if sl.Kind != lang.KindCache || attr(sl, lang.AttrVPC) != fVPC {
+		t.Errorf("serverless cache: %+v", sl)
+	}
+	got := connectionsOf(res)
+	// The app security group reaches the data group both use: inferred links.
+	if !strings.HasPrefix(got[fAPI+" -> "+fInstance], "security_group") || !strings.HasPrefix(got[fAPI+" -> "+fServerless], "security_group") {
+		t.Errorf("security group links missing: %v", got)
+	}
 }
 
 // connectionsOf lists from -> to: via (evidence) for every connection.
@@ -153,6 +214,9 @@ func TestRelationsFromConfiguration(t *testing.T) {
 	db := got[fFunc+" -> "+fDB]
 	if !strings.HasPrefix(db, "security_group (") || !strings.Contains(db, "variable DATABASE_HOST (Lambda demo-thumbs)") {
 		t.Errorf("database connection should be one, with both kinds of evidence: %q", db)
+	}
+	if sl := got[fFunc+" -> "+fServerless]; !strings.Contains(sl, "variable SESSION_HOST (Lambda demo-thumbs)") {
+		t.Errorf("serverless cache endpoint in env not matched: %q", sl)
 	}
 	blocks := blocksByLabel(res)
 	if fn := blocks[fFunc]; fn.Kind != lang.KindFunction || attr(fn, lang.AttrVPC) != fVPC {

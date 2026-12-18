@@ -61,6 +61,7 @@ type subnetGroup struct {
 // caches writes one block per replication group, plus one per cache cluster
 // that belongs to no group (Memcached, single-node Redis).
 func (c *collector) caches(ctx context.Context, region string, api ElastiCacheAPI) {
+	defer c.serverlessCaches(ctx, region, api)
 	groups := c.cacheSubnetGroups(ctx, region, api)
 
 	var clusters []ectypes.CacheCluster

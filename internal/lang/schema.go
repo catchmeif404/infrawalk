@@ -56,6 +56,8 @@ const (
 	KindFunction Kind = "function"
 	KindKV       Kind = "kv"
 	KindQueue    Kind = "queue"
+	// KindInstance is a virtual machine (an EC2 instance).
+	KindInstance Kind = "instance"
 	// KindResource is any other cloud resource: sync lists it (with its
 	// type, like "dynamodb:table" or "cloudfront:distribution") but does not
 	// know where it sits or what it talks to. People (or an AI through MCP)
@@ -415,6 +417,14 @@ var Specs = []KindSpec{
 	}),
 	resource(KindQueue, []Parent{inProject, inAccount, inVPC}, false, []AttrSpec{
 		platformAttr,
+	}),
+	resource(KindInstance, []Parent{inVPC, inProject, inAccount}, false, []AttrSpec{
+		platformAttr,
+		{Name: "instance_type", Type: TypeString},
+		{Name: "status", Type: TypeString},
+		{Name: "public", Type: TypeBool},
+		{Name: "task_role", Type: TypeString},
+		subnetList, sgList,
 	}),
 	resource(KindResource, []Parent{inAccount, inProject, inVPC, inSubnet, inCluster}, false, []AttrSpec{
 		{Name: "type", Type: TypeString},

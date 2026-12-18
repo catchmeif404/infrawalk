@@ -112,7 +112,7 @@ func collectAWS(ctx context.Context, s lang.Source, f Options, log io.Writer) ([
 		return nil, err
 	}
 	for _, w := range res.Warnings {
-		fmt.Fprintf(log, "  warning: could not read %s\n", w)
+		fmt.Fprintf(log, "  warning: %s\n", w)
 	}
 	fmt.Fprintf(log, "  account %s: %d files\n", res.Account, len(res.Files))
 	return withStatus(res.Files, s, "", res.Account, res.Warnings), nil

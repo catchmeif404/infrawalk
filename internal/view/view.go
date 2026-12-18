@@ -98,7 +98,7 @@ const (
 var (
 	okStatus      = map[string]bool{"success": true, "active": true, "active_healthy": true, "available": true, "running": true, "deployed": true, "healthy": true}
 	failedStatus  = map[string]bool{"failed": true, "crashed": true, "error": true, "removed": true, "unhealthy": true, "inactive": true}
-	pendingStatus = map[string]bool{"building": true, "deploying": true, "initializing": true, "queued": true, "waiting": true, "coming_up": true, "restoring": true, "paused": true, "sleeping": true, "inprogress": true}
+	pendingStatus = map[string]bool{"building": true, "deploying": true, "initializing": true, "queued": true, "waiting": true, "coming_up": true, "restoring": true, "paused": true, "sleeping": true, "inprogress": true, "pending": true, "stopping": true, "creating": true, "modifying": true}
 )
 
 // HealthOf reads a status attribute such as Railway's latest deployment or
@@ -472,7 +472,7 @@ func (b *builder) boxFor(n model.Node) string {
 			return b.tierBox(n, BoxPublic)
 		}
 		return b.tierBox(n, BoxPrivate)
-	case lang.KindDatabase, lang.KindCache, lang.KindFunction, lang.KindKV, lang.KindQueue, lang.KindBucket, lang.KindResource:
+	case lang.KindDatabase, lang.KindCache, lang.KindFunction, lang.KindKV, lang.KindQueue, lang.KindBucket, lang.KindResource, lang.KindInstance:
 		if id, ok := b.parentBox(n); ok {
 			return id
 		}

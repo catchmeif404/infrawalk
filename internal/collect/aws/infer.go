@@ -21,7 +21,7 @@ func kindForTarget(k lang.Kind) string {
 		return "sql"
 	case lang.KindCache:
 		return "cache"
-	case lang.KindService, lang.KindLoadBalancer:
+	case lang.KindService, lang.KindLoadBalancer, lang.KindInstance:
 		return "http"
 	}
 	return "network_allow"

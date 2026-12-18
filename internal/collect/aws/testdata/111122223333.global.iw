@@ -21,6 +21,7 @@ bucket "arn:aws:s3:::demo-logs-111122223333" {
 }
 
 dns_record "Z0DEMO000000000/api.demo.example./A" {
+  title     = "api.demo.example"
   account   = "111122223333"
   zone      = "demo.example."
   record    = "api.demo.example."
@@ -29,6 +30,7 @@ dns_record "Z0DEMO000000000/api.demo.example./A" {
 }
 
 dns_record "Z0DEMO000000000/mail.demo.example./A" {
+  title   = "mail.demo.example"
   account = "111122223333"
   zone    = "demo.example."
   record  = "mail.demo.example."

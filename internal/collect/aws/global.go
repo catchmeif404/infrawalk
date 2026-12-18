@@ -154,6 +154,9 @@ func (c *collector) records(ctx context.Context, api Route53API, z r53types.Host
 			}
 			c.short[label] = strings.TrimSuffix(name, ".")
 			var attrs []observed.Attr
+			// The record name is its title: a map full of "A" and "CNAME"
+			// labels says nothing.
+			attrs = observed.Str(attrs, lang.AttrTitle, strings.TrimSuffix(name, "."))
 			attrs = observed.Str(attrs, lang.AttrAccount, c.account)
 			attrs = observed.Str(attrs, "zone", aws.ToString(z.Name))
 			attrs = observed.Str(attrs, "record", name)

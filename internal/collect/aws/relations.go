@@ -93,7 +93,7 @@ func (c *collector) indexNames() {
 var (
 	arnInText    = regexp.MustCompile(`arn:aws[a-z-]*:[a-z0-9-]+:[^\s"',;]*`)
 	lambdaInURI  = regexp.MustCompile(`arn:aws[a-z-]*:lambda:[a-z0-9-]+:\d+:function:[A-Za-z0-9_-]+`)
-	hostInString = regexp.MustCompile(`^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$`)
+	hostInString = regexp.MustCompile(`^([A-Za-z0-9.-]+\.[A-Za-z]{2,}|\d{1,3}(\.\d{1,3}){3})$`)
 )
 
 // resolve finds the resource a configuration value points at: an ARN (or one
@@ -196,7 +196,7 @@ func (c *collector) kindTo(target string) string {
 		return "queue"
 	case lang.KindBucket:
 		return "s3"
-	case lang.KindFunction, lang.KindService, lang.KindLoadBalancer:
+	case lang.KindFunction, lang.KindService, lang.KindLoadBalancer, lang.KindInstance:
 		return "http"
 	case lang.KindCache:
 		return "cache"
