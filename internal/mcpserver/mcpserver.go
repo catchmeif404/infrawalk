@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/catchmeif404/infrawalk/internal/edit"
 	"github.com/catchmeif404/infrawalk/internal/lang"
 	"github.com/catchmeif404/infrawalk/internal/plan"
+	"github.com/catchmeif404/infrawalk/internal/space"
 	"github.com/catchmeif404/infrawalk/internal/syncer"
 	"github.com/catchmeif404/infrawalk/internal/validate"
 	"github.com/catchmeif404/infrawalk/internal/view"
@@ -67,6 +69,10 @@ func New(dir, version string, log io.Writer) *mcp.Server {
 		Description: "Create or update any hand-written block (system, connection, external, a resource, target, or a block inside a target). Attribute values are HCL expressions as text: \"\\\"Store API\\\"\", \"system.store\", \"true\", \"[\\\"a\\\"]\"."}, h.upsert)
 	mcp.AddTool(s, &mcp.Tool{Name: "remove_block", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true)},
 		Description: "Remove a hand-written block (never an observed one)."}, h.remove)
+	mcp.AddTool(s, &mcp.Tool{Name: "list_spaces", Annotations: ro,
+		Description: "List the work spaces: independent copies of the map in spaces/<name>/ for designing changes (docs/SPACES.md)."}, h.listSpaces)
+	mcp.AddTool(s, &mcp.Tool{Name: "new_space", Annotations: writes,
+		Description: "Make a work space: a copy of the current map (default), an empty one, or one from a target. Then edit it with upsert_block, remove_block, connect and add_note and their space argument; the current map does not change."}, h.newSpace)
 	mcp.AddTool(s, &mcp.Tool{Name: "add_move", Annotations: writes,
 		Description: "In a target, move a resource to another box (e.g. a service to another cluster)."}, h.addMove)
 	s.AddPrompt(&mcp.Prompt{Name: "complete_map", Title: "Complete the map",
@@ -425,27 +431,37 @@ func (h *handlers) annotate(_ context.Context, _ *mcp.CallToolRequest, in Annota
 }
 
 type NoteInput struct {
-	Name string `json:"name" jsonschema:"note name: lowercase letters, digits, - and _"`
-	On   string `json:"on" jsonschema:"resource reference like service.api, or an ID"`
-	Text string `json:"text"`
-	File string `json:"file,omitempty" jsonschema:"file for a new block, default annotations.iw"`
+	Name  string `json:"name" jsonschema:"note name: lowercase letters, digits, - and _"`
+	On    string `json:"on" jsonschema:"resource reference like service.api, or an ID"`
+	Text  string `json:"text"`
+	File  string `json:"file,omitempty" jsonschema:"file for a new block, default annotations.iw"`
+	Space string `json:"space,omitempty" jsonschema:"work space to edit (a name from list_spaces); empty edits the current map"`
 }
 
 func (h *handlers) addNote(_ context.Context, _ *mcp.CallToolRequest, in NoteInput) (*mcp.CallToolResult, EditOutput, error) {
-	return h.result(edit.DoNote(h.dir, edit.Note{Name: in.Name, On: in.On, Text: in.Text, File: in.File}))
+	dir, err := h.dirFor(in.Space)
+	if err != nil {
+		return nil, EditOutput{}, err
+	}
+	return h.result(edit.DoNote(dir, edit.Note{Name: in.Name, On: in.On, Text: in.Text, File: in.File}))
 }
 
 type ConnectInput struct {
-	From string `json:"from" jsonschema:"reference like service.api or a synced ID"`
-	To   string `json:"to" jsonschema:"reference like queue.orders or a synced ID"`
-	Kind string `json:"kind" jsonschema:"http, sql, cache, s3, storage, kv, queue, dns, deploy, network_allow or other"`
-	Note string `json:"note,omitempty" jsonschema:"the evidence: file and setting name, never a secret value"`
-	Name string `json:"name,omitempty" jsonschema:"connection name: lowercase letters, digits, - and _ (default from the two ends)"`
-	File string `json:"file,omitempty" jsonschema:"file for a new block, default annotations.iw"`
+	From  string `json:"from" jsonschema:"reference like service.api or a synced ID"`
+	To    string `json:"to" jsonschema:"reference like queue.orders or a synced ID"`
+	Kind  string `json:"kind" jsonschema:"http, sql, cache, s3, storage, kv, queue, dns, deploy, network_allow or other"`
+	Note  string `json:"note,omitempty" jsonschema:"the evidence: file and setting name, never a secret value"`
+	Name  string `json:"name,omitempty" jsonschema:"connection name: lowercase letters, digits, - and _ (default from the two ends)"`
+	File  string `json:"file,omitempty" jsonschema:"file for a new block, default annotations.iw"`
+	Space string `json:"space,omitempty" jsonschema:"work space to edit (a name from list_spaces); empty edits the current map"`
 }
 
 func (h *handlers) connect(_ context.Context, _ *mcp.CallToolRequest, in ConnectInput) (*mcp.CallToolResult, EditOutput, error) {
-	return h.result(edit.DoConnect(h.dir, edit.Connect{From: in.From, To: in.To, Kind: in.Kind, Note: in.Note, Name: in.Name, File: in.File}))
+	dir, err := h.dirFor(in.Space)
+	if err != nil {
+		return nil, EditOutput{}, err
+	}
+	return h.result(edit.DoConnect(dir, edit.Connect{From: in.From, To: in.To, Kind: in.Kind, Note: in.Note, Name: in.Name, File: in.File}))
 }
 
 type UpsertInput struct {
@@ -455,20 +471,32 @@ type UpsertInput struct {
 	Set       map[string]string `json:"set,omitempty" jsonschema:"attribute -> HCL expression as text"`
 	Unset     []string          `json:"unset,omitempty" jsonschema:"attributes to remove"`
 	File      string            `json:"file,omitempty" jsonschema:"file for a new block, default annotations.iw"`
+	Space     string            `json:"space,omitempty" jsonschema:"work space to edit (a name from list_spaces); empty edits the current map"`
 }
 
 func (h *handlers) upsert(_ context.Context, _ *mcp.CallToolRequest, in UpsertInput) (*mcp.CallToolResult, EditOutput, error) {
-	return h.apply(edit.Upsert{BlockType: in.BlockType, Labels: in.Labels, Target: in.Target, Set: in.Set, Unset: in.Unset, File: in.File})
+	dir, err := h.dirFor(in.Space)
+	if err != nil {
+		return nil, EditOutput{}, err
+	}
+	u := edit.Upsert{BlockType: in.BlockType, Labels: in.Labels, Target: in.Target, Set: in.Set, Unset: in.Unset, File: in.File}
+	res, err := edit.Apply(dir, u)
+	return h.result(res, u, err)
 }
 
 type RemoveInput struct {
 	BlockType string   `json:"block_type"`
 	Labels    []string `json:"labels"`
 	Target    string   `json:"target,omitempty" jsonschema:"the target that holds the block"`
+	Space     string   `json:"space,omitempty" jsonschema:"work space to edit (a name from list_spaces); empty edits the current map"`
 }
 
 func (h *handlers) remove(_ context.Context, _ *mcp.CallToolRequest, in RemoveInput) (*mcp.CallToolResult, EditOutput, error) {
-	res, err := edit.Remove(h.dir, in.BlockType, in.Labels, in.Target)
+	dir, err := h.dirFor(in.Space)
+	if err != nil {
+		return nil, EditOutput{}, err
+	}
+	res, err := edit.Remove(dir, in.BlockType, in.Labels, in.Target)
 	if err != nil {
 		return nil, EditOutput{}, err
 	}
@@ -485,9 +513,43 @@ func (h *handlers) addMove(_ context.Context, _ *mcp.CallToolRequest, in MoveInp
 	return h.result(edit.DoMove(h.dir, edit.Move{Target: in.Target, Resource: in.Resource, To: in.To}))
 }
 
-func (h *handlers) apply(u edit.Upsert) (*mcp.CallToolResult, EditOutput, error) {
-	res, err := edit.Apply(h.dir, u)
-	return h.result(res, u, err)
+// dirFor is the folder an edit goes to: the map, or one of its work spaces.
+func (h *handlers) dirFor(name string) (string, error) {
+	if name == "" {
+		return h.dir, nil
+	}
+	dir, err := space.Path(h.dir, name)
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(dir); err != nil {
+		return "", fmt.Errorf("no work space %q; see list_spaces", name)
+	}
+	return dir, nil
+}
+
+// ── work spaces ─────────────────────────────────────────────────────────────
+
+type SpacesOutput struct {
+	Spaces []space.Info `json:"spaces"`
+}
+
+func (h *handlers) listSpaces(_ context.Context, _ *mcp.CallToolRequest, _ empty) (*mcp.CallToolResult, SpacesOutput, error) {
+	return nil, SpacesOutput{Spaces: space.List(h.dir)}, nil
+}
+
+type NewSpaceInput struct {
+	Title string `json:"title" jsonschema:"what the space is for, e.g. Cost cut 2027"`
+	From  string `json:"from,omitempty" jsonschema:"current (default: a copy of the current map), empty, or target:<name> (the target block is removed)"`
+}
+
+func (h *handlers) newSpace(_ context.Context, _ *mcp.CallToolRequest, in NewSpaceInput) (*mcp.CallToolResult, space.Info, error) {
+	from := in.From
+	if from == "" {
+		from = space.FromCurrent
+	}
+	info, err := space.Create(h.dir, in.Title, from)
+	return nil, info, err
 }
 
 func (h *handlers) result(res edit.Result, u edit.Upsert, err error) (*mcp.CallToolResult, EditOutput, error) {
