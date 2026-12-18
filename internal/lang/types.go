@@ -105,9 +105,11 @@ type Source struct {
 type Config struct {
 	Dir         string
 	ObservedDir string
-	Items       []Item
-	Targets     []Target
-	Sources     []Source
+	// Title, Description and BasedOn come from the infrawalk {} block.
+	Title, Description, BasedOn string
+	Items                       []Item
+	Targets                     []Target
+	Sources                     []Source
 	// SyncStatuses say which sources could not read everything at the last sync.
 	SyncStatuses []SyncStatus
 	// Files maps file name to its parsed file, for printing source snippets.
