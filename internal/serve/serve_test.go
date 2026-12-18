@@ -17,7 +17,7 @@ import (
 
 func demoServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	h, err := Handler(filepath.Join("..", "..", "examples", "demo"))
+	h, err := Handler(filepath.Join("..", "..", "examples", "demo"), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,14 +57,38 @@ func TestSceneAndAssets(t *testing.T) {
 func TestReadOnly(t *testing.T) {
 	srv := demoServer(t)
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
-		req, _ := http.NewRequest(method, srv.URL+PathScene, strings.NewReader("{}"))
+		for _, path := range []string{PathScene, PathEdit} {
+			req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader("{}"))
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			if res.StatusCode != http.StatusMethodNotAllowed {
+				t.Errorf("%s %s returned %s without --edit, want 405", method, path, res.Status)
+			}
+		}
+	}
+}
+
+func TestSceneSaysReadOnly(t *testing.T) {
+	srv := demoServer(t)
+	for _, method := range []string{http.MethodGet} {
+		req, _ := http.NewRequest(method, srv.URL+PathScene, nil)
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
-		res.Body.Close()
-		if res.StatusCode != http.StatusMethodNotAllowed {
-			t.Errorf("%s returned %s, want 405", method, res.Status)
+		defer res.Body.Close()
+		var got struct {
+			Editable bool   `json:"editable"`
+			Version  string `json:"version"`
+		}
+		if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Editable || got.Version == "" {
+			t.Errorf("scene says editable=%v version=%q, want false and a version", got.Editable, got.Version)
 		}
 	}
 }
@@ -75,7 +99,7 @@ func TestEventsOnChange(t *testing.T) {
 	if err := os.WriteFile(file, []byte("external \"a\" {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	h, err := Handler(dir)
+	h, err := Handler(dir, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
