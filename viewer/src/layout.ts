@@ -20,6 +20,9 @@ const HEAD = 2.0;
 const GAP = 1.4;
 const SLAB = 0.35;
 const ROOT = '';
+// Top-level boxes (accounts, outside) stand further apart than nested ones, so
+// one account's walls and icons do not seem to spill into the next.
+const ROOT_GAP = 3;
 
 interface Block {
   kind: 'box' | 'nodes';
@@ -68,8 +71,9 @@ export function layout(scene: Scene): Layout {
     const maxW = Math.max(1, ...children.map(c => c.w), Math.sqrt(area) * (isRoot ? 2.0 : 1.5));
     let x = 0, z = 0, rowD = 0, w = 0;
     for (const c of children) {
-      if (x > 0 && x + c.w > maxW) { x = 0; z += rowD + GAP; rowD = 0; }
-      c.x = x; c.z = z; x += c.w + GAP; rowD = Math.max(rowD, c.d); w = Math.max(w, c.x + c.w);
+      const gap = isRoot ? ROOT_GAP : GAP;
+      if (x > 0 && x + c.w > maxW) { x = 0; z += rowD + gap; rowD = 0; }
+      c.x = x; c.z = z; x += c.w + gap; rowD = Math.max(rowD, c.d); w = Math.max(w, c.x + c.w);
     }
     const inset = isRoot ? 0 : PAD;
     const head = isRoot ? 0 : HEAD;
@@ -99,4 +103,29 @@ export function layout(scene: Scene): Layout {
   const root = measure(ROOT, true);
   place(root, -root.w / 2, -root.d / 2, 0, 0, true);
   return out;
+}
+
+// Room kept free at the edges when the map is fitted to the screen, in pixels.
+// A box label starts at its box's back corner and runs to the right, so the
+// right edge needs more room than the left.
+export const FIT_PAD_LEFT = 40;
+export const FIT_PAD_RIGHT = 200;
+export const FIT_PAD_X = (FIT_PAD_LEFT + FIT_PAD_RIGHT) / 2;
+export const FIT_PAD_Y = 36;
+
+// fitShift is how far (world units, along the screen's x axis) to move the
+// camera so the map sits FIT_PAD_LEFT from the left and FIT_PAD_RIGHT from the
+// right of a stage height px tall, for a camera half-height of span.
+export function fitShift(span: number, height: number): number {
+  return ((FIT_PAD_RIGHT - FIT_PAD_LEFT) / 2) * (2 * span / Math.max(1, height));
+}
+
+// fitSpan is the camera's half-height (world units) that shows a scene whose
+// half-extents on screen are mx by my, with FIT_PAD pixels left at each edge
+// of a width × height stage.
+export function fitSpan(mx: number, my: number, width: number, height: number): number {
+  const w = Math.max(1, width), h = Math.max(1, height);
+  const fx = Math.max(0.5, 1 - (2 * FIT_PAD_X) / w);
+  const fy = Math.max(0.5, 1 - (2 * FIT_PAD_Y) / h);
+  return Math.max(my / fy, mx / ((w / h) * fx));
 }
