@@ -105,7 +105,14 @@ func list[T any](ctx context.Context, c *client, path string, q url.Values) ([]T
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 		all = append(all, items...)
-		if env.Info.TotalPages <= page || len(items) == 0 {
+		// Stop at the last page. Some lists (Pages projects) leave out
+		// total_pages; then a page shorter than the page size is the last.
+		size, _ := strconv.Atoi(qq.Get("per_page"))
+		last := env.Info.TotalPages > 0 && env.Info.TotalPages <= page
+		if env.Info.TotalPages == 0 {
+			last = len(items) < size
+		}
+		if last || len(items) == 0 {
 			return all, nil
 		}
 	}
