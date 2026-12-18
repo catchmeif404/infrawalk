@@ -122,7 +122,8 @@ the token as a secret.
 - **Labels are stable IDs** in the provider, unique per kind within the account. References between blocks (`account`,
   `project`, connection `from`/`to`) are those labels as strings.
 - Progress and warnings go to **stderr**; partial failures (a permission missing for one product) belong in
-  `warnings`, not in a failed run.
+  `warnings`, not in a failed run. infrawalk writes them to `observed/<type>.<account>.sync.iw` as a `sync_status`
+  block, so the map shows it is incomplete. Write each warning as "what: why" without secret values.
 
 ## Protocol (version 1)
 

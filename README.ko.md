@@ -17,6 +17,9 @@ Terraform의 코드는 인프라를 만들고, infrawalk의 코드는 인프라�
 
 - **새 문법이 아니라 HCL.** Terraform과 같은 문법을 쓰고, infrawalk는 자기 블록(`vpc`, `subnet`, `cluster`,
   `service`, `database`, `cache`, `bucket`, `security_group`, `connection` 등)만 정의합니다.
+- **빠진 곳은 빠졌다고 보여 줍니다.** 권한 부족(HTTP 403 등)으로 일부를 못 읽으면 나머지는 그대로 쓰고, 못 읽은 부분을
+  `observed/<계정>.sync.iw`(`sync_status`)에 남깁니다. `validate` 경고, 지도 위쪽 띠와 계정 상자의 "일부 누락" 배지,
+  MCP `overview`에 나오고, 다음 sync가 다 읽으면 파일이 지워집니다.
 - **읽기 전용.** `sync`는 AWS의 `Describe`/`List`/`Get` API만 부릅니다. 로컬은 SSO 프로필, CI는 GitHub Actions
   OIDC 역할을 씁니다. 오래 쓰는 키는 필요 없습니다.
 - **연결은 AWS 설정에서.** 보안 그룹, 로드 밸런서 규칙, DNS뿐 아니라 Lambda 트리거, API Gateway 연동, CloudFront
