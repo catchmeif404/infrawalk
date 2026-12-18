@@ -271,6 +271,7 @@ function build() {
     const change = b.change ? ` ${b.change}` : '';
     const label = addLabel(`bl${change}`, boxLabel(b, stats.get(b.id), edgeColor),
       new THREE.Vector3(r.x0 + 0.25, r.floor + 0.02, r.z0 + 0.7), () => goTo(b.id, b.info ? b.id : ''), 0);
+    if (b.info) label.dataset.box = b.id;
     boxObjs.set(b.id, { box: b, rect: r, mats, label, slab });
   }
 
@@ -876,7 +877,18 @@ let panelKey = '';
 function renderPanel() {
   if (!st.doc) return;
   const key = `${st.focus}|${st.selected}`;
-  if (key !== panelKey) { panelKey = key; $('panel').scrollTop = 0; }
+  const same = key === panelKey;
+  if (!same) { panelKey = key; $('panel').scrollTop = 0; }
+  // A field being typed in survives the redraw (a file change redraws the
+  // panel while the reader is naming what they just made).
+  const active = document.activeElement as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null;
+  const typingIn = same && active && $('panel').contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) ? active : null;
+  const keep = typingIn ? {
+    selector: typingIn.dataset.edit ? `[data-edit="${typingIn.dataset.edit}"]` : `.${typingIn.classList[0]}`,
+    value: typingIn.value,
+    start: 'selectionStart' in typingIn ? typingIn.selectionStart : null,
+    end: 'selectionEnd' in typingIn ? typingIn.selectionEnd : null,
+  } : null;
   $('panel').innerHTML = panelHTML({
     doc: st.doc, scene: scene(), focus: st.focus, selected: st.selected, hiddenKinds,
     edgeColor: kind => theme.edge[kind] ?? theme.edge.other,
@@ -887,6 +899,14 @@ function renderPanel() {
     editingTarget: ed.on && !!targetOf(),
     editingSpace: ed.on && !!spaceOf(),
   });
+  if (keep) {
+    const el = $('panel').querySelector<HTMLInputElement>(keep.selector);
+    if (el) {
+      el.value = keep.value;
+      el.focus();
+      if (keep.start !== null && 'setSelectionRange' in el) el.setSelectionRange(keep.start, keep.end ?? keep.start);
+    }
+  }
 }
 
 $('errors').addEventListener('click', ev => {
@@ -1337,6 +1357,8 @@ $('panel').addEventListener('click', ev => {
 
 $('panel').addEventListener('keydown', ev => {
   const el = ev.target as HTMLElement;
+  // Enter saves a name and leaves the field, so the next keys are shortcuts again.
+  if (ev.key === 'Enter' && el.tagName === 'INPUT' && el.dataset.edit) { (el as HTMLInputElement).blur(); return; }
   if (el.classList.contains('ed-title') && ev.key === 'Escape') {
     (el as HTMLInputElement).value = infoOf(st.selected)?.title ?? '';
     el.blur();
@@ -1372,13 +1394,24 @@ function realBox(id: string): string {
   return '';
 }
 
+// homeOf is the real box a resource or box sits in now.
+function homeOf(key: string): string {
+  const n = nodeByKey(key);
+  if (n) return realBox(n.box);
+  const parent = boxById(key)?.parent;
+  return parent ? realBox(parent) : '';
+}
+
 function allowedIn(boxKind: string, kind: string): boolean {
   return st.doc?.placement?.[boxKind]?.includes(kind) ?? false;
 }
 
 // dropFor finds where kind lands when let go over box (deepest under the pointer).
-function dropFor(kind: string, box: string): { id: string; ok: boolean } {
-  for (const id of [...ancestors(box)].reverse()) {
+function dropFor(kind: string, box: string, moving = ''): { id: string; ok: boolean } {
+  const chain = [...ancestors(box)].reverse();
+  // A box cannot be put into itself or into a box inside it.
+  if (moving && chain.includes(moving)) return { id: '', ok: false };
+  for (const id of chain) {
     const b = boxById(id);
     if (b?.info && b.info.change !== 'removed' && allowedIn(b.info.kind, kind)) return { id, ok: true };
   }
@@ -1394,7 +1427,7 @@ function hintFor(d: Drag): string {
     const homes = Object.keys(st.doc?.placement ?? {}).filter(k => k && allowedIn(k, d.kind)).map(kindName);
     return tr.cannotPlace(kindName(d.kind), homes.join(', '));
   }
-  if (d.mode === 'move' && d.target === realBox(nodeByKey(d.key)?.box ?? '')) return tr.sameBox;
+  if (d.mode === 'move' && d.target === homeOf(d.key)) return tr.sameBox;
   return d.target ? tr.dropInto(titleOf(d.target)) : tr.dropTop;
 }
 
@@ -1420,8 +1453,9 @@ function showDragUI(ev: PointerEvent) {
   hint.style.left = `${ev.clientX + 16}px`;
   hint.style.top = `${ev.clientY + 18}px`;
   const ghost = $('dragghost');
-  if (dragging.mode === 'create') {
-    ghost.innerHTML = `<i style="background:${esc(theme.node[dragging.kind] ?? theme.fallback)}"></i>${esc(kindName(dragging.kind))}`;
+  if (dragging.mode === 'create' || boxById(dragging.key)) {
+    const name = dragging.mode === 'create' ? kindName(dragging.kind) : titleOf(dragging.key);
+    ghost.innerHTML = `<i style="background:${esc(theme.node[dragging.kind] ?? theme.fallback)}"></i>${esc(name)}`;
     ghost.hidden = false;
     ghost.style.left = `${ev.clientX}px`;
     ghost.style.top = `${ev.clientY}px`;
@@ -1460,6 +1494,14 @@ window.addEventListener('pointerdown', ev => {
     startDrag({ mode: 'create', kind: item.dataset.kind ?? '', key: '', from: new THREE.Vector3(), x: ev.clientX, y: ev.clientY });
     return;
   }
+  // A box (VPC, cluster …) moves by its label; it does not follow the
+  // pointer in 3D, a tag does.
+  const boxLabel = el.closest<HTMLElement>('#labels .bl[data-box]');
+  const box = boxLabel ? boxById(boxLabel.dataset.box ?? '') : undefined;
+  if (box?.info && box.info.change !== 'removed') {
+    startDrag({ mode: 'move', kind: box.info.kind, key: box.id, from: new THREE.Vector3(), x: ev.clientX, y: ev.clientY });
+    return;
+  }
   let key = '';
   if (el === renderer.domElement) key = pick(ev).node ?? '';
   else key = el.closest<HTMLElement>('#labels .nl[data-key]')?.dataset.key ?? '';
@@ -1493,7 +1535,7 @@ window.addEventListener('pointermove', ev => {
       if (box && (lay.depth.get(box) ?? 0) > depth) { deepest = box; depth = lay.depth.get(box) ?? 0; }
     }
   }
-  const drop = over ? dropFor(dragging.kind, deepest) : { id: '', ok: false };
+  const drop = over ? dropFor(dragging.kind, deepest, boxById(dragging.key) ? dragging.key : '') : { id: '', ok: false };
   dragging.ok = drop.ok;
   setDropTarget(drop.ok ? drop.id : '');
   showDragUI(ev);
@@ -1503,7 +1545,8 @@ window.addEventListener('pointermove', ev => {
 
 window.addEventListener('pointerup', () => {
   if (!dragging) return;
-  const d = dragging;
+  // Copy before cancelDrag clears the target on the shared object.
+  const d = { ...dragging };
   cancelDrag();
   if (!d.started) return;
   // The click that ends a drag must not also select or walk into a box.
@@ -1512,7 +1555,7 @@ window.addEventListener('pointerup', () => {
   setTimeout(() => { suppressClick = false; }, 0);
   if (!d.ok) return;
   if (d.mode === 'move') {
-    if (d.target === realBox(nodeByKey(d.key)?.box ?? '')) return;
+    if (d.target === homeOf(d.key)) return;
     if (targetOf()) void edit({ op: 'move', target: targetOf(), key: d.key, in: d.target });
     else void edit({ op: 'place', key: d.key, in: d.target });
     return;
