@@ -32,6 +32,10 @@ export interface Info {
   inbound?: Rule[];
   credentials?: Credentials;
   notes?: string[];
+  /** Note block names, in the same order as notes. */
+  noteNames?: string[];
+  /** A hand-written block set the box of this synced resource. */
+  placedByHand?: boolean;
   change?: Change;
   health?: Health;
 }
@@ -75,4 +79,8 @@ export interface Document {
   errors: string[];
   warnings: number;
   gaps?: Gap[];
+  /** The server was started with --edit. */
+  editable?: boolean;
+  /** Version of the map files the scene was built from. */
+  version?: string;
 }

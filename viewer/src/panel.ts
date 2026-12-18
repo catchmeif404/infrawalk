@@ -21,6 +21,12 @@ export interface PanelContext {
   ancestors: (boxId: string) => string[];
   inside: (boxId: string, focus: string) => boolean;
   boxKindLabel: (b: Box) => string;
+  /** The server accepts edits (serve --edit). */
+  editable: boolean;
+  /** Edit mode is on and the current state (not a target) is shown. */
+  editing: boolean;
+  /** Edit mode is on but a target is shown. */
+  editingTarget: boolean;
 }
 
 // Most rows listed in one section before "and N more".
@@ -327,9 +333,34 @@ function middle(s: string): string {
 
 function mapPanel(ctx: PanelContext): string {
   const tr = t();
+  const mode = ctx.editing ? tr.dragHint : ctx.editingTarget ? tr.targetEditLater : ctx.editable ? tr.editHint : tr.readOnlyServe;
   return `<header class="ph"><h2>${esc(ctx.doc.title || 'infrawalk')}</h2>${stats(ctx, '')}</header>` +
     attention(ctx, '') + boxList(ctx, '') + connectionsByKind(ctx) + legend(ctx) +
-    `<p class="muted hint">${tr.pickHint} ${tr.readOnly}</p>`;
+    `<p class="muted hint">${tr.pickHint} ${esc(mode)}</p>`;
+}
+
+// ── edit mode ───────────────────────────────────────────────────────────────
+
+// editHead replaces the title with a field for the name, and adds the system
+// and "put back" controls. Each control names its edit in data-edit.
+function editHead(ctx: PanelContext, info: Info): string {
+  const tr = t();
+  const systems = ctx.doc.systems ?? [];
+  const options = [`<option value="">${esc(tr.systemNone)}</option>`,
+    ...systems.map(s => `<option value="${esc(s.name)}"${s.name === info.system ? ' selected' : ''}>${esc(s.title || s.name)}</option>`)];
+  const unplace = info.placedByHand ? `<button class="btn" data-edit="unplace">${esc(tr.unplace)}</button>` : '';
+  return `<label class="ed"><span>${esc(tr.nameLabel)}</span><input class="ed-title" data-edit="title" value="${esc(info.title)}" maxlength="200"></label>` +
+    `<label class="ed"><span>${esc(tr.system)}</span><select data-edit="system">${options.join('')}</select></label>${unplace}`;
+}
+
+function editNotes(info: Info): string {
+  const tr = t();
+  const names = info.noteNames ?? [];
+  const rows = (info.notes ?? []).map((n, i) =>
+    `<div class="note">${esc(n)}${names[i] ? `<button class="x" data-edit="remove_note" data-name="${esc(names[i])}" title="${esc(tr.removeNote)}" aria-label="${esc(tr.removeNote)}">×</button>` : ''}</div>`);
+  const add = `<textarea class="ed-note" rows="2" maxlength="2000" placeholder="${esc(tr.notePlaceholder)}"></textarea>` +
+    `<button class="btn" data-edit="note">${esc(tr.addNote)}</button>`;
+  return section(tr.notes, rows.join('') + add, rows.length || undefined);
 }
 
 function boxPanel(ctx: PanelContext, box: Box): string {
@@ -353,8 +384,10 @@ function resourcePanel(ctx: PanelContext, node: Node): string {
   const sys = ctx.doc.systems?.find(s => s.name === info.system);
   if (sys) chips.push(chip(sys.title || sys.name, 'sys', sys.color));
   if (info.change) chips.push(chip(tr.change[info.change], info.change));
-  let html = `<header class="ph">${path(ctx, node.box)}<h2>${esc(info.title)}</h2><div class="chips">${chips.join('')}</div>${actions(ctx, info, node.box)}</header>`;
-  if (info.notes?.length) html += section(tr.notes, info.notes.map(n => `<div class="note">${esc(n)}</div>`).join(''));
+  const head = ctx.editing ? editHead(ctx, info) : `<h2>${esc(info.title)}</h2>`;
+  let html = `<header class="ph${ctx.editing ? ' editing' : ''}">${path(ctx, node.box)}${head}<div class="chips">${chips.join('')}</div>${actions(ctx, info, node.box)}</header>`;
+  if (ctx.editing) html += editNotes(info);
+  else if (info.notes?.length) html += section(tr.notes, info.notes.map(n => `<div class="note">${esc(n)}</div>`).join(''));
   const gaps: Gap[] = (ctx.doc.gaps ?? []).filter(g => g.account === info.key);
   if (gaps.length) html += section(`⚠ ${tr.gapTitle}`, `<div class="gap"><ul>${gaps.flatMap(g => g.skipped.map(s => `<li>${esc(s)}</li>`)).join('')}</ul><small>${esc(tr.gapHint)}</small></div>`);
 
