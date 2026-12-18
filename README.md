@@ -217,7 +217,9 @@ infrawalk serve examples/demo   # http://127.0.0.1:4310
   page: press **Edit** (`E`), rename a resource, pick its system, add or remove notes, drag a resource onto a box to
   move it there, drag the + above a selected resource onto another to connect them (pick the kind, add the evidence),
   remove hand-written connections, and undo with ⌘Z. Only hand-written `*.iw` files change, never observed files or
-  the cloud; review them with `git diff`. Drawing plans comes next (docs/EDIT.md).
+  the cloud; review them with `git diff`. Plans are drawn the same way: **+ Plan** makes a new target, and in a target
+  dragging moves a resource in that plan, a box offers to add a resource or box to it, and the panel lists what the
+  plan adds, removes and moves, each with a button to take it back out (docs/EDIT.md).
 
 ## Let an AI complete the map (MCP)
 
