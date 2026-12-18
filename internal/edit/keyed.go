@@ -31,6 +31,8 @@ const (
 	OpPlanRemove       OpKind = "plan_remove"
 	OpPlanAdd          OpKind = "plan_add"
 	OpPlanUndo         OpKind = "plan_undo"
+	OpAdd              OpKind = "add"
+	OpRemoveResource   OpKind = "remove_resource"
 )
 
 // Op is one edit from the viewer. Which fields count depends on Op:
@@ -48,6 +50,8 @@ const (
 //	plan_remove        Target, Key: the plan removes the resource
 //	plan_add           Target, Kind, Title, In: the plan adds a resource or box
 //	plan_undo          Target, Key: take the plan's change for Key back out
+//	add                Kind, Title, In: a new resource or box (work spaces)
+//	remove_resource    Key: a hand-written resource with what points at it
 type Op struct {
 	Op     OpKind `json:"op"`
 	Key    string `json:"key"`
@@ -116,6 +120,10 @@ func DoOp(dir string, op Op) (Result, Upsert, error) {
 		return planAdd(dir, m, op)
 	case OpPlanUndo:
 		return planUndo(dir, m, op.Target, op.Key)
+	case OpAdd:
+		return addResource(dir, m, op)
+	case OpRemoveResource:
+		return removeResource(dir, m, op.Key)
 	case OpRemoveConnection:
 		for _, e := range m.Edges {
 			if e.Name == op.Name && !e.Observed {
