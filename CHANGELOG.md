@@ -31,6 +31,10 @@ First version.
   the MCP tools (title, system, place, unplace, note, connect, remove, move in a target), only on a loopback address,
   with a token per run, Host and Origin checks, a 64 KB limit and a file version check (409 when files changed).
   On loopback the server refuses other Host headers for reads too.
+- Viewer design (docs/BRAND.md): catchmeif404 brand colours (navy #1B2430, blue #2F6BEB) as tokens, a navy top bar
+  with the infrawalk mark, neutral boxes with mono kind tags, one matched palette for resources and connections, a
+  fading dot-grid floor, Outfit and JetBrains Mono (OFL, bundled), a one-line warning, one size scale for buttons,
+  chips and inputs, a loading state, and a test that keeps colours inside the tokens.
 - Edits (viewer and MCP) change only the block they touch: the rest of the file keeps its bytes instead of being
   realigned, so `git diff` shows the edit alone.
 - Viewer edit mode, stage 4 (plans): **+ Plan** creates a target from a title; in a target, dragging writes a `move`,

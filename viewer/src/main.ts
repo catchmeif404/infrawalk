@@ -156,12 +156,11 @@ function ground() {
   let x0 = -20, z0 = -20, x1 = 20, z1 = 20;
   for (const r of lay.rects.values()) { x0 = Math.min(x0, r.x0); z0 = Math.min(z0, r.z0); x1 = Math.max(x1, r.x1); z1 = Math.max(z1, r.z1); }
   const size = Math.ceil(Math.max(x1 - x0, z1 - z0) / 10) * 10 + 60;
-  const grid = new THREE.GridHelper(size, size / 2, theme.gridMajor, theme.grid);
-  grid.position.set((x0 + x1) / 2, -0.02, (z0 + z1) / 2);
-  world.add(grid);
+  const center = new THREE.Vector3((x0 + x1) / 2, -0.02, (z0 + z1) / 2);
+  world.add(dotGrid(center, size, Math.max(x1 - x0, z1 - z0) / 2));
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.ShadowMaterial({ opacity: theme.name === 'light' ? 0.12 : 0.3 }));
   floor.rotation.x = -Math.PI / 2;
-  floor.position.copy(grid.position).setY(-0.03);
+  floor.position.copy(center).setY(-0.03);
   floor.receiveShadow = true;
   world.add(floor);
   // Fit the sun's shadow camera to the map.
@@ -171,6 +170,34 @@ function ground() {
   const sc = sun.shadow.camera;
   sc.left = -half * 1.4; sc.right = half * 1.4; sc.top = half * 1.4; sc.bottom = -half * 1.4; sc.near = 1; sc.far = 200;
   sc.updateProjectionMatrix();
+}
+
+// The floor is a quiet dot grid (docs/BRAND.md 6): one dot every DOT_STEP
+// units, a stronger one every DOT_MAJOR, fading into the background beyond
+// the map so the edge of the floor is never seen.
+const DOT_STEP = 2;
+const DOT_MAJOR = 5;
+function dotGrid(center: THREE.Vector3, size: number, mapRadius: number): THREE.Points {
+  const half = Math.floor(size / 2 / DOT_STEP) * DOT_STEP;
+  const pos: number[] = [];
+  const col: number[] = [];
+  const bg = new THREE.Color(theme.background), minor = new THREE.Color(theme.grid), major = new THREE.Color(theme.gridMajor);
+  const c = new THREE.Color();
+  const fade = Math.max(12, mapRadius * 0.5);
+  for (let x = -half, i = 0; x <= half; x += DOT_STEP, i++) {
+    for (let z = -half, j = 0; z <= half; z += DOT_STEP, j++) {
+      const d = Math.max(0, Math.hypot(x, z) - mapRadius - 4);
+      const t = Math.min(1, d / fade);
+      if (t >= 1) continue;
+      c.copy(i % DOT_MAJOR === 0 && j % DOT_MAJOR === 0 ? major : minor).lerp(bg, t);
+      pos.push(center.x + x, center.y, center.z + z);
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return new THREE.Points(geo, new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true }));
 }
 
 /** Counts of resources under each box, and how many failed. */
@@ -203,7 +230,7 @@ function build() {
     const style = theme.box[b.kind] ?? theme.box.outside;
     const w = r.x1 - r.x0, d = r.z1 - r.z0, h = Math.max(0.12, r.floor - r.y);
     const edgeColor = b.change === 'added' ? theme.change.added : b.change === 'removed' ? theme.change.removed : style.edge;
-    const slabMat = new THREE.MeshStandardMaterial({ color: b.change === 'removed' ? '#fde2e2' : style.fill, roughness: 0.95, transparent: true, opacity: style.opacity });
+    const slabMat = new THREE.MeshStandardMaterial({ color: b.change === 'removed' ? theme.removedFill : style.fill, roughness: 0.95, transparent: true, opacity: style.opacity });
     slabMat.userData.base = style.opacity;
     const slab = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(0.18, h / 2)), slabMat);
     slab.position.set((r.x0 + r.x1) / 2, r.y + h / 2, (r.z0 + r.z1) / 2);
@@ -241,7 +268,7 @@ function build() {
   for (const n of sc.nodes) {
     const p = lay.points.get(n.key);
     if (!p || n.hidden) continue;
-    const color = n.change === 'removed' ? theme.change.removed : theme.node[n.kind] ?? '#94a3b8';
+    const color = n.change === 'removed' ? theme.change.removed : theme.node[n.kind] ?? theme.fallback;
     const icon = makeIcon(n.kind, color, theme);
     const group = icon.group;
     group.position.set(p.x, p.y, p.z);
@@ -528,7 +555,7 @@ function markSelection(sel: string) {
   selectionGroup.clear();
   const p = sel ? lay.points.get(sel) : undefined;
   if (!p) return;
-  const ring = new THREE.Mesh(SEL_RING, basic(getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2f6beb', 0.95, { side: THREE.DoubleSide }));
+  const ring = new THREE.Mesh(SEL_RING, basic(theme.accent, 0.95, { side: THREE.DoubleSide }));
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(p.x, p.y + 0.02, p.z);
   selectionGroup.add(ring);
@@ -843,7 +870,7 @@ function renderPanel() {
   $('panel').innerHTML = panelHTML({
     doc: st.doc, scene: scene(), focus: st.focus, selected: st.selected, hiddenKinds,
     edgeColor: kind => theme.edge[kind] ?? theme.edge.other,
-    nodeColor: kind => theme.node[kind] ?? '#94a3b8',
+    nodeColor: kind => theme.node[kind] ?? theme.fallback,
     edgeInView, ancestors, inside, boxKindLabel,
     editable: !!st.doc.editable,
     editing: ed.on && st.sceneName === CURRENT,
@@ -959,13 +986,21 @@ $('theme').addEventListener('click', () => {
   build();
 });
 
+// Icons for the theme button: the theme a click switches to.
+const ICON_MOON = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+const ICON_SUN = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
 function renderChrome() {
   const tr = t();
   $('lang').textContent = tr.language;
-  $('theme').textContent = theme.name === 'light' ? tr.themeDark : tr.themeLight;
+  const themeLabel = theme.name === 'light' ? tr.themeDark : tr.themeLight;
+  $('theme').innerHTML = theme.name === 'light' ? ICON_MOON : ICON_SUN;
+  $('theme').title = themeLabel;
+  $('theme').setAttribute('aria-label', themeLabel);
   search.placeholder = tr.search;
   search.title = tr.searchHint;
   $('hint').textContent = tr.keys;
+  $('loadingtext').textContent = tr.loading;
   renderEditBar();
   renderCrumbs();
   if (st.doc) { renderScenes(); renderErrors(); }
@@ -1044,10 +1079,12 @@ async function load(first: boolean) {
     const el = $('errors');
     // No token, or one from an earlier run of serve --edit.
     el.textContent = t().noToken;
+    $('loading').hidden = true;
     el.hidden = false;
     return;
   }
   st.doc = (await res.json()) as Document;
+  $('loading').hidden = true;
   ed.version = st.doc.version ?? '';
   if (!st.doc.editable) ed.on = false;
   document.title = `${st.doc.title} · infrawalk`;
@@ -1308,7 +1345,7 @@ function startConnect(from: string) {
   const a = anchor(from);
   if (!a) return;
   const geo = new THREE.BufferGeometry().setFromPoints([a, a.clone()]);
-  const line = new THREE.Line(geo, new THREE.LineDashedMaterial({ color: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2f6beb', dashSize: 0.4, gapSize: 0.25 }));
+  const line = new THREE.Line(geo, new THREE.LineDashedMaterial({ color: theme.accent, dashSize: 0.4, gapSize: 0.25 }));
   line.computeLineDistances();
   world.add(line);
   connecting = { from, line, target: '' };
