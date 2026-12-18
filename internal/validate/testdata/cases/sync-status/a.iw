@@ -1,0 +1,4 @@
+# sync_status belongs to sync; a hand-written one is refused.
+sync_status "mine" {
+  type = "aws"
+}

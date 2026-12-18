@@ -118,12 +118,16 @@ var topSchema = func() *hcl.BodySchema {
 		hcl.BlockHeaderSchema{Type: BlockTarget, LabelNames: []string{"name"}},
 		hcl.BlockHeaderSchema{Type: BlockSource, LabelNames: []string{"type", "name"}},
 		hcl.BlockHeaderSchema{Type: BlockInfrawalk},
+		hcl.BlockHeaderSchema{Type: BlockSyncStatus, LabelNames: []string{"source"}},
 	)
 	return s
 }()
 
 // allowedInObserved reports whether sync may write this block type.
 func allowedInObserved(blockType string) bool {
+	if blockType == BlockSyncStatus {
+		return true
+	}
 	spec, ok := SpecFor(Kind(blockType))
 	return ok && spec.Category != CategoryAnnotation
 }
@@ -152,6 +156,8 @@ func (d *decoder) file(f *hcl.File, observed bool) hcl.Diagnostics {
 			d.cfg.Sources = append(d.cfg.Sources, s)
 		case BlockInfrawalk:
 			diags = append(diags, d.infrawalk(b)...)
+		case BlockSyncStatus:
+			diags = append(diags, d.syncStatus(b, observed)...)
 		default:
 			it, id := d.item(b, observed)
 			diags = append(diags, id...)
@@ -483,4 +489,31 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// syncStatus reads what a source could not read at the last sync. Every
+// skipped part is a warning: the map is missing what that part holds.
+func (d *decoder) syncStatus(b *hcl.Block, observed bool) hcl.Diagnostics {
+	if !observed {
+		return hcl.Diagnostics{{
+			Severity: hcl.DiagError,
+			Summary:  "sync_status in a hand-written file",
+			Detail:   "sync_status blocks are written by `infrawalk sync` in observed files; remove this block.",
+			Subject:  b.DefRange.Ptr(),
+		}}
+	}
+	body, diags := decodeBody(b.Body, syncStatusAttrs, nil, true)
+	st := SyncStatus{Source: b.Labels[0], Type: body.Attrs[AttrSourceType].Str, Account: body.Attrs[AttrAccount].Str,
+		Skipped: body.Attrs[AttrSkipped].List, DeclRange: b.DefRange}
+	d.cfg.SyncStatuses = append(d.cfg.SyncStatuses, st)
+	if len(st.Skipped) > 0 {
+		diags = append(diags, &hcl.Diagnostic{
+			Severity: hcl.DiagWarning,
+			Summary:  "Incomplete sync",
+			Detail: fmt.Sprintf("source %s %q could not read %d part(s) at the last sync, so the map is missing what they hold: %s. "+
+				"Give the credentials read access to them and run `infrawalk sync` again.", st.Type, st.Source, len(st.Skipped), strings.Join(st.Skipped, "; ")),
+			Subject: b.DefRange.Ptr(),
+		})
+	}
+	return diags
 }

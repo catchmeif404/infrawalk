@@ -1,0 +1,20 @@
+Error: sync_status in a hand-written file
+
+  on testdata/cases/sync-status/a.iw line 2, in sync_status "mine":
+   2: sync_status "mine" {
+
+sync_status blocks are written by `infrawalk sync` in observed files; remove
+this block.
+
+Warning: Incomplete sync
+
+  on testdata/cases/sync-status/observed/111122223333.sync.iw line 1, in sync_status "prod":
+   1: sync_status "prod" {
+
+source aws "prod" could not read 1 part(s) at the last sync, so the map is
+missing what they hold: ap-northeast-2 RDS instances: AccessDenied (not
+authorized). Give the credentials read access to them and run `infrawalk sync`
+again.
+
+
+1 error(s), 1 warning(s).
