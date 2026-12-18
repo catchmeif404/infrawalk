@@ -11,31 +11,23 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"regexp"
-	"slices"
 	"sort"
 	"strings"
 
 	"github.com/catchmeif404/infrawalk/internal/edit"
 	"github.com/catchmeif404/infrawalk/internal/lang"
-	"github.com/catchmeif404/infrawalk/internal/model"
 	"github.com/catchmeif404/infrawalk/internal/plan"
 	"github.com/catchmeif404/infrawalk/internal/syncer"
 	"github.com/catchmeif404/infrawalk/internal/validate"
 	"github.com/catchmeif404/infrawalk/internal/view"
 	"github.com/hashicorp/hcl/v2"
-	"github.com/hashicorp/hcl/v2/hclwrite"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/zclconf/go-cty/cty"
 )
 
 // ServerName is how the server introduces itself.
 const ServerName = "infrawalk"
 
 const defaultListLimit = 200
-
-// refPattern is a kind.name reference.
-var refPattern = regexp.MustCompile(`^[a-z_]+\.[a-z0-9][a-z0-9_-]*$`)
 
 // New builds the server for dir. log receives sync progress.
 func New(dir, version string, log io.Writer) *mcp.Server {
@@ -429,69 +421,7 @@ type AnnotateInput struct {
 }
 
 func (h *handlers) annotate(_ context.Context, _ *mcp.CallToolRequest, in AnnotateInput) (*mcp.CallToolResult, EditOutput, error) {
-	res := validate.Run(h.dir)
-	var kind lang.Kind
-	for _, n := range res.Model.Nodes {
-		if n.ID == in.ID {
-			kind = n.Kind
-		}
-	}
-	if kind == "" {
-		return nil, EditOutput{}, fmt.Errorf("no synced resource has id %q; run sync or check list_resources", in.ID)
-	}
-	set := map[string]string{lang.AttrID: quote(in.ID)}
-	if in.Title != "" {
-		set[lang.AttrTitle] = quote(in.Title)
-	}
-	if in.System != "" {
-		set[lang.AttrSystem] = "system." + in.System
-	}
-	var unset []string
-	if in.In != "" {
-		attr, expr, err := placement(res.Model.Nodes, kind, in.In)
-		if err != nil {
-			return nil, EditOutput{}, err
-		}
-		set[attr] = expr
-		spec, _ := lang.SpecFor(kind)
-		for _, a := range spec.ParentAttrs() {
-			if a != attr {
-				unset = append(unset, a)
-			}
-		}
-	}
-	// An existing block for this id keeps its name.
-	labels := []string{in.Name}
-	for _, it := range res.Config.Items {
-		if id, ok := it.ID(); ok && !it.Observed && id == in.ID {
-			labels = []string{it.Name}
-		}
-	}
-	return h.apply(edit.Upsert{BlockType: string(kind), Labels: labels, Set: set, Unset: unset, File: in.File})
-}
-
-// placement finds the box `in` names (a key like vpc.main or a synced ID) and
-// returns the parent attribute a resource of kind sets to sit in it.
-func placement(nodes []model.Node, kind lang.Kind, in string) (string, string, error) {
-	for _, n := range nodes {
-		if string(n.Key) != in && n.ID != in {
-			continue
-		}
-		spec, _ := lang.SpecFor(kind)
-		attr, ok := spec.ParentAttrFor(n.Kind)
-		if !ok {
-			var kinds []string
-			for _, k := range spec.ParentKinds() {
-				kinds = append(kinds, string(k))
-			}
-			return "", "", fmt.Errorf("a %s cannot sit in a %s; it can sit in: %s", kind, n.Kind, strings.Join(kinds, ", "))
-		}
-		if n.Origin == model.OriginObserved {
-			return attr, quote(n.ID), nil
-		}
-		return attr, string(n.Key), nil
-	}
-	return "", "", fmt.Errorf("no box %q; use a reference like vpc.main or a synced ID from list_resources", in)
+	return h.result(edit.DoAnnotate(h.dir, edit.Annotate{ID: in.ID, Name: in.Name, Title: in.Title, System: in.System, In: in.In, File: in.File}))
 }
 
 type NoteInput struct {
@@ -502,8 +432,7 @@ type NoteInput struct {
 }
 
 func (h *handlers) addNote(_ context.Context, _ *mcp.CallToolRequest, in NoteInput) (*mcp.CallToolResult, EditOutput, error) {
-	return h.apply(edit.Upsert{BlockType: string(lang.KindNote), Labels: []string{in.Name},
-		Set: map[string]string{lang.AttrOn: refExpr(in.On), lang.AttrText: quote(in.Text)}, File: in.File})
+	return h.result(edit.DoNote(h.dir, edit.Note{Name: in.Name, On: in.On, Text: in.Text, File: in.File}))
 }
 
 type ConnectInput struct {
@@ -516,59 +445,7 @@ type ConnectInput struct {
 }
 
 func (h *handlers) connect(_ context.Context, _ *mcp.CallToolRequest, in ConnectInput) (*mcp.CallToolResult, EditOutput, error) {
-	if !slices.Contains(lang.ConnectionKinds, in.Kind) {
-		return nil, EditOutput{}, fmt.Errorf("kind %q is not one of %s", in.Kind, strings.Join(lang.ConnectionKinds, ", "))
-	}
-	name := in.Name
-	if name == "" {
-		// An ID end is named by its title: cdn_to_demo_alb, not cdn_to_0f1e2d3c4b5a6978.
-		titles := map[string]string{}
-		for _, n := range validate.Run(h.dir).Model.Nodes {
-			if n.ID != "" {
-				titles[n.ID] = view.Title(n)
-			}
-		}
-		end := func(ref string) string {
-			if t, ok := titles[ref]; ok && !refPattern.MatchString(ref) {
-				return labelPart(t)
-			}
-			return labelPart(ref)
-		}
-		name = end(in.From) + "_to_" + end(in.To)
-	}
-	set := map[string]string{
-		lang.AttrFrom: refExpr(in.From), lang.AttrTo: refExpr(in.To),
-		lang.AttrKind: quote(in.Kind), lang.AttrVia: quote(viaManual),
-	}
-	if in.Note != "" {
-		set[lang.AttrNote] = quote(in.Note)
-	}
-	return h.apply(edit.Upsert{BlockType: string(lang.KindConnection), Labels: []string{name}, Set: set, File: in.File})
-}
-
-// viaManual marks a connection a person or an AI wrote, not one sync inferred.
-const viaManual = "manual"
-
-// labelPart turns service.api, an ARN or a title into a short label part: api.
-func labelPart(ref string) string {
-	tail := ref
-	if i := strings.LastIndexAny(tail, "./:"); i >= 0 && i < len(tail)-1 {
-		tail = tail[i+1:]
-	}
-	tail = strings.ReplaceAll(tail, " ", "_")
-	var b strings.Builder
-	for _, r := range strings.ToLower(tail) {
-		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '_':
-			b.WriteRune(r)
-		case r == '-':
-			b.WriteRune('_')
-		}
-	}
-	if b.Len() == 0 {
-		return "x"
-	}
-	return b.String()
+	return h.result(edit.DoConnect(h.dir, edit.Connect{From: in.From, To: in.To, Kind: in.Kind, Note: in.Note, Name: in.Name, File: in.File}))
 }
 
 type UpsertInput struct {
@@ -605,35 +482,19 @@ type MoveInput struct {
 }
 
 func (h *handlers) addMove(_ context.Context, _ *mcp.CallToolRequest, in MoveInput) (*mcp.CallToolResult, EditOutput, error) {
-	return h.apply(edit.Upsert{BlockType: lang.BlockMove, Target: in.Target,
-		Set: map[string]string{lang.AttrRes: refExpr(in.Resource), lang.AttrTo: refExpr(in.To)}})
+	return h.result(edit.DoMove(h.dir, edit.Move{Target: in.Target, Resource: in.Resource, To: in.To}))
 }
 
 func (h *handlers) apply(u edit.Upsert) (*mcp.CallToolResult, EditOutput, error) {
 	res, err := edit.Apply(h.dir, u)
+	return h.result(res, u, err)
+}
+
+func (h *handlers) result(res edit.Result, u edit.Upsert, err error) (*mcp.CallToolResult, EditOutput, error) {
 	if err != nil {
 		return nil, EditOutput{}, err
 	}
-	verb := "updated"
-	if res.Created {
-		verb = "created"
-	}
-	return nil, EditOutput{Result: res, Message: fmt.Sprintf("%s %s %s in %s", verb, u.BlockType, strings.Join(u.Labels, " "), res.File)}, nil
-}
-
-// quote renders s as an HCL string literal (escaping ${ and quotes).
-func quote(s string) string {
-	return string(hclwrite.TokensForValue(cty.StringVal(s)).Bytes())
-}
-
-// refExpr writes kind.name as a reference and anything else as a string.
-func refExpr(s string) string {
-	if refPattern.MatchString(s) {
-		if _, ok := lang.SpecFor(lang.Kind(strings.SplitN(s, ".", 2)[0])); ok {
-			return s
-		}
-	}
-	return quote(s)
+	return nil, EditOutput{Result: res, Message: edit.Describe(res, u)}, nil
 }
 
 func diagLine(dir string, d *hcl.Diagnostic) string {
