@@ -227,6 +227,14 @@ function buildIcon(kind: string, color: string, theme: Theme): Icon {
       top = y0 + 0.5;
       break;
     }
+    case 'instance': {
+      // a tower server: a virtual machine, not a container service
+      g.add(mesh(rbox(0.82, 1.2, 0.95, 0.1), body, 0, y0 + 0.6, 0));
+      g.add(mesh(rbox(0.6, 0.9, 0.05, 0.03), dark, 0, y0 + 0.62, 0.48));
+      for (let i = 0; i < 4; i++) g.add(mesh(rbox(0.44, 0.05, 0.03, 0.02), trim, 0, y0 + 0.34 + i * 0.18, 0.51));
+      top = y0 + 1.2;
+      break;
+    }
     case 'resource': {
       // a parcel: listed by sync, not yet placed or explained
       g.add(mesh(rbox(0.95, 0.8, 0.95, 0.1), body, 0, y0 + 0.4, 0));

@@ -36,6 +36,7 @@ const nodeColors: Record<string, string> = {
   queue: '#84cc16',
   external: '#94a3b8',
   resource: '#64748b',
+  instance: '#1e40af',
   subnet: '#cbd5e1',
 };
 
