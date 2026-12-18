@@ -31,6 +31,11 @@ First version.
   the MCP tools (title, system, place, unplace, note, connect, remove, move in a target), only on a loopback address,
   with a token per run, Host and Origin checks, a 64 KB limit and a file version check (409 when files changed).
   On loopback the server refuses other Host headers for reads too.
+- Viewer edit mode (docs/EDIT.md, stage 2) with `serve --edit`: an Edit button (`E`), name and system fields and notes
+  in the panel, drag a resource onto a box to place it, a "saved to <file>" notice with undo (⌘Z, server-side, refused
+  if the file changed since), and the list of hand-written files changed in this run. The token moves from the
+  address to sessionStorage. In edit mode reading the map needs the token too, and an edit is not written when the
+  file changed on disk while it was being made.
 - Viewer first view (docs/MAP.md): the whole map bundles connections between accounts and VPCs, top-level boxes stand
   further apart, icons are larger when the camera is far out, the map refits when the window changes size and leaves
   room for box labels, and picking a search result or pressing Esc clears the search.
