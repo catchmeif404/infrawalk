@@ -308,6 +308,7 @@ function build() {
     const svc = n.kind === 'resource' ? (n.details.find(d => d.label === 'type')?.value.split(':')[0] ?? '') : '';
     const tag = svc ? `<span class="ty">${esc(svc)}</span>` : '';
     const label = addLabel(`nl ${n.change ?? ''}`, dot + tag + esc(n.title), new THREE.Vector3(p.x, p.y, p.z + 0.95), () => select(n.key));
+    label.dataset.key = n.key;
     nodeObjs.set(n.key, { node: n, group, mats, label, picker });
   }
 
@@ -1094,7 +1095,7 @@ document.addEventListener('keydown', ev => {
   }
   if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
   if ((ev.key === 'e' || ev.key === 'E') && st.doc?.editable) { toggleEdit(); return; }
-  if (ev.key === 'Escape' && (dragging || connecting || !$('connectpick').hidden)) { cancelDrag(); cancelConnect(); closePicker(); return; }
+  if (ev.key === 'Escape' && (dragging || connecting || !$('connectpick').hidden)) { cancelDrag(); cancelConnect(); closePicker(); suppressClick = false; return; }
   if (ev.key === '/') { ev.preventDefault(); search.focus(); }
   else if (ev.key === 'Escape' && st.query) { ev.preventDefault(); clearSearch(); applyFocus(); }
   else if (ev.key === 'Escape' || ev.key === 'Backspace') { ev.preventDefault(); up(); }
@@ -1205,6 +1206,7 @@ function renderEditBar() {
   const list = $('changedlist');
   list.innerHTML = `<ul>${ed.changed.map(f => `<li><code>${esc(f)}</code></li>`).join('')}</ul><p>${esc(tr.changedHint)}</p>`;
   if (changed.hidden) list.hidden = true;
+  renderPalette();
 }
 
 $('editbtn').addEventListener('click', toggleEdit);
@@ -1228,8 +1230,8 @@ $('toast').addEventListener('click', ev => {
 const NAMING: Set<string> = new Set(['title', 'system', 'place']);
 
 let busy = false;
-async function edit(op: EditOp) {
-  if (busy || !st.doc?.editable) return;
+async function edit(op: EditOp): Promise<EditReply | null> {
+  if (busy || !st.doc?.editable) return null;
   busy = true;
   const tr = t();
   let reply: EditReply;
@@ -1240,7 +1242,7 @@ async function edit(op: EditOp) {
   } catch (err) {
     busy = false;
     toast(`${tr.notSaved}: ${String(err)}`, true, false);
-    return;
+    return null;
   }
   busy = false;
   if (reply.version) ed.version = reply.version;
@@ -1249,7 +1251,7 @@ async function edit(op: EditOp) {
       await load(false);
       toast(tr.staleReloaded, true, false);
     } else toast(`${tr.notSaved}: ${reply.message}`, true, false);
-    return;
+    return null;
   }
   ed.changed = reply.changed;
   ed.undo = reply.undo;
@@ -1265,6 +1267,7 @@ async function edit(op: EditOp) {
   if (made && st.doc?.spaces?.some(s => s.name === made)) setScene(SPACE + made);
   if (op.op === 'delete_space' && spaceOf()) setScene(CURRENT);
   syncHash();
+  return reply;
 }
 
 // Panel controls name their edit in data-edit.
@@ -1340,13 +1343,27 @@ $('panel').addEventListener('keydown', ev => {
   }
 });
 
-// ── drag a resource onto a box ──────────────────────────────────────────────
-// In edit mode a resource follows the pointer when dragged; dropping it on
-// another box places it there (the server picks the attribute: vpc, cluster,
-// project …). Boxes infrawalk makes up (subnet tiers, account-wide) stand for
-// the nearest real box above them.
-interface Drag { key: string; from: THREE.Vector3; started: boolean; target: string; x: number; y: number }
+// ── drag onto a box: move a resource, or make one from the palette ─────────
+// In edit mode a resource can be dragged by its icon or its label; a kind can
+// be dragged out of the palette (docs/EDIT.md 18). While dragging, boxes that
+// can hold the kind glow and the box it would land in is marked: the box under
+// the pointer, or the nearest box above it that can hold the kind, or no box
+// at all for kinds that need none. Boxes infrawalk makes up (subnet tiers,
+// account-wide) never hold anything themselves.
+const PALETTE_KINDS = ['account', 'vpc', 'cluster', 'service', 'function', 'database', 'cache', 'queue', 'bucket', 'load_balancer', 'external'];
+interface Drag {
+  mode: 'move' | 'create';
+  kind: string;
+  key: string; // the resource moved ('' when creating)
+  from: THREE.Vector3;
+  started: boolean;
+  target: string;
+  ok: boolean;
+  x: number;
+  y: number;
+}
 let dragging: Drag | null = null;
+let suppressClick = false;
 const dragPlane = new THREE.Plane();
 const dragPoint = new THREE.Vector3();
 
@@ -1355,71 +1372,182 @@ function realBox(id: string): string {
   return '';
 }
 
+function allowedIn(boxKind: string, kind: string): boolean {
+  return st.doc?.placement?.[boxKind]?.includes(kind) ?? false;
+}
+
+// dropFor finds where kind lands when let go over box (deepest under the pointer).
+function dropFor(kind: string, box: string): { id: string; ok: boolean } {
+  for (const id of [...ancestors(box)].reverse()) {
+    const b = boxById(id);
+    if (b?.info && b.info.change !== 'removed' && allowedIn(b.info.kind, kind)) return { id, ok: true };
+  }
+  return { id: '', ok: allowedIn('', kind) };
+}
+
+function kindName(kind: string): string { return t().kind[kind] ?? kind; }
+
+// hintFor says, next to the pointer, what letting go would do.
+function hintFor(d: Drag): string {
+  const tr = t();
+  if (!d.ok) {
+    const homes = Object.keys(st.doc?.placement ?? {}).filter(k => k && allowedIn(k, d.kind)).map(kindName);
+    return tr.cannotPlace(kindName(d.kind), homes.join(', '));
+  }
+  if (d.mode === 'move' && d.target === realBox(nodeByKey(d.key)?.box ?? '')) return tr.sameBox;
+  return d.target ? tr.dropInto(titleOf(d.target)) : tr.dropTop;
+}
+
+function markHomes(kind: string, on: boolean) {
+  for (const o of boxObjs.values()) {
+    const k = o.box.info?.kind;
+    o.label.classList.toggle('can-drop', on && !!k && o.box.info?.change !== 'removed' && allowedIn(k, kind));
+  }
+}
+
 function setDropTarget(id: string) {
-  if (!dragging || dragging.target === id) return;
-  if (dragging.target) boxObjs.get(dragging.target)?.label.classList.remove('drop');
+  if (!dragging) return;
+  for (const o of boxObjs.values()) o.label.classList.toggle('drop', o.box.id === id && id !== '');
   dragging.target = id;
-  if (id) boxObjs.get(id)?.label.classList.add('drop');
+}
+
+function showDragUI(ev: PointerEvent) {
+  if (!dragging) return;
+  const hint = $('draghint');
+  hint.textContent = hintFor(dragging);
+  hint.classList.toggle('bad', !dragging.ok);
+  hint.hidden = false;
+  hint.style.left = `${ev.clientX + 16}px`;
+  hint.style.top = `${ev.clientY + 18}px`;
+  const ghost = $('dragghost');
+  if (dragging.mode === 'create') {
+    ghost.innerHTML = `<i style="background:${esc(theme.node[dragging.kind] ?? theme.fallback)}"></i>${esc(kindName(dragging.kind))}`;
+    ghost.hidden = false;
+    ghost.style.left = `${ev.clientX}px`;
+    ghost.style.top = `${ev.clientY}px`;
+  }
 }
 
 function cancelDrag() {
   if (!dragging) return;
-  const o = nodeObjs.get(dragging.key);
+  const o = dragging.key ? nodeObjs.get(dragging.key) : undefined;
   if (o) o.group.position.copy(dragging.from);
   setDropTarget('');
+  markHomes(dragging.kind, false);
   dragging = null;
+  $('draghint').hidden = true;
+  $('dragghost').hidden = true;
   controls.enabled = true;
   renderer.domElement.style.cursor = '';
+  document.body.classList.remove('dragging');
   labelsDirty = true;
   requestRender();
 }
 
-// Listen on the window in the capture phase, before OrbitControls sees the
-// press and starts turning the camera.
-window.addEventListener('pointerdown', ev => {
-  if (ev.target !== renderer.domElement || !ed.on || ev.button !== 0) return;
-  const hit = pick(ev);
-  const o = hit.node && !hit.node.startsWith(GHOST) ? nodeObjs.get(hit.node) : undefined;
-  if (!o) return;
-  dragging = { key: hit.node!, from: o.group.position.clone(), started: false, target: '', x: ev.clientX, y: ev.clientY };
+function startDrag(d: Omit<Drag, 'started' | 'target' | 'ok'>) {
+  dragging = { ...d, started: false, target: '', ok: false };
   controls.enabled = false;
+}
+
+// Listen on the window in the capture phase, before OrbitControls (or a
+// label's own handler) sees the press.
+window.addEventListener('pointerdown', ev => {
+  if (!ed.on || ev.button !== 0) return;
+  const el = ev.target as HTMLElement;
+  const item = el.closest<HTMLElement>('#palette [data-kind]');
+  if (item) {
+    ev.preventDefault();
+    startDrag({ mode: 'create', kind: item.dataset.kind ?? '', key: '', from: new THREE.Vector3(), x: ev.clientX, y: ev.clientY });
+    return;
+  }
+  let key = '';
+  if (el === renderer.domElement) key = pick(ev).node ?? '';
+  else key = el.closest<HTMLElement>('#labels .nl[data-key]')?.dataset.key ?? '';
+  const o = key && !key.startsWith(GHOST) ? nodeObjs.get(key) : undefined;
+  if (!o) return;
+  startDrag({ mode: 'move', kind: o.node.kind, key, from: o.group.position.clone(), x: ev.clientX, y: ev.clientY });
 }, true);
 
 window.addEventListener('pointermove', ev => {
   if (!dragging) return;
   if (!dragging.started && Math.hypot(ev.clientX - dragging.x, ev.clientY - dragging.y) < 6) return;
-  dragging.started = true;
+  if (!dragging.started) {
+    dragging.started = true;
+    markHomes(dragging.kind, true);
+    document.body.classList.add('dragging');
+  }
   renderer.domElement.style.cursor = 'grabbing';
-  const o = nodeObjs.get(dragging.key);
   const r = renderer.domElement.getBoundingClientRect();
   pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(pointer, camera);
-  dragPlane.set(new THREE.Vector3(0, 1, 0), -dragging.from.y);
-  if (o && ray.ray.intersectPlane(dragPlane, dragPoint)) o.group.position.set(dragPoint.x, dragging.from.y + 0.6, dragPoint.z);
-  // The box under the pointer, ignoring the dragged resource itself.
-  let deepest = '', depth = -1;
-  for (const h of ray.intersectObjects(pickables, false)) {
-    const box = h.object.userData.box as string | undefined;
-    if (box && (lay.depth.get(box) ?? 0) > depth) { deepest = box; depth = lay.depth.get(box) ?? 0; }
+  const o = dragging.key ? nodeObjs.get(dragging.key) : undefined;
+  if (o) {
+    dragPlane.set(new THREE.Vector3(0, 1, 0), -dragging.from.y);
+    if (ray.ray.intersectPlane(dragPlane, dragPoint)) o.group.position.set(dragPoint.x, dragging.from.y + 0.6, dragPoint.z);
   }
-  const node = nodeByKey(dragging.key);
-  const target = deepest ? realBox(deepest) : '';
-  setDropTarget(target && node && target !== realBox(node.box) ? target : '');
+  const over = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+  let deepest = '', depth = -1;
+  if (over) {
+    for (const h of ray.intersectObjects(pickables, false)) {
+      const box = h.object.userData.box as string | undefined;
+      if (box && (lay.depth.get(box) ?? 0) > depth) { deepest = box; depth = lay.depth.get(box) ?? 0; }
+    }
+  }
+  const drop = over ? dropFor(dragging.kind, deepest) : { id: '', ok: false };
+  dragging.ok = drop.ok;
+  setDropTarget(drop.ok ? drop.id : '');
+  showDragUI(ev);
   labelsDirty = true;
   requestRender();
 });
 
 window.addEventListener('pointerup', () => {
   if (!dragging) return;
-  const { key, started, target } = dragging;
-  const drop = started ? target : '';
-  if (!started) { cancelDrag(); return; }
+  const d = dragging;
   cancelDrag();
-  // A click right after a drag must not also select or walk into a box.
+  if (!d.started) return;
+  // The click that ends a drag must not also select or walk into a box.
   downAt = null;
-  if (drop && targetOf()) void edit({ op: 'move', target: targetOf(), key, in: drop });
-  else if (drop) void edit({ op: 'place', key, in: drop });
+  suppressClick = true;
+  setTimeout(() => { suppressClick = false; }, 0);
+  if (!d.ok) return;
+  if (d.mode === 'move') {
+    if (d.target === realBox(nodeByKey(d.key)?.box ?? '')) return;
+    if (targetOf()) void edit({ op: 'move', target: targetOf(), key: d.key, in: d.target });
+    else void edit({ op: 'place', key: d.key, in: d.target });
+    return;
+  }
+  void createAt(d.kind, d.target);
 }, true);
+
+window.addEventListener('click', ev => {
+  if (suppressClick) { ev.stopPropagation(); ev.preventDefault(); suppressClick = false; }
+}, true);
+
+// createAt makes a new resource of kind in box, selects it and puts the
+// cursor in its name field.
+async function createAt(kind: string, box: string) {
+  const title = t().newOf(kindName(kind));
+  const reply = targetOf()
+    ? await edit({ op: 'plan_add', target: targetOf(), kind, title, in: box })
+    : await edit({ op: 'add', kind, title, in: box });
+  const name = reply ? /^created (\S+) (\S+) in /.exec(reply.message) : null;
+  if (!name) return;
+  const key = `${name[1]}.${name[2]}`;
+  if (boxById(key)) goTo(key, key); else if (nodeByKey(key)) select(key);
+  const field = $('panel').querySelector<HTMLInputElement>('.ed-title');
+  if (field) { field.focus(); field.select(); }
+}
+
+function renderPalette() {
+  const el = $('palette');
+  el.hidden = !ed.on;
+  if (!ed.on) return;
+  const tr = t();
+  el.innerHTML = `<span class="pal-title">${esc(tr.paletteTitle)}</span>` + PALETTE_KINDS.map(k =>
+    `<button type="button" class="pal-item" data-kind="${k}" title="${esc(tr.paletteItem(kindName(k)))}">` +
+    `<i style="background:${esc(theme.node[k] ?? theme.fallback)}"></i><span>${esc(kindName(k))}</span></button>`).join('');
+}
 
 // ── draw a connection ───────────────────────────────────────────────────────
 // Dragging the + of the selected resource draws a line that follows the

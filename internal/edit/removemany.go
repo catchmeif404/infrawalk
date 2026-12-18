@@ -178,7 +178,18 @@ func addResource(dir string, m model.Model, op Op) (Result, Upsert, error) {
 		}
 		set[attr] = expr
 	}
-	u := Upsert{BlockType: string(kind), Labels: []string{uniqueName(strings.ReplaceAll(LabelPart(title), "_", "-"), taken)}, Set: set}
+	u := Upsert{BlockType: string(kind), Labels: []string{uniqueName(nameBase(title, kind), taken)}, Set: set}
 	r, err := Apply(dir, u)
 	return r, u, err
 }
+
+// nameBase makes a block name from a title; a title with no ASCII letters or
+// digits (Korean, say) is named after its kind instead: vpc, vpc-2 …
+func nameBase(title string, kind lang.Kind) string {
+	base := strings.Trim(strings.ReplaceAll(LabelPart(title), "_", "-"), "-")
+	if base == "" || base == "x" {
+		return strings.ReplaceAll(string(kind), "_", "-")
+	}
+	return base
+}
+

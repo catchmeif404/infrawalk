@@ -101,7 +101,7 @@ func planAdd(dir string, m model.Model, op Op) (Result, Upsert, error) {
 			taken[n.Name] = true
 		}
 	}
-	name := uniqueName(strings.ReplaceAll(LabelPart(title), "_", "-"), taken)
+	name := uniqueName(nameBase(title, kind), taken)
 	set := map[string]string{lang.AttrTitle: Quote(title)}
 	if op.In != "" {
 		attr, expr, err := targetPlacement(m, t, kind, op.In)

@@ -242,3 +242,15 @@ func TestAddThenRemoveRestoresFile(t *testing.T) {
 		t.Errorf("add then remove did not restore store.iw:\n--- before\n%s\n--- after\n%s", before, after)
 	}
 }
+
+func TestKoreanTitleNamesByKind(t *testing.T) {
+	if got := nameBase("새 VPC", "vpc"); got != "vpc" {
+		t.Errorf("nameBase(새 VPC) = %q, want vpc", got)
+	}
+	if got := nameBase("결제 서버", "service"); got != "service" {
+		t.Errorf("nameBase(결제 서버) = %q, want service", got)
+	}
+	if got := nameBase("Payments API", "service"); got != "payments-api" {
+		t.Errorf("nameBase(Payments API) = %q", got)
+	}
+}
