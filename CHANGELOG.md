@@ -27,6 +27,10 @@ First version.
 - First real AWS account run (about 200 resources, about 10 s): EC2 instances (new kind `instance`) and
   ElastiCache Serverless are read in depth, so they sit in their VPC, link by security group and match environment
   values; Route 53 records are titled by name; clearer warnings; Elastic Beanstalk templates are left out.
+- `serve --edit` (docs/EDIT.md, stage 1): `POST /api/edit` changes hand-written files through the same operations as
+  the MCP tools (title, system, place, unplace, note, connect, remove, move in a target), only on a loopback address,
+  with a token per run, Host and Origin checks, a 64 KB limit and a file version check (409 when files changed).
+  On loopback the server refuses other Host headers for reads too.
 - Viewer first view (docs/MAP.md): the whole map bundles connections between accounts and VPCs, top-level boxes stand
   further apart, icons are larger when the camera is far out, the map refits when the window changes size and leaves
   room for box labels, and picking a search result or pressing Esc clears the search.
