@@ -32,7 +32,7 @@ jobs:
 
       - name: Build the viewer
         working-directory: viewer
-        run: npm ci && npm run build
+        run: npm ci && npm test && npm run build
 
       - name: The committed viewer build is up to date
         run: git diff --exit-code -- internal/serve/dist
