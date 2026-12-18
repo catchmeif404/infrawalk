@@ -1,12 +1,19 @@
-// Package serve is the read-only web viewer: it serves the built viewer, the
-// current scene as JSON, and a server-sent event when files change. It
-// accepts only GET and HEAD; nothing on the page can change a file.
+// Package serve is the web viewer: it serves the built viewer, the current
+// scene as JSON, and a server-sent event when files change. By default it is
+// read-only (GET and HEAD only). Started with Options.Edit, it also accepts
+// POST /api/edit, which changes hand-written *.iw files through package edit
+// (never observed files, never the cloud); see docs/EDIT.md.
 package serve
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net"
@@ -14,8 +21,12 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/catchmeif404/infrawalk/internal/edit"
 
 	"github.com/catchmeif404/infrawalk/internal/lang"
 	"github.com/catchmeif404/infrawalk/internal/validate"
@@ -32,7 +43,44 @@ var dist embed.FS
 const (
 	PathScene  = "/api/scene"
 	PathEvents = "/api/events"
+	PathEdit   = "/api/edit"
 )
+
+// HeaderToken carries the edit token. A header of our own also means a page
+// on another site cannot send the request without a CORS preflight, which
+// this server never allows.
+const HeaderToken = "X-Infrawalk-Token"
+
+// maxEditBody is the largest edit request accepted.
+const maxEditBody = 64 << 10
+
+// contentJSON is the only body type /api/edit accepts.
+const contentJSON = "application/json"
+
+// Options says how the server runs.
+type Options struct {
+	// Edit turns on POST /api/edit. It needs Token and a loopback listener.
+	Edit bool
+	// Token must be sent in HeaderToken with every edit.
+	Token string
+	// Hosts are the Host header values the server answers to; empty allows
+	// any. Serve fills it for a loopback listener, which stops another site
+	// from reaching the map through DNS rebinding.
+	Hosts []string
+}
+
+// NewToken makes a random edit token for one run.
+func NewToken() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// ErrEditNotLocal is returned when edit mode is asked for on an address other
+// machines can reach.
+var ErrEditNotLocal = errors.New("--edit works only on a loopback address (127.0.0.1, ::1 or localhost)")
 
 // pollEvery is how often the server checks the files for changes.
 const pollEvery = time.Second
@@ -47,35 +95,143 @@ var securityHeaders = map[string]string{
 	"Referrer-Policy":         "no-referrer",
 }
 
+// sceneResponse is the scene plus what the viewer needs to edit it.
+type sceneResponse struct {
+	view.Document
+	// Editable is true when the server was started with --edit.
+	Editable bool `json:"editable"`
+	// Version identifies the map files the scene was built from; edits send
+	// it back so a file changed elsewhere in the meantime is not overwritten.
+	Version string `json:"version"`
+}
+
 // Handler serves dir.
-func Handler(dir string) (http.Handler, error) {
+func Handler(dir string, opt Options) (http.Handler, error) {
+	if opt.Edit && opt.Token == "" {
+		return nil, errors.New("edit mode needs a token")
+	}
 	assets, err := fs.Sub(dist, "dist")
 	if err != nil {
 		return nil, err
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc(PathScene, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Type", contentJSON)
 		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(Scene(dir))
+		_ = json.NewEncoder(w).Encode(sceneResponse{Document: Scene(dir), Editable: opt.Edit, Version: Version(dir)})
 	})
 	mux.HandleFunc(PathEvents, func(w http.ResponseWriter, r *http.Request) { events(w, r, dir) })
+	if opt.Edit {
+		e := &editor{dir: dir, token: opt.Token}
+		mux.Handle(PathEdit, e)
+	}
 	mux.Handle("/", http.FileServer(http.FS(assets)))
-	return readOnly(mux), nil
+	return guard(mux, opt), nil
 }
 
-func readOnly(next http.Handler) http.Handler {
+// guard sets the security headers, checks the Host header and lets through
+// only GET and HEAD, plus POST to /api/edit in edit mode.
+func guard(next http.Handler, opt Options) http.Handler {
+	hosts := map[string]bool{}
+	for _, h := range opt.Hosts {
+		hosts[strings.ToLower(h)] = true
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for k, v := range securityHeaders {
 			w.Header().Set(k, v)
 		}
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if len(hosts) > 0 && !hosts[strings.ToLower(r.Host)] {
+			http.Error(w, "unexpected Host header", http.StatusForbidden)
+			return
+		}
+		editing := opt.Edit && r.URL.Path == PathEdit
+		if editing && r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			http.Error(w, "send edits with POST", http.StatusMethodNotAllowed)
+			return
+		}
+		if !editing && r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
-			http.Error(w, "read-only: edit the *.iw files or use the MCP server", http.StatusMethodNotAllowed)
+			http.Error(w, "read-only: edit the *.iw files, use the MCP server, or start infrawalk serve --edit", http.StatusMethodNotAllowed)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// editor applies edits one at a time.
+type editor struct {
+	dir   string
+	token string
+	mu    sync.Mutex
+}
+
+// editRequest is the body of POST /api/edit: an edit.Op and the version of the
+// map the page was showing.
+type editRequest struct {
+	Version string `json:"version"`
+	edit.Op
+}
+
+type editResponse struct {
+	edit.Result
+	Message string `json:"message"`
+	Version string `json:"version"`
+}
+
+type errorResponse struct {
+	Error   string `json:"error"`
+	Version string `json:"version,omitempty"`
+}
+
+func (e *editor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if origin := r.Header.Get("Origin"); origin != "" && origin != "http://"+r.Host {
+		writeJSON(w, http.StatusForbidden, errorResponse{Error: "edits are accepted only from this page"})
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(r.Header.Get(HeaderToken)), []byte(e.token)) != 1 {
+		writeJSON(w, http.StatusForbidden, errorResponse{Error: "missing or wrong edit token: open the address infrawalk serve --edit printed"})
+		return
+	}
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), contentJSON) {
+		writeJSON(w, http.StatusUnsupportedMediaType, errorResponse{Error: "send the edit as " + contentJSON})
+		return
+	}
+	var req editRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxEditBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, errorResponse{Error: "edit is larger than " + strconv.Itoa(maxEditBody) + " bytes"})
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "not a valid edit: " + err.Error()})
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if now := Version(e.dir); req.Version != now {
+		writeJSON(w, http.StatusConflict, errorResponse{Error: "the map files changed since the page loaded; reload and try again", Version: now})
+		return
+	}
+	res, u, err := edit.DoOp(e.dir, req.Op)
+	if err != nil {
+		status := http.StatusUnprocessableEntity
+		if errors.Is(err, edit.ErrUnknownOp) {
+			status = http.StatusBadRequest
+		}
+		writeJSON(w, status, errorResponse{Error: err.Error(), Version: Version(e.dir)})
+		return
+	}
+	writeJSON(w, http.StatusOK, editResponse{Result: res, Message: edit.Describe(res, u), Version: Version(e.dir)})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", contentJSON)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 // Scene validates dir and builds the document the viewer draws. Errors are
@@ -135,6 +291,41 @@ func events(w http.ResponseWriter, r *http.Request, dir string) {
 	}
 }
 
+// Version hashes the names and contents of the files the map reads.
+func Version(dir string) string {
+	h := sha256.New()
+	for _, path := range mapFiles(dir) {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		fmt.Fprintf(h, "%s\x00%d\x00", path, len(b))
+		h.Write(b)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// mapFiles lists the map files in dir and its observed directory, sorted.
+func mapFiles(dir string) []string {
+	var out []string
+	add := func(d string) {
+		entries, err := os.ReadDir(d)
+		if err != nil {
+			return
+		}
+		for _, e := range entries {
+			if !e.IsDir() && lang.IsMapFile(e.Name()) {
+				out = append(out, filepath.Join(d, e.Name()))
+			}
+		}
+	}
+	add(dir)
+	cfg, _ := lang.Load(dir)
+	add(filepath.Join(dir, cfg.ObservedDir))
+	sort.Strings(out)
+	return out
+}
+
 // Fingerprint summarizes names, sizes and times of the files the map reads.
 func Fingerprint(dir string) string {
 	var parts []string
@@ -159,9 +350,33 @@ func Fingerprint(dir string) string {
 	return strings.Join(parts, "\n")
 }
 
-// Serve serves dir on listener until ctx ends.
-func Serve(ctx context.Context, listener net.Listener, dir string) error {
-	h, err := Handler(dir)
+// LoopbackHosts are the Host header values a browser sends for a server on a
+// loopback address at port.
+func LoopbackHosts(port int) []string {
+	p := strconv.Itoa(port)
+	return []string{"127.0.0.1:" + p, "localhost:" + p, "[::1]:" + p}
+}
+
+// isLoopback reports whether addr is a loopback TCP address.
+func isLoopback(addr net.Addr) (int, bool) {
+	tcp, ok := addr.(*net.TCPAddr)
+	if !ok {
+		return 0, false
+	}
+	return tcp.Port, tcp.IP.IsLoopback()
+}
+
+// Serve serves dir on listener until ctx ends. On a loopback listener only
+// loopback Host headers are answered; edit mode needs a loopback listener.
+func Serve(ctx context.Context, listener net.Listener, dir string, opt Options) error {
+	port, local := isLoopback(listener.Addr())
+	if opt.Edit && !local {
+		return ErrEditNotLocal
+	}
+	if local && len(opt.Hosts) == 0 {
+		opt.Hosts = LoopbackHosts(port)
+	}
+	h, err := Handler(dir, opt)
 	if err != nil {
 		return err
 	}
