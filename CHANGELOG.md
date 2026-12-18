@@ -16,6 +16,8 @@ First version.
   place them, and a parent written by hand wins over the synced one.
 - Connections from AWS configuration: Lambda (VPC placement, triggers), API Gateway integrations, CloudFront origins,
   and ECS/Lambda environment variables whose values name a known resource (evidence is the variable name only).
+- Viewer: "Open in AWS / Railway / Supabase / Cloudflare" and "Copy ID" on every resource and box with an ID;
+  console addresses are built from the ID (region from the resource or its nearest box) and covered by `npm test`.
 - Viewer: redesigned right panel (docs/PANEL.md): one frame for the map, a box and a resource; a "Check" list
   (failed deployments, partial syncs, resources only listed), boxes and resources inside, connections split into
   calls / called by with kind chips and plain-word evidence, key facts per kind in plain words, access, and all
