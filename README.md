@@ -199,6 +199,9 @@ infrawalk serve examples/demo   # http://127.0.0.1:4310
 - Click a box to walk into it, a resource to see its panel: details, security group rules, role and secret
   names, notes, and every connection with the reason sync inferred it. Its connections light up; click one to
   follow it.
+- The panel summarises what a box holds and lists its connections by kind (HTTP, SQL, queue, DNS, ...): open a kind
+  to list them, untick it to hide them on the map. Hovering a resource lights up its connections; a resource's
+  routes and URLs are links.
 - Light and dark themes. Deployment health shows as a light on each resource, and boxes count what failed inside
   them.
 - Switch between the current state and each `target` (or press `T`): removed resources are red, moved ones
