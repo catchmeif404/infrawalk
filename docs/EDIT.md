@@ -1,6 +1,6 @@
 # 에디트 모드 기획서
 
-상태: 초안 (2026-12-18). 방향은 대표 결정(2026-12-18): **기본은 보기 전용, `infrawalk serve --edit`일 때만 화면에서 고친다.**
+상태: 1단계(서버) 구현됨 (2026-12-18, 12장). 2단계부터 남음. 방향은 대표 결정(2026-12-18): **기본은 보기 전용, `infrawalk serve --edit`일 때만 화면에서 고친다.**
 공개 전 영어로 옮긴다. 지도 첫 화면은 [MAP.md](MAP.md), 오른쪽 패널은 [PANEL.md](PANEL.md)에 있다.
 
 ## 1. 목표
@@ -126,3 +126,14 @@ catchmeif404.md 규칙("Web is read-only"), SECURITY.md(열쇠·Host 검사), CH
 3. **잇기**: 선 긋기와 연결 지우기.
 4. **계획 그리기**: 새 계획, 옮김·없앰·새 블록, 목표 화면 패널 요약.
 5. 문서 정리(9장)와 README GIF에 편집 장면 넣기.
+
+## 12. 1단계 결과 (2026-12-18)
+
+- `infrawalk serve --edit`: 루프백 주소가 아니면 듣기 전에 거절. 실행마다 32바이트 열쇠를 만들어 `http://…/#token=…`로 알려 준다.
+- `POST /api/edit` 본문은 `{ "version", "op", "key", … }`(`internal/edit.Op`). 연산: `title`, `system`, `place`, `unplace`, `note`,
+  `remove_note`, `connect`, `remove_connection`, `move`. 리소스는 화면의 키(`service.api`, sync만 아는 것은 `kind["ID"]`)로 가리키고,
+  sync만 아는 리소스는 제목에서 지은 이름(`demo-orders`, 겹치면 `-2`)으로 새 블록을 만든다.
+- MCP의 `annotate`·`add_note`·`connect`·`add_move`도 같은 함수(`edit.DoAnnotate` 등)를 부른다.
+- 응답: 200 `{file, created, removed, message, version}`, 403 열쇠·Host·Origin, 405, 413, 415, 400(모르는 연산·필드), 409(버전), 422(비밀값·검증 실패, 파일은 그대로).
+- 기획에 더한 것: 루프백에서 띄우면 **보기 전용일 때도** Host를 검사한다(DNS 리바인딩으로 지도를 읽는 길도 막음). 계획 안 옮김(`move`)은 그 계획에만 있는 상자(`cluster.batch`)도 받는다.
+- 2단계에서 할 것: 뷰어가 열쇠를 주소에서 읽어 sessionStorage에 두고 주소에서 지운다(지금 주소의 `#`는 화면 상태에 쓰므로). 되돌리기(⌘Z)용 직전 내용은 2단계에서 서버에 더한다.

@@ -213,6 +213,8 @@ infrawalk serve examples/demo   # http://127.0.0.1:4310
   blue, new ones yellow.
 - `/` searches names, IDs, images, roles and secret names. The address keeps the view, so links can be shared.
 - The page reloads when files change, and it is read-only: the server accepts only `GET`. English and Korean.
+  `infrawalk serve --edit` (loopback only, a token in the printed address) adds an edit API for hand-written files;
+  the page's edit tools are being built (docs/EDIT.md).
 
 ## Let an AI complete the map (MCP)
 

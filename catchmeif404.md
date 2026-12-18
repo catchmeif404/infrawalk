@@ -12,7 +12,8 @@ approves making it public. The workspace guide (`../CLAUDE.md`) applies on top. 
 - **AWS is read-only.** Collectors call only `Describe*`/`List*`/`Get*` APIs; never add a create/update/delete call.
 - **Names, never secret values.** Secrets by name only, key IDs at most 8 characters; `internal/secrets` rejects
   anything that looks like a credential, and its diagnostics never echo the value.
-- **Web is read-only.** Edits go through files or MCP.
+- **Web is read-only by default.** Edits go through files or MCP; `serve --edit` (loopback only, a token per run)
+  lets the page edit hand-written files through `internal/edit`, never observed files or the cloud (docs/EDIT.md).
 - **Plugins only read and never hand over secrets.** Other providers are plugin executables (docs/PLUGINS.md);
   tokens stay in environment variables named by `token_env`. Map onto shared kinds; do not add provider-only kinds.
 - Keep HCL as HCL: add blocks/attributes in `internal/lang/schema.go`, never new syntax.
