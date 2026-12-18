@@ -11,9 +11,10 @@ import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { makeIcon, shared, statusLight } from './icons';
+import { renderPanel as panelHTML } from './panel';
 import { layout, type Layout, type Rect } from './layout';
 import { DARK, initialTheme, LIGHT, saveTheme, type Theme } from './theme';
-import type { Box, Document, Edge, Info, Node, Rule, Scene } from './types';
+import type { Box, Document, Edge, Info, Node, Scene } from './types';
 
 // ── constants ───────────────────────────────────────────────────────────────
 const API_SCENE = './api/scene';
@@ -365,8 +366,6 @@ function setOpacity(mats: THREE.Material[], factor: number) {
 
 // Connection kinds the person turned off in the panel.
 const hiddenKinds = new Set<string>();
-// Most connections listed per kind in the panel.
-const LIST_LIMIT = 40;
 // Above this many connections in view, lines are bundled per box (one thick
 // line with a count) until a resource is selected or hovered: hundreds of
 // single lines are unreadable and slow.
@@ -768,120 +767,19 @@ renderer.domElement.addEventListener('pointerup', ev => {
 // ── panel ───────────────────────────────────────────────────────────────────
 const link = (key: string, text?: string) => `<button class="link" data-go="${esc(key)}">${esc(text ?? titleOf(key))}</button>`;
 
-function rules(list: Rule[] | null | undefined): string {
-  const tr = t();
-  if (!list?.length) return `<p>${tr.noInbound}</p>`;
-  return `<ul>${list.map(r => {
-    const src = r.fromKey ? link(r.fromKey, r.from) : esc(r.from ?? r.cidr ?? '');
-    const desc = r.description ? ` <small>— ${esc(r.description)}</small>` : '';
-    return `<li><code>${esc(r.protocol)} ${esc(r.ports)}</code> ← ${src}${desc}</li>`;
-  }).join('')}</ul>`;
-}
-
+// A new selection starts the panel at the top; a refresh of the same one keeps
+// the reader's place.
+let panelKey = '';
 function renderPanel() {
-  const panel = $('panel');
-  const tr = t();
-  const key = st.selected || st.focus;
-  const info = key ? infoOf(key) : undefined;
-  if (!info) {
-    const box = boxById(st.focus);
-    panel.innerHTML = `<h2>${esc(boxTitle(box) || st.doc?.title || 'infrawalk')}</h2>${overview()}<p>${tr.pickHint}</p>${connectionList()}${legend()}<p class="muted">${tr.readOnly}</p>`;
-    return;
-  }
-  const badges = [tr.kind[info.kind] ?? info.kind, tr.origin[info.origin]].map(b => `<span class="badge">${esc(b)}</span>`);
-  if (info.change) badges.push(`<span class="badge ${info.change}">${esc(tr.change[info.change])}</span>`);
-  if (info.health) badges.unshift(`<span class="badge ${info.health}">${esc(tr.health[info.health])}</span>`);
-  const sys = st.doc?.systems?.find(s => s.name === info.system);
-  let html = `<h2>${esc(info.title)}</h2><div class="badges">${badges.join('')}</div>`;
-  if (info.id) html += `<div class="awsid"><code>${esc(info.id)}</code><button data-copy="${esc(info.id)}">${tr.copy}</button></div>`;
-  if (sys) html += `<p><span class="swatch" style="background:${esc(sys.color)}"></span>${tr.system}: ${esc(sys.title || sys.name)}</p>`;
-  const gaps = gapsOf(info.key);
-  if (gaps.length) {
-    html += `<h3>⚠ ${esc(tr.gapTitle)}</h3><div class="gap"><ul>${gaps.flatMap(g => g.skipped.map(s => `<li>${esc(s)}</li>`)).join('')}</ul><small>${esc(tr.gapHint)}</small></div>`;
-  }
-  html += addresses(info);
-  if (info.notes?.length) html += `<h3>${tr.notes}</h3>${info.notes.map(n => `<div class="note">${esc(n)}</div>`).join('')}`;
-  if (info.details.length) {
-    html += `<h3>${tr.details}</h3><table>${info.details.map(d => `<tr><td>${esc(d.label)}</td><td>${esc(d.value)}</td></tr>`).join('')}</table>`;
-  }
-  const c = info.credentials;
-  if (c) {
-    html += `<h3>${tr.credentials}</h3><table>`;
-    if (c.taskRole) html += `<tr><td>${tr.taskRole}</td><td><code>${esc(c.taskRole)}</code></td></tr>`;
-    if (c.executionRole) html += `<tr><td>${tr.executionRole}</td><td><code>${esc(c.executionRole)}</code></td></tr>`;
-    if (c.secrets?.length) html += `<tr><td>${tr.secrets}</td><td>${c.secrets.map(s => `<code>${esc(s)}</code>`).join('<br>')}</td></tr>`;
-    html += `</table>`;
-  }
-  if (info.securityGroups?.length) {
-    html += `<h3>${tr.securityGroups}</h3>` + info.securityGroups.map(g => `<div class="sg">${link(g.key, g.title)}${rules(g.inbound)}</div>`).join('');
-  }
-  if (info.kind === 'security_group') html += `<h3>${tr.inbound}</h3><div class="sg">${rules(info.inbound)}</div>`;
-  const edges = scene().edges;
-  const conn = (list: Edge[], other: (e: Edge) => string) => list.length
-    ? `<ul class="conns">${list.map(e => `<li>${link(other(e))} <code>${esc(e.kind)}</code>${e.change ? ` <span class="badge ${e.change}">${esc(tr.change[e.change])}</span>` : ''}` +
-      `${e.via || e.evidence || e.note ? `<small>${esc([e.via && `${tr.via}: ${e.via}`, e.evidence, e.note].filter(Boolean).join(' · '))}</small>` : ''}</li>`).join('')}</ul>`
-    : `<p>${tr.none}</p>`;
-  const out = edges.filter(e => e.from === info.key), inc = edges.filter(e => e.to === info.key);
-  // A box (account, VPC, project, cluster) rarely has connections of its
-  // own: show what it holds and the connections inside it instead.
-  if (boxById(info.key) && info.key === st.focus) {
-    if (out.length) html += `<h3>${tr.outgoing}</h3>${conn(out, e => e.to)}`;
-    if (inc.length) html += `<h3>${tr.incoming}</h3>${conn(inc, e => e.from)}`;
-    html += `<h3>${tr.inside}</h3>${overview()}${connectionList()}`;
-    panel.innerHTML = html;
-    return;
-  }
-  html += `<h3>${tr.outgoing}</h3>${conn(out, e => e.to)}`;
-  html += `<h3>${tr.incoming}</h3>${conn(inc, e => e.from)}`;
-  panel.innerHTML = html;
-}
-
-// overview counts what the focused box holds.
-function overview(): string {
-  const tr = t();
-  const sc = scene();
-  const nodes = sc.nodes.filter(n => !n.hidden && inside(n.box, st.focus)).length;
-  const edges = sc.edges.filter(edgeInView);
-  const written = edges.filter(e => e.via === 'manual' || !e.observed).length;
-  return `<p class="stats"><b>${esc(tr.summary(nodes, edges.length))}</b><br><small>${esc(tr.found(edges.length - written, written))}</small></p>`;
-}
-
-// connectionList groups the connections in view by kind: each kind can be
-// opened to list them, and unticked to hide them on the map.
-function connectionList(): string {
-  const tr = t();
-  const byKind = new Map<string, Edge[]>();
-  for (const e of scene().edges.filter(edgeInView)) {
-    byKind.set(e.kind, [...(byKind.get(e.kind) ?? []), e]);
-  }
-  if (!byKind.size) return '';
-  const kinds = [...byKind.keys()].sort((a, b) => byKind.get(b)!.length - byKind.get(a)!.length);
-  const groups = kinds.map(kind => {
-    const list = byKind.get(kind)!;
-    const rows = list.slice(0, LIST_LIMIT).map(e => `<li>${link(e.from)} → ${link(e.to)}${e.via ? ` <small>${esc(e.via)}</small>` : ''}</li>`).join('');
-    const more = list.length > LIST_LIMIT ? `<li><small>${esc(tr.more(list.length - LIST_LIMIT))}</small></li>` : '';
-    const color = theme.edge[kind] ?? theme.edge.other;
-    return `<details class="ek"><summary><input type="checkbox" data-kind="${esc(kind)}"${hiddenKinds.has(kind) ? '' : ' checked'}>` +
-      `<span class="swatch" style="background:${esc(color)}"></span>${esc(tr.edgeKind[kind] ?? kind)} <small>${list.length}</small></summary><ul>${rows}${more}</ul></details>`;
+  if (!st.doc) return;
+  const key = `${st.focus}|${st.selected}`;
+  if (key !== panelKey) { panelKey = key; $('panel').scrollTop = 0; }
+  $('panel').innerHTML = panelHTML({
+    doc: st.doc, scene: scene(), focus: st.focus, selected: st.selected, hiddenKinds,
+    edgeColor: kind => theme.edge[kind] ?? theme.edge.other,
+    nodeColor: kind => theme.node[kind] ?? '#94a3b8',
+    edgeInView, ancestors, inside, boxKindLabel,
   });
-  return `<h3>${tr.connections}</h3><p class="muted">${tr.connectionsHint}</p>${groups.join('')}`;
-}
-
-// addresses are the public names a resource answers on (routes, URLs, an
-// internet-facing load balancer), as links.
-function addresses(info: Info): string {
-  const want = new Set(['routes', 'url']);
-  if (info.kind === 'load_balancer' && info.details.some(d => d.label === 'scheme' && d.value === 'internet-facing')) want.add('dns_name');
-  const hosts = info.details.filter(d => want.has(d.label)).flatMap(d => d.value.split(/[\s,]+/)).filter(v => /^[a-z0-9*][\w.*-]*\.[a-z]{2,}(\/\S*)?$/i.test(v.replace(/^https?:\/\//, '')));
-  if (!hosts.length) return '';
-  const href = (v: string) => (/^https?:\/\//.test(v) ? v : `https://${v.replace(/\/\*$/, '')}`);
-  return `<h3>${t().addresses}</h3><ul class="addr">${[...new Set(hosts)].map(h => `<li>${h.includes('*') ? `<code>${esc(h)}</code>` : `<a href="${esc(href(h))}" target="_blank" rel="noopener noreferrer">${esc(h)}</a>`}</li>`).join('')}</ul>`;
-}
-
-function legend(): string {
-  const systems = st.doc?.systems ?? [];
-  if (!systems.length) return '';
-  return `<h3>${t().system}</h3>` + systems.map(s => `<p><span class="swatch" style="background:${esc(s.color)}"></span>${esc(s.title || s.name)}</p>`).join('');
 }
 
 $('errors').addEventListener('click', ev => {
@@ -902,7 +800,8 @@ $('panel').addEventListener('click', ev => {
   if ((ev.target as HTMLElement).dataset.kind) ev.stopPropagation();
   const el = ev.target as HTMLElement;
   const go = el.closest<HTMLElement>('[data-go]')?.dataset.go;
-  if (go) {
+  if (go === '') goTo('');
+  else if (go) {
     if (nodeByKey(go)) select(go);
     else if (boxById(go)) goTo(go, go);
     else { st.selected = go; renderPanel(); }

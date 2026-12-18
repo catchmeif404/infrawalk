@@ -1,0 +1,347 @@
+// The right panel (docs/PANEL.md): one frame for three screens. Nothing
+// selected shows the map; a box shows what it holds; a resource shows what
+// it is, whether it is healthy, what it connects to, then the details.
+// Important first, people's words instead of attribute names, empty sections
+// not drawn, and every name is a link (data-go) back into the map.
+
+import { t } from './i18n';
+import type { Box, Detail, Document, Edge, Gap, Info, Node, Rule, Scene } from './types';
+
+/** What the panel needs from the map. */
+export interface PanelContext {
+  doc: Document;
+  scene: Scene;
+  focus: string;
+  selected: string;
+  hiddenKinds: Set<string>;
+  edgeColor: (kind: string) => string;
+  nodeColor: (kind: string) => string;
+  edgeInView: (e: Edge) => boolean;
+  ancestors: (boxId: string) => string[];
+  inside: (boxId: string, focus: string) => boolean;
+  boxKindLabel: (b: Box) => string;
+}
+
+// Most rows listed in one section before "and N more".
+const LIST_LIMIT = 40;
+// Most failed resources named under "Check".
+const ATTENTION_LIMIT = 5;
+
+// Key facts per kind, in order. Everything else stays under "All details".
+const KEY_FIELDS: Record<string, string[]> = {
+  service: ['platform', 'image', 'desired', 'status'],
+  function: ['platform', 'runtime', 'status'],
+  instance: ['instance_type', 'status', 'public'],
+  database: ['platform', 'engine', 'version', 'class', 'public'],
+  cache: ['platform', 'engine', 'version', 'node_type'],
+  load_balancer: ['scheme'],
+  bucket: ['region', 'public_access_blocked'],
+  dns_record: ['record', 'type', 'points_to', 'value'],
+  role: ['trusted_by'],
+  subnet: ['cidr', 'az', 'internet'],
+  vpc: ['cidr', 'region'],
+  project: ['platform', 'region', 'status'],
+  account: ['provider', 'aws_account_id', 'alias', 'regions'],
+  resource: ['type', 'region', 'platform'],
+  kv: ['platform'],
+  queue: ['platform'],
+  external: ['provider', 'url'],
+  security_group: ['description'],
+  nat: ['public_ips'],
+};
+
+// Attributes the panel shows in their own place (location, addresses).
+const PLACED = new Set(['vpc', 'cluster', 'project', 'account', 'subnet', 'routes', 'url', 'dns_name']);
+
+// Kinds the AWS inventory only lists (see internal/mcpserver listedKinds).
+const LISTED_KINDS = new Set(['resource', 'function', 'queue', 'database', 'cache', 'kv']);
+
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+export function renderPanel(ctx: PanelContext): string {
+  const key = ctx.selected || ctx.focus;
+  const node = ctx.scene.nodes.find(n => n.key === key);
+  if (node) return resourcePanel(ctx, node);
+  const box = ctx.scene.boxes.find(b => b.id === key);
+  if (box) return boxPanel(ctx, box);
+  return mapPanel(ctx);
+}
+
+// ── shared parts ────────────────────────────────────────────────────────────
+
+function titleOf(ctx: PanelContext, key: string): string {
+  const n = ctx.scene.nodes.find(x => x.key === key);
+  if (n) return n.title;
+  const b = ctx.scene.boxes.find(x => x.id === key);
+  if (b) return b.info ? b.title : ctx.boxKindLabel(b);
+  return key;
+}
+
+const link = (ctx: PanelContext, key: string, text?: string) =>
+  `<button class="link" data-go="${esc(key)}">${esc(text ?? titleOf(ctx, key))}</button>`;
+
+function section(title: string, body: string, count?: number, cls = ''): string {
+  if (!body) return '';
+  const n = count === undefined ? '' : `<span class="cnt">${count}</span>`;
+  return `<section class="ps ${cls}"><h3>${title}${n}</h3>${body}</section>`;
+}
+
+function chip(text: string, cls = '', color = ''): string {
+  const style = color ? ` style="--c:${esc(color)}"` : '';
+  return `<span class="chip ${cls}"${style}>${esc(text)}</span>`;
+}
+
+// path is the boxes above key, each a link: demo-prod › Main VPC › Core cluster.
+function path(ctx: PanelContext, boxId: string): string {
+  const ids = boxId ? ctx.ancestors(boxId) : [];
+  const parts = [link(ctx, '', t().home), ...ids.map(id => link(ctx, id))];
+  return `<nav class="path">${parts.join('<span>›</span>')}</nav>`;
+}
+
+function nodesIn(ctx: PanelContext, boxId: string): Node[] {
+  return ctx.scene.nodes.filter(n => !n.hidden && ctx.inside(n.box, boxId));
+}
+
+function stats(ctx: PanelContext, boxId: string): string {
+  const tr = t();
+  const nodes = nodesIn(ctx, boxId);
+  const edges = ctx.scene.edges.filter(ctx.edgeInView);
+  const failed = nodes.filter(n => n.health === 'failed').length;
+  const accounts = ctx.scene.boxes.filter(b => b.kind === 'account' && ctx.inside(b.id, boxId)).length;
+  const parts = [
+    !boxId && accounts ? tr.statAccounts(accounts) : '',
+    tr.statResources(nodes.length),
+    tr.statConnections(edges.length),
+    failed ? `<b class="bad">${esc(tr.failedCount(failed))}</b>` : '',
+  ].filter(Boolean);
+  return `<p class="pstats">${parts.join(' · ')}</p>`;
+}
+
+// attention lists what needs a look inside boxId: failed deployments,
+// sources that could not read everything, resources only listed by sync.
+function attention(ctx: PanelContext, boxId: string): string {
+  const tr = t();
+  const nodes = nodesIn(ctx, boxId);
+  const rows: string[] = [];
+  const failed = nodes.filter(n => n.health === 'failed');
+  if (failed.length) {
+    const names = failed.slice(0, ATTENTION_LIMIT).map(n => link(ctx, n.key)).join(', ');
+    const more = failed.length > ATTENTION_LIMIT ? ` ${esc(tr.more(failed.length - ATTENTION_LIMIT))}` : '';
+    rows.push(`<li><span class="dot bad"></span><b>${esc(tr.checkFailed(failed.length))}</b> ${names}${more}</li>`);
+  }
+  const gaps = (ctx.doc.gaps ?? []).filter(g => !boxId || (g.account && (g.account === boxId || ctx.inside(g.account, boxId) || ctx.ancestors(boxId).includes(g.account))));
+  for (const g of gaps) {
+    const where = g.account ? link(ctx, g.account, `${g.type} “${g.source}”`) : esc(`${g.type} “${g.source}”`);
+    rows.push(`<li><span class="dot warn"></span><b>${esc(tr.checkGap)}</b> ${where}<small>${esc(g.skipped.join(' · '))}</small></li>`);
+  }
+  // Only the AWS inventory leaves resources merely listed; plugins place
+  // what they read (a Cloudflare KV namespace belongs to its account).
+  const aws = new Set(ctx.scene.boxes.filter(b => b.kind === 'account' && (!b.provider || b.provider === 'aws')).map(b => b.id));
+  const globals = new Set(ctx.scene.boxes.filter(b => b.kind === 'global' && aws.has(b.parent ?? '')).map(b => b.id));
+  const listed = nodes.filter(n => LISTED_KINDS.has(n.kind) && globals.has(n.box) && n.origin === 'observed');
+  if (listed.length) rows.push(`<li><span class="dot info"></span><b>${esc(tr.checkListed(listed.length))}</b><small>${esc(tr.checkListedHint)}</small></li>`);
+  return section(`⚠ ${tr.check}`, rows.length ? `<ul class="att">${rows.join('')}</ul>` : '', rows.length, 'attn');
+}
+
+function boxList(ctx: PanelContext, parent: string): string {
+  const tr = t();
+  const kids = ctx.scene.boxes.filter(b => (b.parent ?? '') === parent);
+  if (!kids.length) return '';
+  const rows = kids.map(b => {
+    const nodes = nodesIn(ctx, b.id);
+    const failed = nodes.filter(n => n.health === 'failed').length;
+    const gap = (ctx.doc.gaps ?? []).some(g => g.account === b.id);
+    return `<li>${b.info ? chip(ctx.boxKindLabel(b), 'kind') : ''}${link(ctx, b.id)}<span class="cnt">${nodes.length}</span>` +
+      `${failed ? chip(tr.failedCount(failed), 'bad') : ''}${gap ? chip(tr.gapBadge, 'warn') : ''}</li>`;
+  });
+  return section(tr.boxes, `<ul class="rows">${rows.join('')}</ul>`, kids.length);
+}
+
+function directNodes(ctx: PanelContext, boxId: string): string {
+  const tr = t();
+  const nodes = ctx.scene.nodes.filter(n => !n.hidden && n.box === boxId);
+  if (!nodes.length) return '';
+  const rows = nodes.slice(0, LIST_LIMIT).map(n =>
+    `<li><span class="dot" style="--c:${esc(ctx.nodeColor(n.kind))}"></span>${link(ctx, n.key)}<span class="muted">${esc(tr.kind[n.kind] ?? n.kind)}</span>` +
+    `${n.health === 'failed' ? chip(tr.health.failed, 'bad') : ''}</li>`);
+  if (nodes.length > LIST_LIMIT) rows.push(`<li class="muted">${esc(tr.more(nodes.length - LIST_LIMIT))}</li>`);
+  return section(tr.resources, `<ul class="rows">${rows.join('')}</ul>`, nodes.length);
+}
+
+// connectionsByKind is the map-wide list: one row per kind, opened to its
+// connections, unticked to hide them on the map.
+function connectionsByKind(ctx: PanelContext): string {
+  const tr = t();
+  const byKind = new Map<string, Edge[]>();
+  for (const e of ctx.scene.edges.filter(ctx.edgeInView)) byKind.set(e.kind, [...(byKind.get(e.kind) ?? []), e]);
+  if (!byKind.size) return '';
+  const kinds = [...byKind.keys()].sort((a, b) => byKind.get(b)!.length - byKind.get(a)!.length);
+  const total = [...byKind.values()].reduce((s, l) => s + l.length, 0);
+  const groups = kinds.map(kind => {
+    const list = byKind.get(kind)!;
+    const rows = list.slice(0, LIST_LIMIT).map(e => `<li>${link(ctx, e.from)} → ${link(ctx, e.to)}${e.via ? ` <small>${esc(viaLabel(e.via))}</small>` : ''}</li>`).join('');
+    const more = list.length > LIST_LIMIT ? `<li><small>${esc(tr.more(list.length - LIST_LIMIT))}</small></li>` : '';
+    return `<details class="ek"><summary><input type="checkbox" data-kind="${esc(kind)}"${ctx.hiddenKinds.has(kind) ? '' : ' checked'}>` +
+      `<span class="swatch" style="background:${esc(ctx.edgeColor(kind))}"></span>${esc(tr.edgeKind[kind] ?? kind)} <small>${list.length}</small></summary><ul>${rows}${more}</ul></details>`;
+  });
+  return section(tr.connections, `<p class="muted">${tr.connectionsHint}</p>${groups.join('')}`, total);
+}
+
+function legend(ctx: PanelContext): string {
+  const systems = ctx.doc.systems ?? [];
+  if (!systems.length) return '';
+  return section(t().system, `<p class="legend">${systems.map(s => `<span><i style="background:${esc(s.color)}"></i>${esc(s.title || s.name)}</span>`).join('')}</p>`);
+}
+
+function viaLabel(via: string): string {
+  return t().viaName[via] ?? via;
+}
+
+// fact renders one attribute in people's words.
+function fact(d: Detail, all: Detail[]): [string, string] | null {
+  const tr = t();
+  let value = d.value;
+  switch (d.label) {
+    case 'version': return null; // shown with the engine
+    case 'engine': {
+      const v = all.find(x => x.label === 'version')?.value;
+      value = v ? `${d.value} ${v}` : d.value;
+      break;
+    }
+    case 'public':
+      value = d.value === 'true' ? tr.yes : tr.no;
+      break;
+    case 'public_access_blocked':
+    case 'internet':
+      value = d.value === 'true' ? tr.yes : tr.no;
+      break;
+    case 'scheme':
+      value = d.value === 'internet-facing' ? tr.publicFacing : d.value === 'internal' ? tr.internal : d.value;
+      break;
+  }
+  return [tr.attr[d.label] ?? d.label, value];
+}
+
+function facts(info: Info): string {
+  const want = KEY_FIELDS[info.kind] ?? [];
+  const rows = want.map(name => info.details.find(d => d.label === name)).filter((d): d is Detail => !!d)
+    .map(d => fact(d, info.details)).filter((r): r is [string, string] => !!r && r[1] !== '');
+  if (!rows.length) return '';
+  return `<dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+}
+
+function allDetails(info: Info): string {
+  if (!info.details.length) return '';
+  const tr = t();
+  const rows = info.details.map(d => `<dt>${esc(d.label)}</dt><dd>${esc(d.value)}</dd>`).join('');
+  return `<details class="more"><summary>${esc(tr.allDetails)} <span class="cnt">${info.details.length}</span></summary><dl class="kv raw">${rows}</dl></details>`;
+}
+
+function addresses(info: Info): string {
+  const want = new Set(['routes', 'url']);
+  if (info.kind === 'load_balancer' && info.details.some(d => d.label === 'scheme' && d.value === 'internet-facing')) want.add('dns_name');
+  const hosts = info.details.filter(d => want.has(d.label)).flatMap(d => d.value.split(/[\s,]+/))
+    .filter(v => /^[a-z0-9*][\w.*-]*\.[a-z]{2,}(\/\S*)?$/i.test(v.replace(/^https?:\/\//, '')));
+  if (!hosts.length) return '';
+  const href = (v: string) => (/^https?:\/\//.test(v) ? v : `https://${v.replace(/\/\*$/, '')}`);
+  const rows = [...new Set(hosts)].map(h => `<li>${h.includes('*') ? `<code>${esc(h)}</code>` : `<a href="${esc(href(h))}" target="_blank" rel="noopener noreferrer">${esc(h)} ↗</a>`}</li>`);
+  return section(t().addresses, `<ul class="addr">${rows.join('')}</ul>`);
+}
+
+function rules(ctx: PanelContext, list: Rule[] | null | undefined): string {
+  const tr = t();
+  if (!list?.length) return `<p class="muted">${tr.noInbound}</p>`;
+  return `<ul class="rules">${list.map(r => {
+    const src = r.fromKey ? link(ctx, r.fromKey, r.from) : esc(r.from ?? r.cidr ?? '');
+    const desc = r.description ? ` <small>${esc(r.description)}</small>` : '';
+    return `<li><code>${esc(r.protocol)} ${esc(r.ports)}</code> ← ${src}${desc}</li>`;
+  }).join('')}</ul>`;
+}
+
+function access(ctx: PanelContext, info: Info): string {
+  const tr = t();
+  let body = '';
+  for (const g of info.securityGroups ?? []) body += `<div class="sg">${link(ctx, g.key, g.title)}${rules(ctx, g.inbound)}</div>`;
+  if (info.kind === 'security_group') body += `<div class="sg">${rules(ctx, info.inbound)}</div>`;
+  const c = info.credentials;
+  if (c) {
+    const rows: string[] = [];
+    if (c.taskRole) rows.push(`<dt>${tr.taskRole}</dt><dd><code>${esc(c.taskRole)}</code></dd>`);
+    if (c.executionRole) rows.push(`<dt>${tr.executionRole}</dt><dd><code>${esc(c.executionRole)}</code></dd>`);
+    if (c.secrets?.length) rows.push(`<dt>${tr.secrets}</dt><dd>${c.secrets.map(s => `<code>${esc(s)}</code>`).join(' ')}</dd>`);
+    if (rows.length) body += `<dl class="kv">${rows.join('')}</dl>`;
+  }
+  return section(tr.access, body);
+}
+
+function connectionRows(ctx: PanelContext, list: Edge[], other: (e: Edge) => string): string {
+  const tr = t();
+  return `<ul class="conn">${list.map(e => {
+    const why = [e.evidence, e.note].filter(Boolean).join(' · ');
+    const change = e.change ? chip(tr.change[e.change], e.change) : '';
+    return `<li title="${esc(why)}">${chip(tr.edgeKind[e.kind] ?? e.kind, 'ekc', ctx.edgeColor(e.kind))}${link(ctx, other(e))}${change}` +
+      `${e.via ? `<small>${esc(viaLabel(e.via))}</small>` : ''}</li>`;
+  }).join('')}</ul>`;
+}
+
+function footer(info: Info | undefined): string {
+  if (!info?.id && !info) return '';
+  const tr = t();
+  const id = info.id ? `<div class="pid"><code title="${esc(info.id)}">${esc(middle(info.id))}</code><button data-copy="${esc(info.id)}">${tr.copy}</button></div>` : '';
+  return `<footer class="pfoot">${id}<small>${esc(tr.originLong[info.origin] ?? info.origin)}</small></footer>`;
+}
+
+// middle shortens a long ID in the middle: arn:aws:ecs:…/demo-api.
+function middle(s: string): string {
+  return s.length > 48 ? `${s.slice(0, 22)}…${s.slice(-22)}` : s;
+}
+
+// ── the three screens ───────────────────────────────────────────────────────
+
+function mapPanel(ctx: PanelContext): string {
+  const tr = t();
+  return `<header class="ph"><h2>${esc(ctx.doc.title || 'infrawalk')}</h2>${stats(ctx, '')}</header>` +
+    attention(ctx, '') + boxList(ctx, '') + connectionsByKind(ctx) + legend(ctx) +
+    `<p class="muted hint">${tr.pickHint} ${tr.readOnly}</p>`;
+}
+
+function boxPanel(ctx: PanelContext, box: Box): string {
+  const tr = t();
+  const info = box.info;
+  const chips = [chip(ctx.boxKindLabel(box), 'kind')];
+  if (info?.change) chips.push(chip(tr.change[info.change], info.change));
+  let html = `<header class="ph">${path(ctx, box.parent ?? '')}<h2>${esc(info ? box.title : ctx.boxKindLabel(box))}</h2>` +
+    `<div class="chips">${chips.join('')}</div>${stats(ctx, box.id)}</header>`;
+  if (info?.notes?.length) html += section(tr.notes, info.notes.map(n => `<div class="note">${esc(n)}</div>`).join(''));
+  html += attention(ctx, box.id) + boxList(ctx, box.id) + directNodes(ctx, box.id) + connectionsByKind(ctx);
+  if (info) html += section(tr.boxInfo, facts(info) + allDetails(info)) + footer(info);
+  return html;
+}
+
+function resourcePanel(ctx: PanelContext, node: Node): string {
+  const tr = t();
+  const info: Info = node;
+  const chips = [chip(tr.kind[info.kind] ?? info.kind, 'kind', ctx.nodeColor(info.kind))];
+  if (info.health) chips.push(chip(tr.health[info.health], info.health));
+  const sys = ctx.doc.systems?.find(s => s.name === info.system);
+  if (sys) chips.push(chip(sys.title || sys.name, 'sys', sys.color));
+  if (info.change) chips.push(chip(tr.change[info.change], info.change));
+  let html = `<header class="ph">${path(ctx, node.box)}<h2>${esc(info.title)}</h2><div class="chips">${chips.join('')}</div></header>`;
+  if (info.notes?.length) html += section(tr.notes, info.notes.map(n => `<div class="note">${esc(n)}</div>`).join(''));
+  const gaps: Gap[] = (ctx.doc.gaps ?? []).filter(g => g.account === info.key);
+  if (gaps.length) html += section(`⚠ ${tr.gapTitle}`, `<div class="gap"><ul>${gaps.flatMap(g => g.skipped.map(s => `<li>${esc(s)}</li>`)).join('')}</ul><small>${esc(tr.gapHint)}</small></div>`);
+
+  const out = ctx.scene.edges.filter(e => e.from === info.key);
+  const inc = ctx.scene.edges.filter(e => e.to === info.key);
+  if (!out.length && !inc.length) html += section(tr.connections, `<p class="muted">${tr.noConnections}</p>`);
+  html += section(tr.outgoing, out.length ? connectionRows(ctx, out, e => e.to) : '', out.length);
+  html += section(tr.incoming, inc.length ? connectionRows(ctx, inc, e => e.from) : '', inc.length);
+
+  html += addresses(info);
+  html += section(tr.keyFacts, facts(info));
+  html += access(ctx, info);
+  const rest = info.details.filter(d => !PLACED.has(d.label));
+  html += rest.length ? allDetails({ ...info, details: rest }) : '';
+  html += footer(info);
+  return html;
+}
