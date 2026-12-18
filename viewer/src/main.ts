@@ -351,10 +351,17 @@ function setOpacity(mats: THREE.Material[], factor: number) {
   for (const m of mats) m.opacity = (m.userData.base as number) * factor;
 }
 
+// Connection kinds the person turned off in the panel.
+const hiddenKinds = new Set<string>();
+// Most connections listed per kind in the panel.
+const LIST_LIMIT = 40;
+
 function applyFocus() {
   const sc = scene();
-  // Only a selected resource (not a selected box) lights up its connections.
+  // Only a selected resource (not a selected box) lights up its connections;
+  // without a selection, the resource under the mouse does.
   const sel = nodeObjs.has(st.selected) ? st.selected : '';
+  const hov = !sel && nodeObjs.has(hovered) ? hovered : '';
   const neighbors = new Set<string>();
   if (sel) {
     neighbors.add(sel);
@@ -381,14 +388,24 @@ function applyFocus() {
     o.label.classList.toggle('dim', !within);
   }
   for (const o of edgeObjs) {
+    if (hiddenKinds.has(o.edge.kind)) {
+      setOpacity(o.mats, 0);
+      continue;
+    }
     const touches = sel ? o.edge.from === sel || o.edge.to === sel : true;
-    const inView = !st.focus || [o.edge.from, o.edge.to].some(k => {
-      const n = nodeObjs.get(k)?.node;
-      return n ? inside(n.box, st.focus) : inside(k, st.focus);
-    });
-    setOpacity(o.mats, sel ? (touches ? 1.6 : 0.12) : inView ? 1 : 0.15);
+    const inView = edgeInView(o.edge);
+    let factor = sel ? (touches ? 1.6 : 0.12) : inView ? 1 : 0.15;
+    if (hov) factor = o.edge.from === hov || o.edge.to === hov ? 1.6 : Math.min(factor, 0.25);
+    setOpacity(o.mats, factor);
   }
   labelsDirty = true;
+}
+
+function edgeInView(e: Edge): boolean {
+  return !st.focus || [e.from, e.to].some(k => {
+    const n = nodeObjs.get(k)?.node;
+    return n ? inside(n.box, st.focus) : inside(k, st.focus);
+  });
 }
 
 function select(key: string) {
@@ -528,6 +545,7 @@ function setHovered(key: string) {
   nodeObjs.get(hovered)?.label.classList.remove('hover');
   hovered = key;
   nodeObjs.get(hovered)?.label.classList.add('hover');
+  if (!nodeObjs.has(st.selected)) applyFocus();
   labelsDirty = true;
 }
 
@@ -602,7 +620,7 @@ function renderPanel() {
   const info = key ? infoOf(key) : undefined;
   if (!info) {
     const box = boxById(st.focus);
-    panel.innerHTML = `<h2>${esc(boxTitle(box) || st.doc?.title || 'infrawalk')}</h2><p>${tr.pickHint}</p><p>${tr.readOnly}</p>${legend()}`;
+    panel.innerHTML = `<h2>${esc(boxTitle(box) || st.doc?.title || 'infrawalk')}</h2>${overview()}<p>${tr.pickHint}</p>${connectionList()}${legend()}<p class="muted">${tr.readOnly}</p>`;
     return;
   }
   const badges = [tr.kind[info.kind] ?? info.kind, tr.origin[info.origin]].map(b => `<span class="badge">${esc(b)}</span>`);
@@ -616,6 +634,7 @@ function renderPanel() {
   if (gaps.length) {
     html += `<h3>⚠ ${esc(tr.gapTitle)}</h3><div class="gap"><ul>${gaps.flatMap(g => g.skipped.map(s => `<li>${esc(s)}</li>`)).join('')}</ul><small>${esc(tr.gapHint)}</small></div>`;
   }
+  html += addresses(info);
   if (info.notes?.length) html += `<h3>${tr.notes}</h3>${info.notes.map(n => `<div class="note">${esc(n)}</div>`).join('')}`;
   if (info.details.length) {
     html += `<h3>${tr.details}</h3><table>${info.details.map(d => `<tr><td>${esc(d.label)}</td><td>${esc(d.value)}</td></tr>`).join('')}</table>`;
@@ -637,9 +656,61 @@ function renderPanel() {
     ? `<ul class="conns">${list.map(e => `<li>${link(other(e))} <code>${esc(e.kind)}</code>${e.change ? ` <span class="badge ${e.change}">${esc(tr.change[e.change])}</span>` : ''}` +
       `${e.via || e.evidence || e.note ? `<small>${esc([e.via && `${tr.via}: ${e.via}`, e.evidence, e.note].filter(Boolean).join(' · '))}</small>` : ''}</li>`).join('')}</ul>`
     : `<p>${tr.none}</p>`;
-  html += `<h3>${tr.outgoing}</h3>${conn(edges.filter(e => e.from === info.key), e => e.to)}`;
-  html += `<h3>${tr.incoming}</h3>${conn(edges.filter(e => e.to === info.key), e => e.from)}`;
+  const out = edges.filter(e => e.from === info.key), inc = edges.filter(e => e.to === info.key);
+  // A box (account, VPC, project, cluster) rarely has connections of its
+  // own: show what it holds and the connections inside it instead.
+  if (boxById(info.key) && info.key === st.focus) {
+    if (out.length) html += `<h3>${tr.outgoing}</h3>${conn(out, e => e.to)}`;
+    if (inc.length) html += `<h3>${tr.incoming}</h3>${conn(inc, e => e.from)}`;
+    html += `<h3>${tr.inside}</h3>${overview()}${connectionList()}`;
+    panel.innerHTML = html;
+    return;
+  }
+  html += `<h3>${tr.outgoing}</h3>${conn(out, e => e.to)}`;
+  html += `<h3>${tr.incoming}</h3>${conn(inc, e => e.from)}`;
   panel.innerHTML = html;
+}
+
+// overview counts what the focused box holds.
+function overview(): string {
+  const tr = t();
+  const sc = scene();
+  const nodes = sc.nodes.filter(n => !n.hidden && inside(n.box, st.focus)).length;
+  const edges = sc.edges.filter(edgeInView);
+  const written = edges.filter(e => e.via === 'manual' || !e.observed).length;
+  return `<p class="stats"><b>${esc(tr.summary(nodes, edges.length))}</b><br><small>${esc(tr.found(edges.length - written, written))}</small></p>`;
+}
+
+// connectionList groups the connections in view by kind: each kind can be
+// opened to list them, and unticked to hide them on the map.
+function connectionList(): string {
+  const tr = t();
+  const byKind = new Map<string, Edge[]>();
+  for (const e of scene().edges.filter(edgeInView)) {
+    byKind.set(e.kind, [...(byKind.get(e.kind) ?? []), e]);
+  }
+  if (!byKind.size) return '';
+  const kinds = [...byKind.keys()].sort((a, b) => byKind.get(b)!.length - byKind.get(a)!.length);
+  const groups = kinds.map(kind => {
+    const list = byKind.get(kind)!;
+    const rows = list.slice(0, LIST_LIMIT).map(e => `<li>${link(e.from)} → ${link(e.to)}${e.via ? ` <small>${esc(e.via)}</small>` : ''}</li>`).join('');
+    const more = list.length > LIST_LIMIT ? `<li><small>${esc(tr.more(list.length - LIST_LIMIT))}</small></li>` : '';
+    const color = theme.edge[kind] ?? theme.edge.other;
+    return `<details class="ek"><summary><input type="checkbox" data-kind="${esc(kind)}"${hiddenKinds.has(kind) ? '' : ' checked'}>` +
+      `<span class="swatch" style="background:${esc(color)}"></span>${esc(tr.edgeKind[kind] ?? kind)} <small>${list.length}</small></summary><ul>${rows}${more}</ul></details>`;
+  });
+  return `<h3>${tr.connections}</h3><p class="muted">${tr.connectionsHint}</p>${groups.join('')}`;
+}
+
+// addresses are the public names a resource answers on (routes, URLs, an
+// internet-facing load balancer), as links.
+function addresses(info: Info): string {
+  const want = new Set(['routes', 'url']);
+  if (info.kind === 'load_balancer' && info.details.some(d => d.label === 'scheme' && d.value === 'internet-facing')) want.add('dns_name');
+  const hosts = info.details.filter(d => want.has(d.label)).flatMap(d => d.value.split(/[\s,]+/)).filter(v => /^[a-z0-9*][\w.*-]*\.[a-z]{2,}(\/\S*)?$/i.test(v.replace(/^https?:\/\//, '')));
+  if (!hosts.length) return '';
+  const href = (v: string) => (/^https?:\/\//.test(v) ? v : `https://${v.replace(/\/\*$/, '')}`);
+  return `<h3>${t().addresses}</h3><ul class="addr">${[...new Set(hosts)].map(h => `<li>${h.includes('*') ? `<code>${esc(h)}</code>` : `<a href="${esc(href(h))}" target="_blank" rel="noopener noreferrer">${esc(h)}</a>`}</li>`).join('')}</ul>`;
 }
 
 function legend(): string {
@@ -653,7 +724,17 @@ $('errors').addEventListener('click', ev => {
   if (go && boxById(go)) goTo(go, go);
 });
 
+$('panel').addEventListener('change', ev => {
+  const box = ev.target as HTMLInputElement;
+  const kind = box.dataset.kind;
+  if (!kind) return;
+  if (box.checked) hiddenKinds.delete(kind); else hiddenKinds.add(kind);
+  applyFocus();
+});
+
 $('panel').addEventListener('click', ev => {
+  // Ticking a kind's box must not also open or close its list.
+  if ((ev.target as HTMLElement).dataset.kind) ev.stopPropagation();
   const el = ev.target as HTMLElement;
   const go = el.closest<HTMLElement>('[data-go]')?.dataset.go;
   if (go) {
