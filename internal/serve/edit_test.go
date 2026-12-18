@@ -74,11 +74,16 @@ type sceneDoc struct {
 
 func getScene(t *testing.T, srv *httptest.Server) sceneDoc {
 	t.Helper()
-	res, err := http.Get(srv.URL + PathScene)
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+PathScene, nil)
+	req.Header.Set(HeaderToken, testToken)
+	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("scene: %s", res.Status)
+	}
 	var doc sceneDoc
 	if err := json.NewDecoder(res.Body).Decode(&doc); err != nil {
 		t.Fatal(err)
@@ -182,17 +187,69 @@ func TestEditRefusesUnsafeRequests(t *testing.T) {
 	if diff := changed(before, snapshot(t, dir)); len(diff) > 0 {
 		t.Errorf("refused edits changed files: %v", diff)
 	}
-	// The host check covers reads too, so another site cannot read the map.
-	req, _ := http.NewRequest(http.MethodGet, srv.URL+PathScene, nil)
-	req.Host = "evil.example"
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
+	// Reads need a loopback Host, and in edit mode the token too, so neither
+	// another site nor another user of the machine can read the map.
+	for _, c := range []struct {
+		name, path string
+		mutate     func(*http.Request)
+		want       int
+	}{
+		{"other host", PathScene, func(r *http.Request) { r.Host = "evil.example"; r.Header.Set(HeaderToken, testToken) }, http.StatusForbidden},
+		{"scene without token", PathScene, func(*http.Request) {}, http.StatusForbidden},
+		{"events without token", PathEvents, func(*http.Request) {}, http.StatusForbidden},
+		{"page without token", "/", func(*http.Request) {}, http.StatusOK},
+	} {
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+c.path, nil)
+		c.mutate(req)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != c.want {
+			t.Errorf("%s: %s, want %d", c.name, res.Status, c.want)
+		}
+	}
+}
+
+func TestEditUndo(t *testing.T) {
+	srv, dir := editServer(t)
+	before := snapshot(t, dir)
+	version := getScene(t, srv).Version
+	send := func(op edit.Op, want int) map[string]any {
+		t.Helper()
+		status, body := post(t, srv, editBody{Version: version, Op: op}, nil)
+		if status != want {
+			t.Fatalf("%s: status %d, want %d: %v", op.Op, status, want, body)
+		}
+		if v, _ := body["version"].(string); v != "" {
+			version = v
+		}
+		return body
+	}
+	send(edit.Op{Op: OpUndo}, http.StatusConflict) // nothing yet
+	send(edit.Op{Op: edit.OpTitle, Key: "service.api", Title: "Renamed"}, http.StatusOK)
+	body := send(edit.Op{Op: edit.OpNote, Key: "service.api", Text: "new note"}, http.StatusOK)
+	if got := body["changed"].([]any); len(got) != 2 || body["undo"].(float64) != 2 {
+		t.Fatalf("after two edits: changed=%v undo=%v", got, body["undo"])
+	}
+	send(edit.Op{Op: OpUndo}, http.StatusOK)
+	body = send(edit.Op{Op: OpUndo}, http.StatusOK)
+	if got := body["changed"].([]any); len(got) != 0 {
+		t.Errorf("after undoing both: changed=%v", got)
+	}
+	if diff := changed(before, snapshot(t, dir)); len(diff) > 0 {
+		t.Errorf("undo left files changed: %v", diff)
+	}
+	// An edit undone after someone else changed the file is refused.
+	send(edit.Op{Op: edit.OpTitle, Key: "service.api", Title: "Again"}, http.StatusOK)
+	store := filepath.Join(dir, "store.iw")
+	b, _ := os.ReadFile(store)
+	if err := os.WriteFile(store, append(b, []byte("\n# edited by hand\n")...), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
-	if res.StatusCode != http.StatusForbidden {
-		t.Errorf("GET with another Host: %s, want 403", res.Status)
-	}
+	version = getScene(t, srv).Version
+	send(edit.Op{Op: OpUndo}, http.StatusConflict)
 }
 
 func TestEditWritesHandWrittenFilesOnly(t *testing.T) {

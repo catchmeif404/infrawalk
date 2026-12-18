@@ -129,3 +129,18 @@ func (m Model) Count() Counts {
 	}
 	return c
 }
+
+// PlacedByHand reports whether a hand-written block set the box of this synced
+// resource, overriding where sync found it.
+func (n Node) PlacedByHand() bool {
+	if n.Origin != OriginMerged {
+		return false
+	}
+	spec, _ := lang.SpecFor(n.Kind)
+	for _, a := range spec.ParentAttrs() {
+		if n.declared[a] {
+			return true
+		}
+	}
+	return false
+}

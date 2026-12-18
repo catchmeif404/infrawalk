@@ -79,7 +79,12 @@ type Info struct {
 	Inbound        []Rule          `json:"inbound,omitempty"`
 	Credentials    *Credentials    `json:"credentials,omitempty"`
 	Notes          []string        `json:"notes,omitempty"`
-	Change         Change          `json:"change,omitempty"`
+	// NoteNames are the note blocks' names, in the same order as Notes.
+	NoteNames []string `json:"noteNames,omitempty"`
+	// PlacedByHand is true when a hand-written block set the box of a synced
+	// resource (edit mode offers to put it back where sync found it).
+	PlacedByHand bool   `json:"placedByHand,omitempty"`
+	Change       Change `json:"change,omitempty"`
 	// Health is the resource's state as one word, from its status attribute.
 	Health Health `json:"health,omitempty"`
 }
@@ -218,9 +223,9 @@ func Build(title string, m model.Model) Document {
 	for _, s := range m.Systems {
 		doc.Systems = append(doc.Systems, System{Name: s.Name, Title: s.Title, Color: s.Color})
 	}
-	notes := map[model.NodeKey][]string{}
+	notes := map[model.NodeKey][]model.Note{}
 	for _, n := range m.Notes {
-		notes[n.On] = append(notes[n.On], n.Text)
+		notes[n.On] = append(notes[n.On], n)
 	}
 	doc.Current = build(CurrentSceneName, "", m.Nodes, m.Edges, notes, marks{})
 	for _, t := range m.Targets {
@@ -237,7 +242,7 @@ type marks struct {
 	edges   map[string]Change
 }
 
-func buildTarget(m model.Model, t model.Target, notes map[model.NodeKey][]string) Scene {
+func buildTarget(m model.Model, t model.Target, notes map[model.NodeKey][]model.Note) Scene {
 	mk := marks{removed: map[model.NodeKey]bool{}, moved: map[model.NodeKey]bool{}, added: map[model.NodeKey]bool{}, edges: map[string]Change{}}
 	nodes := make([]model.Node, 0, len(m.Nodes)+len(t.Added))
 	for _, n := range m.Nodes {
@@ -281,12 +286,12 @@ type builder struct {
 	byKey   map[model.NodeKey]model.Node
 	scene   Scene
 	boxes   map[string]bool
-	notes   map[model.NodeKey][]string
+	notes   map[model.NodeKey][]model.Note
 	marks   marks
 	account string // the only account box, when there is one
 }
 
-func build(name, title string, nodes []model.Node, edges []model.Edge, notes map[model.NodeKey][]string, mk marks) Scene {
+func build(name, title string, nodes []model.Node, edges []model.Edge, notes map[model.NodeKey][]model.Note, mk marks) Scene {
 	b := &builder{byKey: map[model.NodeKey]model.Node{}, scene: Scene{Name: name, Title: title, Boxes: []Box{}, Nodes: []Node{}, Edges: []Edge{}},
 		boxes: map[string]bool{}, notes: notes, marks: mk}
 	for _, n := range nodes {
@@ -522,7 +527,11 @@ func (b *builder) parentBox(n model.Node) (string, bool) {
 func (b *builder) info(n model.Node) Info {
 	info := Info{Key: string(n.Key), Kind: n.Kind, Title: Title(n), ID: n.ID, Origin: originName(n.Origin),
 		Health: HealthOf(n.Attrs["status"].Str),
-		System: n.System, Notes: b.notes[n.Key], Change: b.change(n.Key), Details: []Detail{}}
+		System: n.System, Change: b.change(n.Key), Details: []Detail{}, PlacedByHand: n.PlacedByHand()}
+	for _, note := range b.notes[n.Key] {
+		info.Notes = append(info.Notes, note.Text)
+		info.NoteNames = append(info.NoteNames, note.Name)
+	}
 	spec, _ := lang.SpecFor(n.Kind)
 	for _, a := range spec.Attrs {
 		v, ok := n.Attrs[a.Name]

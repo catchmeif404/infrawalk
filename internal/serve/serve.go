@@ -51,6 +51,16 @@ const (
 // this server never allows.
 const HeaderToken = "X-Infrawalk-Token"
 
+// QueryToken carries the edit token where a header cannot be set: the
+// viewer's EventSource for /api/events.
+const QueryToken = "token"
+
+// OpUndo puts back the files the last edit of this run changed.
+const OpUndo edit.OpKind = "undo"
+
+// maxUndo is how many edits of one run can be undone.
+const maxUndo = 50
+
 // maxEditBody is the largest edit request accepted.
 const maxEditBody = 64 << 10
 
@@ -144,6 +154,13 @@ func guard(next http.Handler, opt Options) http.Handler {
 			http.Error(w, "unexpected Host header", http.StatusForbidden)
 			return
 		}
+		// In edit mode the map itself needs the token too, so another user
+		// of the same machine cannot read it. The page and its assets do not:
+		// they hold nothing about the map.
+		if opt.Edit && (r.URL.Path == PathScene || r.URL.Path == PathEvents) && !tokenOK(r, opt.Token) {
+			writeJSON(w, http.StatusForbidden, errorResponse{Error: "missing or wrong edit token: open the address infrawalk serve --edit printed"})
+			return
+		}
 		editing := opt.Edit && r.URL.Path == PathEdit
 		if editing && r.Method != http.MethodPost {
 			w.Header().Set("Allow", http.MethodPost)
@@ -159,11 +176,30 @@ func guard(next http.Handler, opt Options) http.Handler {
 	})
 }
 
-// editor applies edits one at a time.
+// tokenOK checks the edit token in the header, or in the query for EventSource.
+func tokenOK(r *http.Request, token string) bool {
+	got := r.Header.Get(HeaderToken)
+	if got == "" {
+		got = r.URL.Query().Get(QueryToken)
+	}
+	return subtle.ConstantTimeCompare([]byte(got), []byte(token)) == 1
+}
+
+// editor applies edits one at a time and remembers what each changed.
 type editor struct {
 	dir   string
 	token string
 	mu    sync.Mutex
+	// undo holds the hand-written files each edit changed, newest last.
+	undo []change
+	// start is the hand-written files as they were before the first edit.
+	start map[string][]byte
+}
+
+// change is one edit's files: their content before and after it. A nil
+// before means the edit created the file.
+type change struct {
+	before, after map[string][]byte
 }
 
 // editRequest is the body of POST /api/edit: an edit.Op and the version of the
@@ -177,6 +213,11 @@ type editResponse struct {
 	edit.Result
 	Message string `json:"message"`
 	Version string `json:"version"`
+	// Changed lists the hand-written files that differ from when the first
+	// edit of this run started.
+	Changed []string `json:"changed"`
+	// Undo is how many edits can still be undone.
+	Undo int `json:"undo"`
 }
 
 type errorResponse struct {
@@ -189,7 +230,7 @@ func (e *editor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, errorResponse{Error: "edits are accepted only from this page"})
 		return
 	}
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get(HeaderToken)), []byte(e.token)) != 1 {
+	if r.Header.Get(HeaderToken) == "" || !tokenOK(r, e.token) {
 		writeJSON(w, http.StatusForbidden, errorResponse{Error: "missing or wrong edit token: open the address infrawalk serve --edit printed"})
 		return
 	}
@@ -215,16 +256,122 @@ func (e *editor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, errorResponse{Error: "the map files changed since the page loaded; reload and try again", Version: now})
 		return
 	}
+	before := handWritten(e.dir)
+	if e.start == nil {
+		e.start = before
+	}
+	if req.Op.Op == OpUndo {
+		e.undoLast(w)
+		return
+	}
 	res, u, err := edit.DoOp(e.dir, req.Op)
 	if err != nil {
 		status := http.StatusUnprocessableEntity
-		if errors.Is(err, edit.ErrUnknownOp) {
+		switch {
+		case errors.Is(err, edit.ErrUnknownOp):
 			status = http.StatusBadRequest
+		case errors.Is(err, edit.ErrChanged):
+			status = http.StatusConflict
 		}
 		writeJSON(w, status, errorResponse{Error: err.Error(), Version: Version(e.dir)})
 		return
 	}
-	writeJSON(w, http.StatusOK, editResponse{Result: res, Message: edit.Describe(res, u), Version: Version(e.dir)})
+	if c := diff(before, handWritten(e.dir)); len(c.after) > 0 {
+		e.undo = append(e.undo, c)
+		if len(e.undo) > maxUndo {
+			e.undo = e.undo[1:]
+		}
+	}
+	e.reply(w, edit.Describe(res, u), res)
+}
+
+func (e *editor) reply(w http.ResponseWriter, message string, res edit.Result) {
+	writeJSON(w, http.StatusOK, editResponse{Result: res, Message: message, Version: Version(e.dir), Changed: e.changed(), Undo: len(e.undo)})
+}
+
+// undoLast puts back the files of the newest edit, if nobody changed them since.
+func (e *editor) undoLast(w http.ResponseWriter) {
+	if len(e.undo) == 0 {
+		writeJSON(w, http.StatusConflict, errorResponse{Error: "nothing to undo", Version: Version(e.dir)})
+		return
+	}
+	last := e.undo[len(e.undo)-1]
+	now := handWritten(e.dir)
+	for name, after := range last.after {
+		if string(now[name]) != string(after) {
+			writeJSON(w, http.StatusConflict, errorResponse{Error: name + " changed after that edit; undo it in your editor or with git", Version: Version(e.dir)})
+			return
+		}
+	}
+	var names []string
+	for name, before := range last.before {
+		path := filepath.Join(e.dir, name)
+		var err error
+		if before == nil {
+			err = os.Remove(path)
+		} else {
+			err = os.WriteFile(path, before, 0o644)
+		}
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, errorResponse{Error: err.Error(), Version: Version(e.dir)})
+			return
+		}
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	e.undo = e.undo[:len(e.undo)-1]
+	e.reply(w, "undid the last edit in "+strings.Join(names, ", "), edit.Result{File: strings.Join(names, ", ")})
+}
+
+// changed lists hand-written files that differ from the start of this run.
+func (e *editor) changed() []string {
+	out := []string{}
+	if e.start == nil {
+		return out
+	}
+	c := diff(e.start, handWritten(e.dir))
+	for name := range c.after {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// handWritten reads the map files directly in dir (not observed ones).
+func handWritten(dir string) map[string][]byte {
+	out := map[string][]byte{}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return out
+	}
+	for _, en := range entries {
+		if en.IsDir() || !lang.IsMapFile(en.Name()) {
+			continue
+		}
+		if b, err := os.ReadFile(filepath.Join(dir, en.Name())); err == nil {
+			out[en.Name()] = b
+		}
+	}
+	return out
+}
+
+// diff keeps the files that differ between two reads; a file missing from
+// after is recorded with a nil after.
+func diff(before, after map[string][]byte) change {
+	c := change{before: map[string][]byte{}, after: map[string][]byte{}}
+	for name, a := range after {
+		if b, ok := before[name]; !ok || string(b) != string(a) {
+			c.before[name] = before[name]
+			c.after[name] = a
+		}
+	}
+	for name, b := range before {
+		if _, ok := after[name]; !ok {
+			c.before[name] = b
+			c.after[name] = nil
+		}
+	}
+	return c
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
