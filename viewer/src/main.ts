@@ -21,6 +21,8 @@ const API_EVENTS = './api/events';
 const CURRENT = 'current';
 const FLY_MS = 450;
 const DIM = 0.14;
+// What is not connected to the selected resource nearly disappears.
+const SEL_DIM = 0.06;
 
 
 // ── state ───────────────────────────────────────────────────────────────────
@@ -86,10 +88,12 @@ applyTheme();
 // ── objects ─────────────────────────────────────────────────────────────────
 interface NodeObj { node: Node; group: THREE.Group; mats: THREE.Material[]; label: HTMLDivElement; picker: THREE.Mesh }
 interface BoxObj { box: Box; rect: Rect; mats: THREE.Material[]; label: HTMLDivElement; slab: THREE.Mesh }
-interface EdgeObj { edge: Edge; mats: THREE.Material[]; objs: THREE.Object3D[] }
+interface EdgeObj { edge: Edge; mats: THREE.Material[]; objs: THREE.Object3D[]; mid: THREE.Vector3 }
 
 // One arrow head shape for every connection.
 const CONE = shared(new THREE.ConeGeometry(0.13, 0.38, 12));
+// The ring under a selected resource.
+const SEL_RING = shared(new THREE.RingGeometry(1.25, 1.45, 48));
 
 let lay: Layout = { rects: new Map(), points: new Map(), depth: new Map() };
 let nodeObjs = new Map<string, NodeObj>();
@@ -109,6 +113,7 @@ function clearWorld() {
   $('labels').querySelectorAll('.bl,.nl').forEach(el => el.remove());
   nodeObjs = new Map(); boxObjs = new Map(); edgeObjs = []; pickables = []; lineMats = []; bundleMats = [];
   bundleGroup.clear();
+  selectionGroup.clear();
   hovered = '';
 }
 
@@ -280,7 +285,7 @@ function build() {
     cone.position.copy(curve.getPoint(0.985));
     cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), curve.getTangent(0.985).normalize());
     world.add(line, cone);
-    edgeObjs.push({ edge: e, mats: [lineMat, coneMat], objs: [line, cone] });
+    edgeObjs.push({ edge: e, mats: [lineMat, coneMat], objs: [line, cone], mid: curve.getPoint(0.5) });
   }
   renderer.shadowMap.needsUpdate = true;
   applyFocus();
@@ -386,16 +391,23 @@ function applyFocus() {
   for (const [key, o] of nodeObjs) {
     const inFocus = inside(o.node.box, st.focus);
     const lit = (sel ? neighbors.has(key) : inFocus) && matches(o.node, st.query);
-    setOpacity(o.mats, lit ? 1 : DIM);
+    setOpacity(o.mats, lit ? 1 : sel ? SEL_DIM : DIM);
     const showLabel = sel ? neighbors.has(key) : inFocus || (st.query !== '' && lit);
     o.label.classList.toggle('hide', !showLabel);
     o.label.classList.toggle('sel', key === sel);
+  }
+  const context = new Set<string>();
+  for (const k of neighbors) {
+    const n = nodeObjs.get(k)?.node;
+    for (const a of ancestors(n ? n.box : k)) context.add(a);
   }
   const focusDepth = st.focus ? (lay.depth.get(st.focus) ?? 0) : 0;
   for (const [id, o] of boxObjs) {
     const within = inside(id, st.focus) || ancestors(st.focus).includes(id);
     const lit = !sel && within;
-    setOpacity(o.mats, lit || neighbors.has(id) ? 1 : 0.35);
+    // With a resource selected, boxes that hold it or what it connects to
+    // stay as context; the rest nearly disappear.
+    setOpacity(o.mats, lit || neighbors.has(id) ? 1 : sel ? (context.has(id) ? 0.5 : 0.12) : 0.35);
     const depth = lay.depth.get(id) ?? 0;
     o.label.classList.toggle('hide', !(within && depth <= focusDepth + 2));
     o.label.classList.toggle('dim', !within);
@@ -405,7 +417,8 @@ function applyFocus() {
   for (const o of edgeObjs) {
     const touches = sel ? o.edge.from === sel || o.edge.to === sel : true;
     const inView = edgeInView(o.edge);
-    let factor = sel ? (touches ? 1.6 : 0.12) : inView ? 1 : 0.15;
+    let factor = sel ? (touches ? 1.6 : 0) : inView ? 1 : 0.15;
+    (o.mats[0] as LineMaterial).linewidth = sel && touches ? 3.5 : 2;
     if (hov) factor = o.edge.from === hov || o.edge.to === hov ? 1.6 : Math.min(factor, 0.25);
     // Bundled maps draw only the hovered resource's own lines; big maps skip
     // faint lines outside the focus.
@@ -416,6 +429,7 @@ function applyFocus() {
     for (const x of o.objs) x.visible = factor > 0;
   }
   drawBundles(bundled ? shown.map(o => o.edge) : [], hov ? 0.35 : 1);
+  markSelection(sel);
   labelsDirty = true;
   requestRender();
 }
@@ -483,6 +497,37 @@ function drawBundles(edges: Edge[], fade: number) {
   if (bundleGroup.parent !== world) world.add(bundleGroup);
 }
 
+// markSelection puts a ring under the selected resource and a tag with the
+// connection kind on each of its lines.
+const selectionGroup = new THREE.Group();
+function markSelection(sel: string) {
+  selectionGroup.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.geometry?.userData.shared) m.geometry?.dispose();
+    (m.material as THREE.Material | undefined)?.dispose();
+  });
+  selectionGroup.clear();
+  const p = sel ? lay.points.get(sel) : undefined;
+  if (!p) return;
+  const ring = new THREE.Mesh(SEL_RING, basic(getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2f6beb', 0.95, { side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(p.x, p.y + 0.02, p.z);
+  selectionGroup.add(ring);
+  const tr = t();
+  for (const o of edgeObjs) {
+    if (o.edge.from !== sel && o.edge.to !== sel) continue;
+    if (hiddenKinds.has(o.edge.kind)) continue;
+    const div = document.createElement('div');
+    div.className = 'ekind';
+    div.textContent = tr.edgeKind[o.edge.kind] ?? o.edge.kind;
+    div.style.setProperty('--c', theme.edge[o.edge.kind] ?? theme.edge.other);
+    const tag = new CSS2DObject(div);
+    tag.position.copy(o.mid);
+    selectionGroup.add(tag);
+  }
+  if (selectionGroup.parent !== world) world.add(selectionGroup);
+}
+
 function edgeInView(e: Edge): boolean {
   return !st.focus || [e.from, e.to].some(k => {
     const n = nodeObjs.get(k)?.node;
@@ -495,6 +540,7 @@ function select(key: string) {
   const n = nodeByKey(key);
   if (n && !inside(n.box, st.focus)) st.focus = n.box;
   syncHash();
+  if (n) flyToSelection(key);
   applyFocus();
   renderPanel();
   renderCrumbs();
@@ -511,7 +557,7 @@ function goTo(boxId: string, selectKey = '') {
 }
 
 function up() {
-  if (st.selected) { st.selected = ''; applyFocus(); renderPanel(); syncHash(); return; }
+  if (st.selected) { st.selected = ''; fly(st.focus); applyFocus(); renderPanel(); syncHash(); return; }
   const parent = boxById(st.focus)?.parent ?? '';
   goTo(parent);
 }
@@ -539,7 +585,35 @@ function fly(boxId: string, instant = false) {
   const whole = frame(null);
   baseSpan = whole.span;
   resize();
-  const target = boxId && lay.rects.has(boxId) ? frame(lay.rects.get(boxId)!) : whole;
+  flyTo(boxId && lay.rects.has(boxId) ? frame(lay.rects.get(boxId)!) : whole, instant);
+}
+
+// flyToSelection frames a selected resource with everything it connects to,
+// wherever those sit, so its connections are on screen at once.
+function flyToSelection(key: string) {
+  const pts: THREE.Vector3[] = [];
+  const add = (k: string) => {
+    const p = lay.points.get(k);
+    if (p && nodeObjs.has(k)) { pts.push(new THREE.Vector3(p.x, p.y, p.z)); return; }
+    const r = lay.rects.get(k);
+    if (r) pts.push(new THREE.Vector3(r.x0, r.floor, r.z0), new THREE.Vector3(r.x1, r.floor, r.z1));
+  };
+  add(key);
+  for (const e of scene().edges) {
+    if (hiddenKinds.has(e.kind)) continue;
+    if (e.from === key) add(e.to);
+    if (e.to === key) add(e.from);
+  }
+  if (!pts.length) return;
+  const PAD = 3;
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of pts) { x0 = Math.min(x0, p.x); z0 = Math.min(z0, p.z); x1 = Math.max(x1, p.x); z1 = Math.max(z1, p.z); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+  const target = frame({ x0: x0 - PAD, z0: z0 - PAD, x1: x1 + PAD, z1: z1 + PAD, y: y0, floor: y1 });
+  target.span = Math.max(target.span, 7);
+  flyTo(target);
+}
+
+function flyTo(target: { center: THREE.Vector3; span: number }, instant = false) {
   const fromTarget = controls.target.clone(), fromZoom = camera.zoom;
   const toZoom = baseSpan / Math.max(target.span, 0.1);
   const dir = camera.position.clone().sub(controls.target).normalize();
@@ -986,6 +1060,7 @@ async function load(first: boolean) {
   renderChrome();
   build();
   if (first) fly(st.focus, true);
+  if (first && nodeObjs.has(st.selected)) flyToSelection(st.selected);
   renderPanel();
 }
 
