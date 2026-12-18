@@ -202,6 +202,8 @@ infrawalk serve examples/demo   # http://127.0.0.1:4310
   follow it.
 - Clicking a resource flies the camera to it and everything it connects to, wherever those sit, fades the rest,
   and tags each of its lines with the connection kind; Esc goes back.
+- The whole map starts quiet: connections are bundled between accounts and VPCs, and icons are drawn larger. Walk
+  into a box or hover a resource to see each line. The map refits when the window changes size.
 - The panel summarises what a box holds and lists its connections by kind (HTTP, SQL, queue, DNS, ...): open a kind
   to list them, untick it to hide them on the map. Hovering a resource lights up its connections; a resource's
   routes and URLs are links.
