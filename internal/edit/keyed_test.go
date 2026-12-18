@@ -168,3 +168,43 @@ func TestConnectWritesReadableOrder(t *testing.T) {
 	}
 	mustOp(t, dir, Op{Op: OpRemoveConnection, Name: "store_web_to_store_api"})
 }
+
+func TestPlans(t *testing.T) {
+	dir := demoCopy(t)
+	targets := filepath.Join(dir, "targets.iw")
+
+	// A new plan is named from its title.
+	res := mustOp(t, dir, Op{Op: OpNewTarget, Title: "Split the API"})
+	if !strings.Contains(read(t, filepath.Join(dir, res.File)), `target "split-the-api"`) {
+		t.Fatalf("new plan not written:\n%s", read(t, filepath.Join(dir, res.File)))
+	}
+
+	// Removing in the demo plan extends its remove list; undo takes it out.
+	mustOp(t, dir, Op{Op: OpPlanRemove, Target: "split-batch", Key: "service.web"})
+	if b := block(t, targets, `target "split-batch"`); !strings.Contains(b, "service.web") {
+		t.Fatalf("remove list:\n%s", b)
+	}
+	mustOp(t, dir, Op{Op: OpPlanUndo, Target: "split-batch", Key: "service.web"})
+	mustOp(t, dir, Op{Op: OpPlanUndo, Target: "split-batch", Key: "cache.sessions"})
+	if b := read(t, targets); strings.Contains(b, "remove") {
+		t.Errorf("an empty remove list should be dropped:\n%s", b)
+	}
+
+	// Add a service inside the box the plan adds, connect it, then undo both.
+	mustOp(t, dir, Op{Op: OpPlanAdd, Target: "split-batch", Kind: "service", Title: "Batch runner", In: "cluster.batch"})
+	if b := read(t, targets); !strings.Contains(b, `service "batch-runner"`) || !strings.Contains(b, "cluster = cluster.batch") {
+		t.Fatalf("added service:\n%s", b)
+	}
+	mustOp(t, dir, Op{Op: OpConnect, Target: "split-batch", Key: "service.batch-runner", To: "service.api", Kind: "http"})
+	mustOp(t, dir, Op{Op: OpPlanUndo, Target: "split-batch", Key: "connection.batch_runner_to_store_api"})
+	mustOp(t, dir, Op{Op: OpPlanUndo, Target: "split-batch", Key: "service.batch-runner"})
+
+	// The demo's move of the worker can be taken out too.
+	mustOp(t, dir, Op{Op: OpPlanUndo, Target: "split-batch", Key: "service.worker"})
+	if b := read(t, targets); strings.Contains(b, "move {") || strings.Contains(b, "batch-runner") {
+		t.Errorf("after undoing the move and the added service:\n%s", b)
+	}
+	if _, _, err := DoOp(dir, Op{Op: OpPlanUndo, Target: "split-batch", Key: "service.web"}); err == nil {
+		t.Error("undoing a change the plan does not make was accepted")
+	}
+}

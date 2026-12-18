@@ -27,6 +27,10 @@ const (
 	OpConnect          OpKind = "connect"
 	OpRemoveConnection OpKind = "remove_connection"
 	OpMove             OpKind = "move"
+	OpNewTarget        OpKind = "new_target"
+	OpPlanRemove       OpKind = "plan_remove"
+	OpPlanAdd          OpKind = "plan_add"
+	OpPlanUndo         OpKind = "plan_undo"
 )
 
 // Op is one edit from the viewer. Which fields count depends on Op:
@@ -37,9 +41,13 @@ const (
 //	unplace            Key (back to where sync found it)
 //	note               Key, Text, Name ("" makes a new note)
 //	remove_note        Name
-//	connect            Key (from), To, Kind, Note
+//	connect            Key (from), To, Kind, Note; Target to add it to a plan
 //	remove_connection  Name (hand-written connections only)
 //	move               Target, Key, In
+//	new_target         Title (the name is made from it)
+//	plan_remove        Target, Key: the plan removes the resource
+//	plan_add           Target, Kind, Title, In: the plan adds a resource or box
+//	plan_undo          Target, Key: take the plan's change for Key back out
 type Op struct {
 	Op     OpKind `json:"op"`
 	Key    string `json:"key"`
@@ -87,6 +95,9 @@ func DoOp(dir string, op Op) (Result, Upsert, error) {
 		}
 		return Result{}, Upsert{}, fmt.Errorf("no note %q", op.Name)
 	case OpConnect:
+		if op.Target != "" {
+			return planConnect(dir, m, op)
+		}
 		from, err := node(m, op.Key)
 		if err != nil {
 			return Result{}, Upsert{}, err
@@ -97,6 +108,14 @@ func DoOp(dir string, op Op) (Result, Upsert, error) {
 		}
 		name := uniqueName(LabelPart(view.Title(from))+"_to_"+LabelPart(view.Title(to)), connectionNames(m))
 		return DoConnect(dir, Connect{From: refFor(from), To: refFor(to), Kind: op.Kind, Note: op.Note, Name: name})
+	case OpNewTarget:
+		return newTarget(dir, m, op.Title)
+	case OpPlanRemove:
+		return planRemove(dir, m, op.Target, op.Key)
+	case OpPlanAdd:
+		return planAdd(dir, m, op)
+	case OpPlanUndo:
+		return planUndo(dir, m, op.Target, op.Key)
 	case OpRemoveConnection:
 		for _, e := range m.Edges {
 			if e.Name == op.Name && !e.Observed {
@@ -250,4 +269,29 @@ func uniqueName(base string, taken map[string]bool) string {
 		name = fmt.Sprintf("%s-%d", base, i)
 	}
 	return name
+}
+
+func titleOf(n model.Node) string { return view.Title(n) }
+
+// planConnect writes a connection inside a target; its ends may be resources
+// the target adds.
+func planConnect(dir string, m model.Model, op Op) (Result, Upsert, error) {
+	t, err := targetOf(m, op.Target)
+	if err != nil {
+		return Result{}, Upsert{}, err
+	}
+	from, fromTitle, err := endIn(m, t, op.Key)
+	if err != nil {
+		return Result{}, Upsert{}, err
+	}
+	to, toTitle, err := endIn(m, t, op.To)
+	if err != nil {
+		return Result{}, Upsert{}, err
+	}
+	taken := connectionNames(m)
+	for _, e := range t.Edges {
+		taken[e.Name] = true
+	}
+	name := uniqueName(LabelPart(fromTitle)+"_to_"+LabelPart(toTitle), taken)
+	return DoConnect(dir, Connect{From: from, To: to, Kind: op.Kind, Note: op.Note, Name: name, Target: op.Target})
 }
