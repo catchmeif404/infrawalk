@@ -4,6 +4,7 @@ package validate
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 
 	"github.com/catchmeif404/infrawalk/internal/lang"
@@ -29,6 +30,13 @@ func Run(dir string) Result {
 		diags = append(diags, md...)
 	}
 	diags = append(diags, scanSecrets(cfg)...)
+	// A work space is a drawing: it never reads a cloud (docs/SPACES.md).
+	if abs, err := filepath.Abs(dir); err == nil && filepath.Base(filepath.Dir(abs)) == lang.SpacesDir {
+		for _, s := range cfg.Sources {
+			diags = append(diags, &hcl.Diagnostic{Severity: hcl.DiagError, Summary: "Source in a work space",
+				Detail: "Work spaces are drawn by hand and never synced; keep source blocks in the map folder.", Subject: s.DeclRange.Ptr()})
+		}
+	}
 	res.Diags = sortDiags(diags)
 	return res
 }

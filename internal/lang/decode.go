@@ -280,6 +280,9 @@ func (d *decoder) infrawalk(b *hcl.Block) hcl.Diagnostics {
 	d.sawInfrawalk = true
 	body, bd := decodeBody(b.Body, infrawalkAttrs, nil, false)
 	diags = append(diags, bd...)
+	d.cfg.Title = body.Attrs[AttrTitle].Str
+	d.cfg.Description = body.Attrs[AttrDescription].Str
+	d.cfg.BasedOn = body.Attrs[AttrBasedOn].Str
 	if v, ok := body.Attrs[AttrObsDir]; ok {
 		clean := filepath.Clean(v.Str)
 		if filepath.IsAbs(clean) || strings.HasPrefix(clean, "..") {

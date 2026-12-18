@@ -149,34 +149,37 @@ func (t AttrType) String() string {
 
 // Attribute names shared by several kinds.
 const (
-	AttrID      = "id"
-	AttrTitle   = "title"
-	AttrSystem  = "system"
-	AttrTags    = "tags"
-	AttrAccount = "account"
-	AttrVPC     = "vpc"
-	AttrSubnet  = "subnet"
-	AttrSubnets = "subnets"
-	AttrCluster = "cluster"
-	AttrSGs     = "security_groups"
-	AttrFrom    = "from"
-	AttrTo      = "to"
-	AttrKind    = "kind"
-	AttrVia     = "via"
-	AttrNote    = "note"
-	AttrOn      = "on"
-	AttrText    = "text"
-	AttrColor   = "color"
-	AttrRemove  = "remove"
-	AttrRes     = "resource"
-	AttrObsDir  = "observed_dir"
-	AttrProfile = "profile"
-	AttrRegions = "regions"
-	AttrRoleARN = "role_arn"
-	AttrProject = "project"
-	AttrProv    = "provider"
-	AttrToken   = "token_env"
-	AttrConfig  = "config"
+	AttrID    = "id"
+	AttrTitle = "title"
+	// AttrDescription and AttrBasedOn describe a map in its infrawalk {} block.
+	AttrDescription = "description"
+	AttrBasedOn     = "based_on"
+	AttrSystem      = "system"
+	AttrTags        = "tags"
+	AttrAccount     = "account"
+	AttrVPC         = "vpc"
+	AttrSubnet      = "subnet"
+	AttrSubnets     = "subnets"
+	AttrCluster     = "cluster"
+	AttrSGs         = "security_groups"
+	AttrFrom        = "from"
+	AttrTo          = "to"
+	AttrKind        = "kind"
+	AttrVia         = "via"
+	AttrNote        = "note"
+	AttrOn          = "on"
+	AttrText        = "text"
+	AttrColor       = "color"
+	AttrRemove      = "remove"
+	AttrRes         = "resource"
+	AttrObsDir      = "observed_dir"
+	AttrProfile     = "profile"
+	AttrRegions     = "regions"
+	AttrRoleARN     = "role_arn"
+	AttrProject     = "project"
+	AttrProv        = "provider"
+	AttrToken       = "token_env"
+	AttrConfig      = "config"
 )
 
 // AttrSpec describes one attribute.
@@ -531,4 +534,14 @@ const SourceTypeAWS = "aws"
 
 var infrawalkAttrs = []AttrSpec{
 	{Name: AttrObsDir, Type: TypeString},
+	{Name: AttrTitle, Type: TypeString},
+	{Name: AttrDescription, Type: TypeString},
+	{Name: AttrBasedOn, Type: TypeString, Enum: []string{BasedOnCurrent}},
 }
+
+// SpacesDir is the folder of work spaces inside a map folder (docs/SPACES.md).
+const SpacesDir = "spaces"
+
+// BasedOnCurrent marks a work space copied from the current map: the viewer
+// compares it with the current map (docs/SPACES.md).
+const BasedOnCurrent = "current"
