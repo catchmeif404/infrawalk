@@ -53,6 +53,8 @@ type Connect struct {
 	// Name defaults to one made from the two ends.
 	Name string
 	File string
+	// Target puts the connection inside target "<Target>" (a plan).
+	Target string
 }
 
 // Move adds a move to a target: Resource goes to box To in that plan.
@@ -139,7 +141,7 @@ func DoConnect(dir string, in Connect) (Result, Upsert, error) {
 	if in.Note != "" {
 		set[lang.AttrNote] = Quote(in.Note)
 	}
-	u := Upsert{BlockType: string(lang.KindConnection), Labels: []string{name}, Set: set, File: in.File}
+	u := Upsert{BlockType: string(lang.KindConnection), Labels: []string{name}, Target: in.Target, Set: set, File: in.File}
 	r, err := Apply(dir, u)
 	return r, u, err
 }
