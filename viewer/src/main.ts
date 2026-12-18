@@ -528,6 +528,21 @@ function markSelection(sel: string) {
   ring.position.set(p.x, p.y + 0.02, p.z);
   selectionGroup.add(ring);
   const tr = t();
+  // In edit mode a + above the selected resource starts a new connection.
+  const obj = nodeObjs.get(sel);
+  if (ed.on && st.sceneName === CURRENT && obj) {
+    const handle = document.createElement('button');
+    handle.type = 'button';
+    handle.className = 'connect-handle';
+    handle.textContent = '+';
+    handle.title = tr.connectHandle;
+    handle.setAttribute('aria-label', tr.connectHandle);
+    handle.addEventListener('pointerdown', ev => { ev.stopPropagation(); ev.preventDefault(); startConnect(sel); });
+    const tag = new CSS2DObject(handle);
+    const top = obj.group.position.y + (obj.group.children.length ? new THREE.Box3().setFromObject(obj.group).max.y - obj.group.position.y : 1.5);
+    tag.position.set(p.x, top + 0.5, p.z);
+    selectionGroup.add(tag);
+  }
   for (const o of edgeObjs) {
     if (o.edge.from !== sel && o.edge.to !== sel) continue;
     if (hiddenKinds.has(o.edge.kind)) continue;
@@ -972,7 +987,7 @@ document.addEventListener('keydown', ev => {
   }
   if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
   if ((ev.key === 'e' || ev.key === 'E') && st.doc?.editable) { toggleEdit(); return; }
-  if (ev.key === 'Escape' && dragging) { cancelDrag(); return; }
+  if (ev.key === 'Escape' && (dragging || connecting || !$('connectpick').hidden)) { cancelDrag(); cancelConnect(); closePicker(); return; }
   if (ev.key === '/') { ev.preventDefault(); search.focus(); }
   else if (ev.key === 'Escape' && st.query) { ev.preventDefault(); clearSearch(); applyFocus(); }
   else if (ev.key === 'Escape' || ev.key === 'Backspace') { ev.preventDefault(); up(); }
@@ -1054,8 +1069,9 @@ listen();
 // ── edit mode ───────────────────────────────────────────────────────────────
 function toggleEdit() {
   ed.on = !ed.on;
-  if (!ed.on) cancelDrag();
+  if (!ed.on) { cancelDrag(); cancelConnect(); closePicker(); }
   renderEditBar();
+  applyFocus();
   renderPanel();
 }
 
@@ -1150,6 +1166,7 @@ $('panel').addEventListener('click', ev => {
   switch (el.dataset.edit) {
     case 'unplace': void edit({ op: 'unplace', key }); break;
     case 'remove_note': void edit({ op: 'remove_note', name: el.dataset.name ?? '' }); break;
+    case 'remove_connection': void edit({ op: 'remove_connection', name: el.dataset.name ?? '' }); break;
     case 'note': {
       const text = $('panel').querySelector<HTMLTextAreaElement>('.ed-note')?.value.trim() ?? '';
       if (text) void edit({ op: 'note', key, text });
@@ -1245,3 +1262,108 @@ window.addEventListener('pointerup', () => {
   downAt = null;
   if (drop) void edit({ op: 'place', key, in: drop });
 }, true);
+
+// ── draw a connection ───────────────────────────────────────────────────────
+// Dragging the + of the selected resource draws a line that follows the
+// pointer; letting go over another resource asks for the kind (and evidence)
+// and writes a connection with via = "manual".
+const CONNECT_KINDS = ['http', 'sql', 'cache', 'queue', 's3', 'storage', 'kv', 'dns', 'deploy', 'other'];
+interface Connecting { from: string; line: THREE.Line; target: string }
+let connecting: Connecting | null = null;
+
+function setConnectTarget(key: string) {
+  if (!connecting || connecting.target === key) return;
+  if (connecting.target) nodeObjs.get(connecting.target)?.label.classList.remove('drop');
+  connecting.target = key;
+  if (key) nodeObjs.get(key)?.label.classList.add('drop');
+}
+
+function startConnect(from: string) {
+  cancelConnect();
+  closePicker();
+  const a = anchor(from);
+  if (!a) return;
+  const geo = new THREE.BufferGeometry().setFromPoints([a, a.clone()]);
+  const line = new THREE.Line(geo, new THREE.LineDashedMaterial({ color: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2f6beb', dashSize: 0.4, gapSize: 0.25 }));
+  line.computeLineDistances();
+  world.add(line);
+  connecting = { from, line, target: '' };
+  controls.enabled = false;
+  renderer.domElement.style.cursor = 'crosshair';
+  requestRender();
+}
+
+function cancelConnect() {
+  if (!connecting) return;
+  setConnectTarget('');
+  world.remove(connecting.line);
+  connecting.line.geometry.dispose();
+  (connecting.line.material as THREE.Material).dispose();
+  connecting = null;
+  controls.enabled = true;
+  renderer.domElement.style.cursor = '';
+  labelsDirty = true;
+  requestRender();
+}
+
+window.addEventListener('pointermove', ev => {
+  if (!connecting) return;
+  const a = anchor(connecting.from);
+  if (!a) return;
+  const hit = pick(ev);
+  const target = hit.node && hit.node !== connecting.from ? hit.node : '';
+  setConnectTarget(target);
+  let end = target ? anchor(target) : null;
+  if (!end) {
+    dragPlane.set(new THREE.Vector3(0, 1, 0), -a.y);
+    end = ray.ray.intersectPlane(dragPlane, dragPoint) ? dragPoint.clone() : a.clone();
+  }
+  connecting.line.geometry.setFromPoints([a, end]);
+  connecting.line.computeLineDistances();
+  labelsDirty = true;
+  requestRender();
+});
+
+window.addEventListener('pointerup', ev => {
+  if (!connecting) return;
+  const { from, target } = connecting;
+  cancelConnect();
+  downAt = null;
+  if (target) openPicker(from, target, ev.clientX, ev.clientY);
+}, true);
+
+let picking: { from: string; to: string } | null = null;
+
+function openPicker(from: string, to: string, x: number, y: number) {
+  const tr = t();
+  picking = { from, to };
+  const el = $('connectpick');
+  el.innerHTML = `<p class="cp-title">${esc(tr.connectTitle(titleOf(from), titleOf(to)))}</p>` +
+    `<div class="cp-kinds">${CONNECT_KINDS.map(k => `<button type="button" data-ck="${k}" style="--c:${esc(theme.edge[k] ?? theme.edge.other)}">${esc(tr.edgeKind[k] ?? k)}</button>`).join('')}</div>` +
+    `<input class="cp-note" maxlength="300" placeholder="${esc(tr.connectNote)}">` +
+    `<button type="button" class="cp-cancel" data-ck="">${esc(tr.cancel)}</button>`;
+  el.hidden = false;
+  const w = el.offsetWidth, h = el.offsetHeight;
+  el.style.left = `${Math.max(8, Math.min(x + 12, innerWidth - w - 8))}px`;
+  el.style.top = `${Math.max(8, Math.min(y + 12, innerHeight - h - 8))}px`;
+  el.querySelector<HTMLButtonElement>('[data-ck]')?.focus();
+}
+
+function closePicker() {
+  picking = null;
+  $('connectpick').hidden = true;
+}
+
+$('connectpick').addEventListener('click', ev => {
+  const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-ck]');
+  if (!btn || !picking) return;
+  const kind = btn.dataset.ck ?? '';
+  const { from, to } = picking;
+  const note = $('connectpick').querySelector<HTMLInputElement>('.cp-note')?.value.trim() ?? '';
+  closePicker();
+  if (kind) void edit({ op: 'connect', key: from, to, kind, note });
+});
+
+$('connectpick').addEventListener('keydown', ev => {
+  if (ev.key === 'Escape') { ev.stopPropagation(); closePicker(); }
+});

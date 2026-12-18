@@ -273,3 +273,21 @@ body.editing #bar { box-shadow: inset 0 -3px 0 var(--accent); }
 #panel .note .x { position: absolute; top: 4px; right: 6px; background: none; border: 0; cursor: pointer; color: var(--muted); font-size: 15px; line-height: 1; }
 #panel .note .x:hover { color: var(--text); }
 .bl.drop { outline: 3px solid var(--accent); outline-offset: 2px; box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 25%, transparent); }
+
+/* drawing a connection */
+.connect-handle { pointer-events: auto; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--surface); background: var(--accent);
+  color: var(--accent-ink); font-size: 16px; font-weight: 700; line-height: 1; cursor: crosshair; box-shadow: 0 2px 8px rgba(16, 24, 40, .3); padding: 0; }
+.connect-handle:hover { transform: scale(1.12); }
+.nl.drop { outline: 3px solid var(--accent); outline-offset: 2px; }
+#connectpick { position: fixed; z-index: 21; width: 300px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: 12px; box-shadow: 0 12px 32px rgba(16, 24, 40, .22); font-size: 13px; }
+#connectpick[hidden] { display: none; }
+#connectpick .cp-title { margin: 0 0 8px; font-weight: 600; word-break: break-word; }
+#connectpick .cp-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+#connectpick .cp-kinds button { border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 14%, transparent);
+  border-radius: 999px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
+#connectpick .cp-kinds button:hover, #connectpick .cp-kinds button:focus { background: color-mix(in srgb, var(--c) 30%, transparent); outline: none; }
+#connectpick .cp-note { width: 100%; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 12px; outline: none; }
+#connectpick .cp-cancel { margin-top: 8px; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0; }
+.conn li .x { margin-left: auto; background: none; border: 0; cursor: pointer; color: var(--muted); font-size: 15px; line-height: 1; padding: 0 2px; }
+.conn li .x:hover { color: var(--text); }
