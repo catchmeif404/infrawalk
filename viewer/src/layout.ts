@@ -57,7 +57,11 @@ export function layout(scene: Scene): Layout {
       .map(b => measure(b.id, false));
     const keys = nodesIn.get(id) ?? [];
     if (keys.length) {
-      const cols = Math.max(1, Math.min(isRoot ? 6 : 5, Math.ceil(Math.sqrt(keys.length * 1.4))));
+      // Up to 25 resources keep a narrow grid; more spread into a square so a
+      // box with hundreds of resources is not one long row.
+      const cols = keys.length > 25
+        ? Math.ceil(Math.sqrt(keys.length * CELL_Z / CELL_X))
+        : Math.max(1, Math.min(isRoot ? 6 : 5, Math.ceil(Math.sqrt(keys.length * 1.4))));
       children.push({ kind: 'nodes', id: `${id}#nodes`, keys, cols, w: cols * CELL_X, d: Math.ceil(keys.length / cols) * CELL_Z, x: 0, z: 0, children: [] });
     }
     const area = children.reduce((s, c) => s + c.w * c.d, 0);

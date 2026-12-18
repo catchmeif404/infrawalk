@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Theme } from './theme';
 
 export interface Icon {
@@ -61,7 +62,67 @@ const extrude = (shape: THREE.Shape, depth: number) =>
   new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2 });
 
 /** makeIcon builds the model of kind in color; dim it through materials. */
+// Big maps draw hundreds of icons, so each kind and colour is built once as
+// a template whose parts are merged into one mesh per material, and every
+// node gets a copy that shares the geometry. Only materials are per node (each
+// node dims on its own). Shared geometry is never disposed.
+const templates = new Map<string, Icon>();
+
 export function makeIcon(kind: string, color: string, theme: Theme): Icon {
+  const key = `${kind}|${color}|${theme.name}`;
+  let t = templates.get(key);
+  if (!t) {
+    t = merged(buildIcon(kind, color, theme));
+    templates.set(key, t);
+  }
+  const own = new Map<THREE.Material, THREE.Material>();
+  const group = t.group.clone();
+  group.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const shared = m.material as THREE.Material;
+    let mine = own.get(shared);
+    if (!mine) {
+      mine = shared.clone();
+      own.set(shared, mine);
+    }
+    m.material = mine;
+  });
+  return { group, materials: [...own.values()], height: t.height };
+}
+
+function merged(icon: Icon): Icon {
+  icon.group.updateMatrixWorld(true);
+  const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  icon.group.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    let geo = m.geometry.clone().applyMatrix4(m.matrixWorld);
+    if (geo.index) geo = geo.toNonIndexed();
+    for (const name of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(name)) geo.deleteAttribute(name);
+    geo.clearGroups();
+    const mat = m.material as THREE.Material;
+    byMat.set(mat, [...(byMat.get(mat) ?? []), geo]);
+  });
+  const group = new THREE.Group();
+  for (const [mat, geos] of byMat) {
+    const geo = mergeGeometries(geos, false) ?? geos[0];
+    geo.userData.shared = true;
+    group.add(mesh(geo, mat));
+  }
+  return { group, materials: [...byMat.keys()], height: icon.height };
+}
+
+const lightCore = shared(new THREE.SphereGeometry(0.11, 16, 12));
+const lightHalo = shared(new THREE.SphereGeometry(0.22, 16, 12));
+
+/** shared marks a geometry that many objects use, so it is never disposed. */
+export function shared<T extends THREE.BufferGeometry>(geo: T): T {
+  geo.userData.shared = true;
+  return geo;
+}
+
+function buildIcon(kind: string, color: string, theme: Theme): Icon {
   const g = new THREE.Group();
   const body = material(color);
   const trim = material(theme.trim);
@@ -201,7 +262,7 @@ export function statusLight(color: string): { group: THREE.Group; materials: THR
   core.userData.base = 1;
   const halo = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.25, depthWrite: false });
   halo.userData.base = 0.25;
-  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), core));
-  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), halo));
+  g.add(new THREE.Mesh(lightCore, core));
+  g.add(new THREE.Mesh(lightHalo, halo));
   return { group: g, materials: [core, halo] };
 }
