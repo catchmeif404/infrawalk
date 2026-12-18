@@ -12,7 +12,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { makeIcon, shared, statusLight } from './icons';
 import { renderPanel as panelHTML } from './panel';
-import { layout, type Layout, type Rect } from './layout';
+import { fitShift, fitSpan, layout, type Layout, type Rect } from './layout';
 import { DARK, initialTheme, LIGHT, saveTheme, type Theme } from './theme';
 import type { Box, Document, Edge, Info, Node, Scene } from './types';
 
@@ -235,6 +235,7 @@ function build() {
     const icon = makeIcon(n.kind, color, theme);
     const group = icon.group;
     group.position.set(p.x, p.y, p.z);
+    group.scale.setScalar(iconScale);
     const mats = [...icon.materials];
     const ringColor = n.change === 'added' ? theme.change.added : n.change === 'moved' ? theme.change.moved : systemColor(n.system);
     if (ringColor) {
@@ -412,7 +413,11 @@ function applyFocus() {
     o.label.classList.toggle('dim', !within);
   }
   const shown = edgeObjs.filter(o => !hiddenKinds.has(o.edge.kind) && edgeInView(o.edge));
-  const bundled = !sel && shown.length > EDGE_LIMIT;
+  // The whole map starts quiet: connections are bundled between the boxes
+  // whose labels show (accounts and their VPCs). Inside a box they are drawn
+  // one by one unless there are too many.
+  const overview = !st.focus;
+  const bundled = !sel && (overview || shown.length > EDGE_LIMIT);
   for (const o of edgeObjs) {
     const touches = sel ? o.edge.from === sel || o.edge.to === sel : true;
     const inView = edgeInView(o.edge);
@@ -427,7 +432,7 @@ function applyFocus() {
     setOpacity(o.mats, factor);
     for (const x of o.objs) x.visible = factor > 0;
   }
-  drawBundles(bundled ? shown.map(o => o.edge) : [], hov ? 0.35 : 1);
+  drawBundles(bundled ? shown.map(o => o.edge) : [], (hov ? 0.35 : 1) * (overview ? 0.6 : 1), overview ? OVERVIEW_DEPTH : Infinity);
   markSelection(sel);
   labelsDirty = true;
   requestRender();
@@ -444,14 +449,19 @@ function pathOf(key: string): string[] {
 // boxes (or resources) right below the deepest box both ends share. A
 // cluster's services reaching databases in the same subnet tier bundle as
 // cluster -> database; services in different VPCs bundle as VPC -> VPC.
-function ends(e: Edge): [string, string] {
+// With a depth, each end stops at that many boxes from the top: on the whole
+// map, connections inside one VPC are not drawn at all until hovered.
+function ends(e: Edge, depth = Infinity): [string, string] {
   const a = pathOf(e.from), b = pathOf(e.to);
   let i = 0;
   while (i < a.length && i < b.length && a[i] === b[i]) i++;
-  return [a[Math.min(i, a.length - 1)], b[Math.min(i, b.length - 1)]];
+  return [a[Math.min(i, a.length - 1, depth - 1)], b[Math.min(i, b.length - 1, depth - 1)]];
 }
 
-function drawBundles(edges: Edge[], fade: number) {
+// Box levels shown on the whole map: accounts and what sits right inside them.
+const OVERVIEW_DEPTH = 2;
+
+function drawBundles(edges: Edge[], fade: number, depth = Infinity) {
   bundleGroup.traverse(o => {
     const m = o as THREE.Mesh;
     m.geometry?.dispose();
@@ -461,7 +471,7 @@ function drawBundles(edges: Edge[], fade: number) {
   bundleMats = [];
   const pairs = new Map<string, { from: string; to: string; kinds: Map<string, number>; n: number }>();
   for (const e of edges) {
-    const [a, b] = ends(e);
+    const [a, b] = ends(e, depth);
     if (a === b) continue;
     const k = `${a}\u0000${b}`;
     const p = pairs.get(k) ?? { from: a, to: b, kinds: new Map(), n: 0 };
@@ -575,12 +585,18 @@ function frame(r: Rect | null): { center: THREE.Vector3; span: number } {
     mx = Math.max(mx, Math.abs(v.x)); my = Math.max(my, Math.abs(v.y));
   }
   const rect = stage.getBoundingClientRect();
-  const aspect = rect.width / Math.max(1, rect.height);
-  return { center, span: Math.max(my, mx / aspect) * 1.08 };
+  const span = fitSpan(mx, my, rect.width, rect.height);
+  // Screen right is along (1, 0, -1): shift the view so labels have room.
+  const right = new THREE.Vector3(1, 0, -1).normalize();
+  center.addScaledVector(right, fitShift(span, rect.height));
+  return { center, span };
 }
 
 let baseSpan = 20;
+// Set when the person drags or zooms; a resized window then keeps their view.
+let userMoved = false;
 function fly(boxId: string, instant = false) {
+  userMoved = false;
   const whole = frame(null);
   baseSpan = whole.span;
   resize();
@@ -589,7 +605,8 @@ function fly(boxId: string, instant = false) {
 
 // flyToSelection frames a selected resource with everything it connects to,
 // wherever those sit, so its connections are on screen at once.
-function flyToSelection(key: string) {
+function flyToSelection(key: string, instant = false) {
+  userMoved = false;
   const pts: THREE.Vector3[] = [];
   const add = (k: string) => {
     const p = lay.points.get(k);
@@ -609,7 +626,7 @@ function flyToSelection(key: string) {
   for (const p of pts) { x0 = Math.min(x0, p.x); z0 = Math.min(z0, p.z); x1 = Math.max(x1, p.x); z1 = Math.max(z1, p.z); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
   const target = frame({ x0: x0 - PAD, z0: z0 - PAD, x1: x1 + PAD, z1: z1 + PAD, y: y0, floor: y1 });
   target.span = Math.max(target.span, 7);
-  flyTo(target);
+  flyTo(target, instant);
 }
 
 function flyTo(target: { center: THREE.Vector3; span: number }, instant = false) {
@@ -640,7 +657,17 @@ function resize() {
   camera.left = -baseSpan * aspect; camera.right = baseSpan * aspect; camera.top = baseSpan; camera.bottom = -baseSpan;
   camera.updateProjectionMatrix();
 }
-new ResizeObserver(resize).observe(stage);
+// A resized window fits the map again, unless the person moved the camera.
+controls.addEventListener('start', () => { userMoved = true; });
+let lastSize = '';
+new ResizeObserver(() => {
+  const size = `${stage.clientWidth}x${stage.clientHeight}`;
+  if (size === lastSize) return;
+  const first = lastSize === '';
+  lastSize = size;
+  if (first || !st.doc || userMoved) { resize(); return; }
+  if (nodeObjs.has(st.selected)) { fly(st.focus, true); flyToSelection(st.selected, true); } else fly(st.focus, true);
+}).observe(stage);
 
 // ── label declutter ─────────────────────────────────────────────────────────
 // Labels that would cover each other are not all shown: the more important one
@@ -705,6 +732,20 @@ function setHovered(key: string) {
   labelsDirty = true;
 }
 
+// Icons grow when the camera is far out (the whole map) so kinds stay
+// recognisable, and return to their size once you walk into a box. Steps of
+// 0.05 keep shadow redraws rare.
+const ICON_FAR = 1.35;
+let iconScale = 1;
+function scaleIcons() {
+  const z = camera.zoom;
+  const want = Math.round(Math.min(ICON_FAR, Math.max(1, ICON_FAR - (z - 1) * (ICON_FAR - 1))) * 20) / 20;
+  if (want === iconScale) return;
+  iconScale = want;
+  for (const o of nodeObjs.values()) o.group.scale.setScalar(want);
+  renderer.shadowMap.needsUpdate = true;
+}
+
 // The scene is drawn only when something changed (camera, focus, opacity,
 // size): an idle map costs nothing, which matters on big maps and laptops.
 let needsRender = true;
@@ -713,7 +754,7 @@ function requestRender() { needsRender = true; }
 renderer.setAnimationLoop(() => {
   controls.update();
   const view = `${camera.position.toArray().map(v => v.toFixed(3))}|${camera.zoom.toFixed(4)}|${stage.clientWidth}x${stage.clientHeight}`;
-  if (view !== lastView) { lastView = view; labelsDirty = true; needsRender = true; }
+  if (view !== lastView) { lastView = view; labelsDirty = true; needsRender = true; scaleIcons(); }
   if (needsRender) {
     needsRender = false;
     renderer.render(world3, camera);
@@ -859,14 +900,22 @@ search.addEventListener('input', () => {
   results.innerHTML = hits.map(h => `<li data-go="${esc(h.key)}">${esc(h.title)}<small>${esc(t().kind[h.kind] ?? h.kind)}</small></li>`).join('');
   results.hidden = hits.length === 0;
 });
+// clearSearch empties the search box; the picked result stays selected.
+function clearSearch() {
+  search.value = '';
+  st.query = '';
+  results.hidden = true;
+  search.blur();
+}
+
 results.addEventListener('click', ev => {
   const key = (ev.target as HTMLElement).closest<HTMLElement>('[data-go]')?.dataset.go;
   if (!key) return;
-  results.hidden = true;
+  clearSearch();
   if (nodeByKey(key)) select(key); else goTo(key, key);
 });
 search.addEventListener('keydown', ev => {
-  if (ev.key === 'Escape') { search.value = ''; st.query = ''; results.hidden = true; applyFocus(); search.blur(); }
+  if (ev.key === 'Escape') { clearSearch(); applyFocus(); }
   if (ev.key === 'Enter') (results.querySelector('li') as HTMLElement | null)?.click();
 });
 
@@ -909,6 +958,7 @@ function renderErrors() {
 document.addEventListener('keydown', ev => {
   if (ev.target === search) return;
   if (ev.key === '/') { ev.preventDefault(); search.focus(); }
+  else if (ev.key === 'Escape' && st.query) { ev.preventDefault(); clearSearch(); applyFocus(); }
   else if (ev.key === 'Escape' || ev.key === 'Backspace') { ev.preventDefault(); up(); }
   else if (ev.key === 't' || ev.key === 'T') {
     const names = [CURRENT, ...(st.doc?.targets.map(s => s.name) ?? [])];
