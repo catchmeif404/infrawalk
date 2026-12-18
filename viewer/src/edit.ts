@@ -9,7 +9,8 @@ const HEADER_TOKEN = 'X-Infrawalk-Token';
 const API_EDIT = './api/edit';
 
 /** The edits the server knows (internal/edit.OpKind, plus undo). */
-export type OpKind = 'title' | 'system' | 'place' | 'unplace' | 'note' | 'remove_note' | 'connect' | 'remove_connection' | 'move' | 'undo';
+export type OpKind = 'title' | 'system' | 'place' | 'unplace' | 'note' | 'remove_note' | 'connect' | 'remove_connection' | 'move'
+  | 'new_target' | 'plan_remove' | 'plan_add' | 'plan_undo' | 'undo';
 
 /** One edit; which fields count depends on op (see internal/edit.Op). */
 export interface EditOp {

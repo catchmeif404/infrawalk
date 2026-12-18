@@ -530,7 +530,7 @@ function markSelection(sel: string) {
   const tr = t();
   // In edit mode a + above the selected resource starts a new connection.
   const obj = nodeObjs.get(sel);
-  if (ed.on && st.sceneName === CURRENT && obj) {
+  if (ed.on && obj) {
     const handle = document.createElement('button');
     handle.type = 'button';
     handle.className = 'connect-handle';
@@ -892,10 +892,13 @@ function renderScenes() {
   const doc = st.doc!;
   const tr = t();
   const list = [{ name: CURRENT, title: tr.current }, ...doc.targets.map(s => ({ name: s.name, title: `${tr.target}: ${s.title || s.name}` }))];
-  $('scenes').innerHTML = list.map(s => `<button data-scene="${esc(s.name)}" aria-pressed="${s.name === st.sceneName}">${esc(s.title)}</button>`).join('');
+  const add = ed.on ? `<button class="newplan" data-newplan>${esc(tr.newPlan)}</button>` : '';
+  $('scenes').innerHTML = list.map(s => `<button data-scene="${esc(s.name)}" aria-pressed="${s.name === st.sceneName}">${esc(s.title)}</button>`).join('') + add;
 }
 $('scenes').addEventListener('click', ev => {
-  const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-scene]');
+  const el = ev.target as HTMLElement;
+  if (el.closest('[data-newplan]')) { openNewPlan(el.getBoundingClientRect()); return; }
+  const b = el.closest<HTMLElement>('[data-scene]');
   if (b) setScene(b.dataset.scene ?? CURRENT);
 });
 
@@ -1071,6 +1074,7 @@ function toggleEdit() {
   ed.on = !ed.on;
   if (!ed.on) { cancelDrag(); cancelConnect(); closePicker(); }
   renderEditBar();
+  if (st.doc) renderScenes();
   applyFocus();
   renderPanel();
 }
@@ -1142,6 +1146,9 @@ async function edit(op: EditOp) {
   renderEditBar();
   toast(op.op === 'undo' ? tr.undone : tr.saved(reply.file), false, reply.undo > 0);
   await load(false);
+  // A new plan opens right away.
+  const plan = op.op === 'new_target' ? /^created target (\S+) in /.exec(reply.message)?.[1] : undefined;
+  if (plan && st.doc?.targets.some(s => s.name === plan)) setScene(plan);
   syncHash();
 }
 
@@ -1161,8 +1168,19 @@ $('panel').addEventListener('change', ev => {
 
 $('panel').addEventListener('click', ev => {
   const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-edit]');
+  if (!el || !ed.on || el.tagName !== 'BUTTON') return;
+  const plan = st.sceneName !== CURRENT ? st.sceneName : '';
+  if (plan && el.dataset.edit === 'plan_undo') { void edit({ op: 'plan_undo', target: plan, key: el.dataset.key ?? '' }); return; }
+  if (plan && el.dataset.edit === 'plan_add') {
+    const form = el.closest<HTMLElement>('.addform');
+    const title = form?.querySelector<HTMLInputElement>('.add-title')?.value.trim() ?? '';
+    const kind = form?.querySelector<HTMLSelectElement>('.add-kind')?.value ?? '';
+    if (title && kind) void edit({ op: 'plan_add', target: plan, kind, title, in: form?.dataset.in ?? '' });
+    return;
+  }
   const key = st.selected;
-  if (!el || !ed.on || !key || el.tagName !== 'BUTTON') return;
+  if (!key) return;
+  if (plan && el.dataset.edit === 'plan_remove') { void edit({ op: 'plan_remove', target: plan, key }); return; }
   switch (el.dataset.edit) {
     case 'unplace': void edit({ op: 'unplace', key }); break;
     case 'remove_note': void edit({ op: 'remove_note', name: el.dataset.name ?? '' }); break;
@@ -1220,7 +1238,7 @@ function cancelDrag() {
 // Listen on the window in the capture phase, before OrbitControls sees the
 // press and starts turning the camera.
 window.addEventListener('pointerdown', ev => {
-  if (ev.target !== renderer.domElement || !ed.on || st.sceneName !== CURRENT || ev.button !== 0) return;
+  if (ev.target !== renderer.domElement || !ed.on || ev.button !== 0) return;
   const hit = pick(ev);
   const o = hit.node ? nodeObjs.get(hit.node) : undefined;
   if (!o) return;
@@ -1260,7 +1278,8 @@ window.addEventListener('pointerup', () => {
   cancelDrag();
   // A click right after a drag must not also select or walk into a box.
   downAt = null;
-  if (drop) void edit({ op: 'place', key, in: drop });
+  if (drop && st.sceneName === CURRENT) void edit({ op: 'place', key, in: drop });
+  else if (drop) void edit({ op: 'move', target: st.sceneName, key, in: drop });
 }, true);
 
 // ── draw a connection ───────────────────────────────────────────────────────
@@ -1361,9 +1380,38 @@ $('connectpick').addEventListener('click', ev => {
   const { from, to } = picking;
   const note = $('connectpick').querySelector<HTMLInputElement>('.cp-note')?.value.trim() ?? '';
   closePicker();
-  if (kind) void edit({ op: 'connect', key: from, to, kind, note });
+  if (kind) void edit({ op: 'connect', key: from, to, kind, note, target: st.sceneName !== CURRENT ? st.sceneName : '' });
 });
 
 $('connectpick').addEventListener('keydown', ev => {
   if (ev.key === 'Escape') { ev.stopPropagation(); closePicker(); }
+});
+
+// ── new plan ────────────────────────────────────────────────────────────────
+function openNewPlan(at: DOMRect) {
+  const tr = t();
+  closePicker();
+  const el = $('connectpick');
+  el.innerHTML = `<p class="cp-title">${esc(tr.newPlanTitle)}</p><input class="cp-note np-title" maxlength="120">` +
+    `<div class="cp-row"><button type="button" class="btn primary" data-np="create">${esc(tr.create)}</button>` +
+    `<button type="button" class="cp-cancel" data-np="">${esc(tr.cancel)}</button></div>`;
+  el.hidden = false;
+  el.style.left = `${Math.max(8, Math.min(at.left, innerWidth - el.offsetWidth - 8))}px`;
+  el.style.top = `${at.bottom + 8}px`;
+  el.querySelector<HTMLInputElement>('.np-title')?.focus();
+}
+
+function createPlan() {
+  const title = $('connectpick').querySelector<HTMLInputElement>('.np-title')?.value.trim() ?? '';
+  closePicker();
+  if (title) void edit({ op: 'new_target', title });
+}
+
+$('connectpick').addEventListener('click', ev => {
+  const np = (ev.target as HTMLElement).closest<HTMLElement>('[data-np]');
+  if (!np) return;
+  if (np.dataset.np === 'create') createPlan(); else closePicker();
+});
+$('connectpick').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter' && (ev.target as HTMLElement).classList.contains('np-title')) { ev.preventDefault(); createPlan(); }
 });
