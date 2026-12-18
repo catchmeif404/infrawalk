@@ -16,6 +16,9 @@ First version.
   place them, and a parent written by hand wins over the synced one.
 - Connections from AWS configuration: Lambda (VPC placement, triggers), API Gateway integrations, CloudFront origins,
   and ECS/Lambda environment variables whose values name a known resource (evidence is the variable name only).
+- First real AWS account run (about 200 resources, about 10 s): EC2 instances (new kind `instance`) and
+  ElastiCache Serverless are read in depth, so they sit in their VPC, link by security group and match environment
+  values; Route 53 records are titled by name; clearer warnings; Elastic Beanstalk templates are left out.
 - Viewer on big maps: icons are shared templates with merged parts, shadows are drawn once per build, the scene is
   drawn only when something changes, and above 150 connections lines are bundled per box with a count (a hovered or
   selected resource still shows its own). On a 1,376-resource, 1,600-connection map: 40 ms → 11–17 ms per frame,

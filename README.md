@@ -10,8 +10,9 @@ without: it also maps what was clicked together in a console or deployed to a pl
 [한국어](README.ko.md)
 
 > Status: early development. Everything in this README works: the language, `validate`, `sync`, `plan`, the 3D
-> viewer and the MCP server. AWS sync has been tested with fake responses only. Railway and Cloudflare sync have
-> been tested against real accounts; Cloudflare products without token read permission are skipped with warnings.
+> viewer and the MCP server. AWS, Railway and Cloudflare sync have been tested against real accounts (AWS: one
+> account with about 200 resources, read with a ReadOnlyAccess profile, in about 10 seconds). Parts a token or role
+> cannot read are skipped with warnings and shown on the map.
 
 ## Why
 
@@ -127,8 +128,8 @@ infrawalk sync --env-credentials   # in CI, with GitHub Actions OIDC
 ```
 
 sync reads VPCs, subnets (public or private from their route tables), NAT gateways, security groups, ECS
-clusters and services, load balancers and their rules, RDS, ElastiCache, S3, Route 53, Lambda, API Gateway,
-CloudFront and the IAM roles services use. It infers connections from what AWS configuration states:
+clusters and services, EC2 instances, load balancers and their rules, RDS, ElastiCache (including Serverless), S3,
+Route 53, Lambda, API Gateway, CloudFront and the IAM roles services use. It infers connections from what AWS configuration states:
 security group references, NAT IPs, load balancer rules, DNS records, Lambda triggers, API Gateway
 integrations, CloudFront origins, and **environment variables** of ECS tasks and Lambda functions whose value is a
 known queue URL, table, bucket, endpoint or ARN (the variable name is the evidence; values are never written). Secrets are recorded by name only.
