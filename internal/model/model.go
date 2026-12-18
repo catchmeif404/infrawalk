@@ -96,6 +96,17 @@ type Model struct {
 	Systems []System
 	Notes   []Note
 	Targets []Target
+	// Gaps are sources that could not read everything at the last sync.
+	Gaps []Gap
+}
+
+// Gap is what one source skipped at the last sync, and the account it read.
+type Gap struct {
+	Source, Type string
+	// Account is the account node, when it is on the map.
+	Account    NodeKey
+	HasAccount bool
+	Skipped    []string
 }
 
 // Counts summarizes a model for CLI output.

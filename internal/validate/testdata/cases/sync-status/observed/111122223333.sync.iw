@@ -1,0 +1,5 @@
+sync_status "prod" {
+  type    = "aws"
+  account = "111122223333"
+  skipped = ["ap-northeast-2 RDS instances: AccessDenied (not authorized)"]
+}

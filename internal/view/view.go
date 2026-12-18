@@ -173,6 +173,17 @@ type Document struct {
 	Systems  []System `json:"systems"`
 	Errors   []string `json:"errors"`
 	Warnings int      `json:"warnings"`
+	// Gaps are sources that could not read everything at the last sync:
+	// the map is missing what they skipped.
+	Gaps []Gap `json:"gaps"`
+}
+
+// Gap is one source's skipped parts. Account is the account box, if any.
+type Gap struct {
+	Source  string   `json:"source"`
+	Type    string   `json:"type"`
+	Account string   `json:"account,omitempty"`
+	Skipped []string `json:"skipped"`
 }
 
 // containerKinds are resources drawn as boxes rather than shapes.
@@ -196,7 +207,14 @@ const CurrentSceneName = "current"
 
 // Build makes the document for m.
 func Build(title string, m model.Model) Document {
-	doc := Document{Title: title, Errors: []string{}, Targets: []Scene{}}
+	doc := Document{Title: title, Errors: []string{}, Targets: []Scene{}, Gaps: []Gap{}}
+	for _, g := range m.Gaps {
+		gap := Gap{Source: g.Source, Type: g.Type, Skipped: g.Skipped}
+		if g.HasAccount {
+			gap.Account = string(g.Account)
+		}
+		doc.Gaps = append(doc.Gaps, gap)
+	}
 	for _, s := range m.Systems {
 		doc.Systems = append(doc.Systems, System{Name: s.Name, Title: s.Title, Color: s.Color})
 	}

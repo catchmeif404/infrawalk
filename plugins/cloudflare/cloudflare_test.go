@@ -187,10 +187,15 @@ function "api" {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, log.String())
 	}
-	if len(v.Diags) > 0 {
+	// The fake denies one product: the map validates, with one warning that
+	// the sync was incomplete, and the gap is on the model for the viewer.
+	if len(v.Diags) != 1 || v.Diags[0].Summary != "Incomplete sync" {
 		var buf bytes.Buffer
 		_ = validate.WriteText(&buf, v, 100, false)
-		t.Fatalf("map has diagnostics:\n%s", buf.String())
+		t.Fatalf("want only the incomplete-sync warning:\n%s", buf.String())
+	}
+	if len(v.Model.Gaps) != 1 || !v.Model.Gaps[0].HasAccount || !strings.Contains(strings.Join(v.Model.Gaps[0].Skipped, ";"), "Queues") {
+		t.Errorf("gaps %+v", v.Model.Gaps)
 	}
 	if c := v.Model.Count(); c.Merged != 1 || c.Edges < 5 {
 		t.Errorf("counts %+v", c)

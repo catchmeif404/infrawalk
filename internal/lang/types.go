@@ -108,6 +108,18 @@ type Config struct {
 	Items       []Item
 	Targets     []Target
 	Sources     []Source
+	// SyncStatuses say which sources could not read everything at the last sync.
+	SyncStatuses []SyncStatus
 	// Files maps file name to its parsed file, for printing source snippets.
 	Files map[string]*hcl.File
+}
+
+// SyncStatus is a sync_status block: the parts one source could not read.
+type SyncStatus struct {
+	// Source is the source block name, Type its type (aws, cloudflare, ...).
+	Source, Type string
+	// Account is the ID (observed label) of the account the source read.
+	Account   string
+	Skipped   []string
+	DeclRange hcl.Range
 }

@@ -79,7 +79,22 @@ const (
 	BlockSource    = "source"
 	BlockInfrawalk = "infrawalk"
 	BlockMove      = "move"
+	// BlockSyncStatus is written by sync, in observed files only, when a
+	// source could not read everything: what it skipped and why.
+	BlockSyncStatus = "sync_status"
 )
+
+// Attributes of a sync_status block.
+const (
+	AttrSkipped    = "skipped"
+	AttrSourceType = "type"
+)
+
+var syncStatusAttrs = []AttrSpec{
+	{Name: AttrSourceType, Type: TypeString, Required: true},
+	{Name: AttrAccount, Type: TypeString},
+	{Name: AttrSkipped, Type: TypeStringList},
+}
 
 // Category tells how an item takes part in the model.
 type Category int

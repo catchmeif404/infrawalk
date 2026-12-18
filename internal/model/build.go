@@ -68,6 +68,14 @@ func Build(cfg *lang.Config) (Model, hcl.Diagnostics) {
 	m.Edges = append(m.Edges, hostLinks(m.Nodes, m.Edges)...)
 	m.Notes = b.notes(cfg)
 	m.Targets = b.targets(cfg)
+	for _, st := range cfg.SyncStatuses {
+		if len(st.Skipped) == 0 {
+			continue
+		}
+		g := Gap{Source: st.Source, Type: st.Type, Skipped: st.Skipped}
+		g.Account, g.HasAccount = b.sc.byID[st.Account]
+		m.Gaps = append(m.Gaps, g)
+	}
 	return m, b.diags
 }
 

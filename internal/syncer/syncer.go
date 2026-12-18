@@ -115,7 +115,7 @@ func collectAWS(ctx context.Context, s lang.Source, f Options, log io.Writer) ([
 		fmt.Fprintf(log, "  warning: could not read %s\n", w)
 	}
 	fmt.Fprintf(log, "  account %s: %d files\n", res.Account, len(res.Files))
-	return res.Files, nil
+	return withStatus(res.Files, s, "", res.Account, res.Warnings), nil
 }
 
 // collectPlugin runs infrawalk-plugin-<type>. The token stays in the
@@ -134,5 +134,35 @@ func collectPlugin(ctx context.Context, s lang.Source, log io.Writer) ([]observe
 		fmt.Fprintf(log, "  warning: %s\n", w)
 	}
 	fmt.Fprintf(log, "  account %s: %d files\n", res.Account, len(res.Files))
-	return res.Files, nil
+	return withStatus(res.Files, s, s.Type, res.Account, res.Warnings), nil
+}
+
+// StatusScope names the observed file that records what a sync skipped:
+// <account>.sync.iw for AWS, <type>.<account>.sync.iw for a plugin. A sync
+// that reads everything writes none, so the stale file is removed with the
+// account's other old files.
+const StatusScope = "sync"
+
+// withStatus adds a sync_status file when the source skipped parts, so the
+// map (validate, the viewer, MCP) shows that it is incomplete instead of the
+// gap living only in this run's log.
+func withStatus(files []observed.File, s lang.Source, provider, account string, warnings []string) []observed.File {
+	if len(warnings) == 0 {
+		return files
+	}
+	accountID := account
+	for _, f := range files {
+		for _, b := range f.Blocks {
+			if b.Kind == lang.KindAccount {
+				accountID = b.Label
+			}
+		}
+	}
+	var attrs []observed.Attr
+	attrs = observed.Str(attrs, lang.AttrSourceType, s.Type)
+	attrs = observed.Str(attrs, lang.AttrAccount, accountID)
+	attrs = observed.List(attrs, lang.AttrSkipped, warnings)
+	status := observed.File{Provider: provider, Account: account, Scope: StatusScope,
+		Blocks: []observed.Block{{Kind: lang.Kind(lang.BlockSyncStatus), Label: s.Name, Attrs: attrs}}}
+	return append(files, status)
 }
