@@ -15,6 +15,12 @@
         <input id="search" type="search" autocomplete="off" spellcheck="false" />
         <ul id="results" hidden></ul>
       </div>
+      <span id="editinfo" hidden></span>
+      <div class="changed">
+        <button id="changed" type="button" hidden></button>
+        <div id="changedlist" hidden></div>
+      </div>
+      <button id="editbtn" type="button" aria-pressed="false" hidden></button>
       <button id="theme" type="button"></button>
       <button id="lang" type="button"></button>
     </header>
@@ -26,6 +32,7 @@
       </div>
       <aside id="panel" aria-live="polite"></aside>
     </main>
+    <div id="toast" role="status" hidden></div>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

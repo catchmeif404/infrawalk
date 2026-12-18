@@ -14,6 +14,7 @@ import { makeIcon, shared, statusLight } from './icons';
 import { renderPanel as panelHTML } from './panel';
 import { fitShift, fitSpan, layout, type Layout, type Rect } from './layout';
 import { DARK, initialTheme, LIGHT, saveTheme, type Theme } from './theme';
+import { eventsURL, readHeaders, renamedKey, send, takeToken, typing, type EditOp, type EditReply } from './edit';
 import type { Box, Document, Edge, Info, Node, Scene } from './types';
 
 // ── constants ───────────────────────────────────────────────────────────────
@@ -35,6 +36,10 @@ interface State {
   query: string;
 }
 const st: State = { doc: null, sceneName: CURRENT, focus: '', selected: '', query: '' };
+// Edit mode (serve --edit): on or off, and what the last edit left.
+const ed = { on: false, version: '', changed: [] as string[], undo: 0 };
+// The token arrives in the address; take it out before the address is read.
+takeToken();
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -820,6 +825,9 @@ function renderPanel() {
     edgeColor: kind => theme.edge[kind] ?? theme.edge.other,
     nodeColor: kind => theme.node[kind] ?? '#94a3b8',
     edgeInView, ancestors, inside, boxKindLabel,
+    editable: !!st.doc.editable,
+    editing: ed.on && st.sceneName === CURRENT,
+    editingTarget: ed.on && st.sceneName !== CURRENT,
   });
 }
 
@@ -935,6 +943,7 @@ function renderChrome() {
   search.placeholder = tr.search;
   search.title = tr.searchHint;
   $('hint').textContent = tr.keys;
+  renderEditBar();
   renderCrumbs();
   if (st.doc) { renderScenes(); renderErrors(); }
 }
@@ -956,7 +965,14 @@ function renderErrors() {
 }
 
 document.addEventListener('keydown', ev => {
-  if (ev.target === search) return;
+  if (ev.target === search || typing(ev.target)) return;
+  if ((ev.metaKey || ev.ctrlKey) && (ev.key === 'z' || ev.key === 'Z') && !ev.shiftKey) {
+    if (ed.on) { ev.preventDefault(); void edit({ op: 'undo' }); }
+    return;
+  }
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if ((ev.key === 'e' || ev.key === 'E') && st.doc?.editable) { toggleEdit(); return; }
+  if (ev.key === 'Escape' && dragging) { cancelDrag(); return; }
   if (ev.key === '/') { ev.preventDefault(); search.focus(); }
   else if (ev.key === 'Escape' && st.query) { ev.preventDefault(); clearSearch(); applyFocus(); }
   else if (ev.key === 'Escape' || ev.key === 'Backspace') { ev.preventDefault(); up(); }
@@ -985,6 +1001,8 @@ function readHash() {
 
 // A pasted link or the back button changes only the hash.
 window.addEventListener('hashchange', () => {
+  // The edit address pasted into an open tab: take the token and read again.
+  if (new URLSearchParams(location.hash.slice(1)).has('token')) { takeToken(); listen(); void load(true); return; }
   if (!st.doc) return;
   const before = st.sceneName;
   readHash();
@@ -998,8 +1016,17 @@ window.addEventListener('hashchange', () => {
 
 // ── loading ─────────────────────────────────────────────────────────────────
 async function load(first: boolean) {
-  const res = await fetch(API_SCENE, { cache: 'no-store' });
+  const res = await fetch(API_SCENE, { cache: 'no-store', headers: readHeaders() });
+  if (res.status === 403) {
+    const el = $('errors');
+    // No token, or one from an earlier run of serve --edit.
+    el.textContent = t().noToken;
+    el.hidden = false;
+    return;
+  }
   st.doc = (await res.json()) as Document;
+  ed.version = st.doc.version ?? '';
+  if (!st.doc.editable) ed.on = false;
   document.title = `${st.doc.title} · infrawalk`;
   $('title').textContent = st.doc.title;
   if (first) readHash();
@@ -1015,5 +1042,206 @@ async function load(first: boolean) {
 
 renderChrome();
 void load(true);
-const events = new EventSource(API_EVENTS);
-events.addEventListener('change', () => { void load(false); });
+// The page reloads when files change. A token taken later needs a new stream.
+let events: EventSource | null = null;
+function listen() {
+  events?.close();
+  events = new EventSource(eventsURL(API_EVENTS));
+  events.addEventListener('change', () => { void load(false); });
+}
+listen();
+
+// ── edit mode ───────────────────────────────────────────────────────────────
+function toggleEdit() {
+  ed.on = !ed.on;
+  if (!ed.on) cancelDrag();
+  renderEditBar();
+  renderPanel();
+}
+
+function renderEditBar() {
+  const tr = t();
+  const btn = $<HTMLButtonElement>('editbtn');
+  const editable = !!st.doc?.editable;
+  btn.hidden = !editable;
+  btn.textContent = ed.on ? tr.editDone : tr.edit;
+  btn.setAttribute('aria-pressed', String(ed.on));
+  document.body.classList.toggle('editing', ed.on);
+  const info = $('editinfo');
+  info.hidden = !ed.on;
+  info.textContent = tr.editing;
+  const changed = $<HTMLButtonElement>('changed');
+  changed.hidden = !editable || ed.changed.length === 0;
+  changed.textContent = tr.changedFiles(ed.changed.length);
+  const list = $('changedlist');
+  list.innerHTML = `<ul>${ed.changed.map(f => `<li><code>${esc(f)}</code></li>`).join('')}</ul><p>${esc(tr.changedHint)}</p>`;
+  if (changed.hidden) list.hidden = true;
+}
+
+$('editbtn').addEventListener('click', toggleEdit);
+$('changed').addEventListener('click', () => { $('changedlist').hidden = !$('changedlist').hidden; });
+
+let toastTimer = 0;
+function toast(text: string, bad: boolean, canUndo: boolean) {
+  const el = $('toast');
+  const tr = t();
+  el.innerHTML = `<span>${esc(text)}</span>${canUndo ? `<button type="button" data-undo>${esc(tr.undo)} <kbd>⌘Z</kbd></button>` : ''}`;
+  el.classList.toggle('bad', bad);
+  el.hidden = false;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => { el.hidden = true; }, bad ? 9000 : 5000);
+}
+$('toast').addEventListener('click', ev => {
+  if ((ev.target as HTMLElement).closest('[data-undo]')) void edit({ op: 'undo' });
+});
+
+// Edits that name a resource only sync knew give it a new key.
+const NAMING: Set<string> = new Set(['title', 'system', 'place']);
+
+let busy = false;
+async function edit(op: EditOp) {
+  if (busy || !st.doc?.editable) return;
+  busy = true;
+  const tr = t();
+  let reply: EditReply;
+  try {
+    reply = await send(op, ed.version);
+  } catch (err) {
+    busy = false;
+    toast(`${tr.notSaved}: ${String(err)}`, true, false);
+    return;
+  }
+  busy = false;
+  if (reply.version) ed.version = reply.version;
+  if (!reply.ok) {
+    if (reply.status === 409 && op.op !== 'undo') {
+      await load(false);
+      toast(tr.staleReloaded, true, false);
+    } else toast(`${tr.notSaved}: ${reply.message}`, true, false);
+    return;
+  }
+  ed.changed = reply.changed;
+  ed.undo = reply.undo;
+  if (op.key && NAMING.has(op.op) && st.selected === op.key) st.selected = renamedKey(op.key, reply.message);
+  renderEditBar();
+  toast(op.op === 'undo' ? tr.undone : tr.saved(reply.file), false, reply.undo > 0);
+  await load(false);
+  syncHash();
+}
+
+// Panel controls name their edit in data-edit.
+$('panel').addEventListener('change', ev => {
+  const el = ev.target as HTMLInputElement | HTMLSelectElement;
+  const kind = el.dataset.edit;
+  const key = st.selected;
+  if (!ed.on || !key) return;
+  if (kind === 'title') {
+    const title = el.value.trim();
+    if (title && title !== infoOf(key)?.title) void edit({ op: 'title', key, title });
+  } else if (kind === 'system') {
+    void edit({ op: 'system', key, system: el.value });
+  }
+});
+
+$('panel').addEventListener('click', ev => {
+  const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-edit]');
+  const key = st.selected;
+  if (!el || !ed.on || !key || el.tagName !== 'BUTTON') return;
+  switch (el.dataset.edit) {
+    case 'unplace': void edit({ op: 'unplace', key }); break;
+    case 'remove_note': void edit({ op: 'remove_note', name: el.dataset.name ?? '' }); break;
+    case 'note': {
+      const text = $('panel').querySelector<HTMLTextAreaElement>('.ed-note')?.value.trim() ?? '';
+      if (text) void edit({ op: 'note', key, text });
+      break;
+    }
+  }
+});
+
+$('panel').addEventListener('keydown', ev => {
+  const el = ev.target as HTMLElement;
+  if (el.classList.contains('ed-title') && ev.key === 'Escape') {
+    (el as HTMLInputElement).value = infoOf(st.selected)?.title ?? '';
+    el.blur();
+  }
+});
+
+// ── drag a resource onto a box ──────────────────────────────────────────────
+// In edit mode a resource follows the pointer when dragged; dropping it on
+// another box places it there (the server picks the attribute: vpc, cluster,
+// project …). Boxes infrawalk makes up (subnet tiers, account-wide) stand for
+// the nearest real box above them.
+interface Drag { key: string; from: THREE.Vector3; started: boolean; target: string; x: number; y: number }
+let dragging: Drag | null = null;
+const dragPlane = new THREE.Plane();
+const dragPoint = new THREE.Vector3();
+
+function realBox(id: string): string {
+  for (const a of [...ancestors(id)].reverse()) if (boxById(a)?.info) return a;
+  return '';
+}
+
+function setDropTarget(id: string) {
+  if (!dragging || dragging.target === id) return;
+  if (dragging.target) boxObjs.get(dragging.target)?.label.classList.remove('drop');
+  dragging.target = id;
+  if (id) boxObjs.get(id)?.label.classList.add('drop');
+}
+
+function cancelDrag() {
+  if (!dragging) return;
+  const o = nodeObjs.get(dragging.key);
+  if (o) o.group.position.copy(dragging.from);
+  setDropTarget('');
+  dragging = null;
+  controls.enabled = true;
+  renderer.domElement.style.cursor = '';
+  labelsDirty = true;
+  requestRender();
+}
+
+// Listen on the window in the capture phase, before OrbitControls sees the
+// press and starts turning the camera.
+window.addEventListener('pointerdown', ev => {
+  if (ev.target !== renderer.domElement || !ed.on || st.sceneName !== CURRENT || ev.button !== 0) return;
+  const hit = pick(ev);
+  const o = hit.node ? nodeObjs.get(hit.node) : undefined;
+  if (!o) return;
+  dragging = { key: hit.node!, from: o.group.position.clone(), started: false, target: '', x: ev.clientX, y: ev.clientY };
+  controls.enabled = false;
+}, true);
+
+window.addEventListener('pointermove', ev => {
+  if (!dragging) return;
+  if (!dragging.started && Math.hypot(ev.clientX - dragging.x, ev.clientY - dragging.y) < 6) return;
+  dragging.started = true;
+  renderer.domElement.style.cursor = 'grabbing';
+  const o = nodeObjs.get(dragging.key);
+  const r = renderer.domElement.getBoundingClientRect();
+  pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(pointer, camera);
+  dragPlane.set(new THREE.Vector3(0, 1, 0), -dragging.from.y);
+  if (o && ray.ray.intersectPlane(dragPlane, dragPoint)) o.group.position.set(dragPoint.x, dragging.from.y + 0.6, dragPoint.z);
+  // The box under the pointer, ignoring the dragged resource itself.
+  let deepest = '', depth = -1;
+  for (const h of ray.intersectObjects(pickables, false)) {
+    const box = h.object.userData.box as string | undefined;
+    if (box && (lay.depth.get(box) ?? 0) > depth) { deepest = box; depth = lay.depth.get(box) ?? 0; }
+  }
+  const node = nodeByKey(dragging.key);
+  const target = deepest ? realBox(deepest) : '';
+  setDropTarget(target && node && target !== realBox(node.box) ? target : '');
+  labelsDirty = true;
+  requestRender();
+});
+
+window.addEventListener('pointerup', () => {
+  if (!dragging) return;
+  const { key, started, target } = dragging;
+  const drop = started ? target : '';
+  if (!started) { cancelDrag(); return; }
+  cancelDrag();
+  // A click right after a drag must not also select or walk into a box.
+  downAt = null;
+  if (drop) void edit({ op: 'place', key, in: drop });
+}, true);
