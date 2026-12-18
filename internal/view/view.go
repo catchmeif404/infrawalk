@@ -186,10 +186,13 @@ type Document struct {
 	Current Scene   `json:"current"`
 	Targets []Scene `json:"targets"`
 	// Spaces are the work spaces in spaces/ (docs/SPACES.md).
-	Spaces   []Scene  `json:"spaces"`
-	Systems  []System `json:"systems"`
-	Errors   []string `json:"errors"`
-	Warnings int      `json:"warnings"`
+	Spaces []Scene `json:"spaces"`
+	// Placement lists, for each box kind, the resource kinds that can be put
+	// in it; "" holds the kinds that need no box. The editor offers only these.
+	Placement map[string][]string `json:"placement"`
+	Systems   []System            `json:"systems"`
+	Errors    []string            `json:"errors"`
+	Warnings  int                 `json:"warnings"`
 	// Gaps are sources that could not read everything at the last sync:
 	// the map is missing what they skipped.
 	Gaps []Gap `json:"gaps"`
@@ -224,7 +227,7 @@ const CurrentSceneName = "current"
 
 // Build makes the document for m.
 func Build(title string, m model.Model) Document {
-	doc := Document{Title: title, Errors: []string{}, Targets: []Scene{}, Spaces: []Scene{}, Gaps: []Gap{}}
+	doc := Document{Title: title, Errors: []string{}, Targets: []Scene{}, Spaces: []Scene{}, Gaps: []Gap{}, Placement: Placement()}
 	for _, g := range m.Gaps {
 		gap := Gap{Source: g.Source, Type: g.Type, Skipped: g.Skipped}
 		if g.HasAccount {
@@ -658,4 +661,22 @@ func originName(o model.Origin) string {
 		return "named"
 	}
 	return "written"
+}
+
+// Placement maps each box kind to the resource kinds that can sit in it, from
+// the schema; "" lists the kinds that may stand without a box.
+func Placement() map[string][]string {
+	out := map[string][]string{}
+	for _, s := range lang.Specs {
+		if s.Category != lang.CategoryResource {
+			continue
+		}
+		for _, k := range s.ParentKinds() {
+			out[string(k)] = append(out[string(k)], string(s.Kind))
+		}
+		if !s.ParentRequired {
+			out[""] = append(out[""], string(s.Kind))
+		}
+	}
+	return out
 }

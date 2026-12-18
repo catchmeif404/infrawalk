@@ -164,6 +164,13 @@ func addResource(dir string, m model.Model, op Op) (Result, Upsert, error) {
 		}
 	}
 	set := map[string]string{lang.AttrTitle: Quote(title)}
+	if spec, _ := lang.SpecFor(kind); op.In == "" && spec.ParentRequired {
+		var kinds []string
+		for _, k := range spec.ParentKinds() {
+			kinds = append(kinds, string(k))
+		}
+		return Result{}, Upsert{}, fmt.Errorf("a %s needs a box to sit in (%s): pick that box and add it there", kind, strings.Join(kinds, ", "))
+	}
 	if op.In != "" {
 		attr, expr, err := placement(m.Nodes, kind, op.In)
 		if err != nil {
