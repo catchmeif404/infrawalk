@@ -16,6 +16,8 @@ First version.
   place them, and a parent written by hand wins over the synced one.
 - Connections from AWS configuration: Lambda (VPC placement, triggers), API Gateway integrations, CloudFront origins,
   and ECS/Lambda environment variables whose values name a known resource (evidence is the variable name only).
+- Viewer: selecting a resource frames it with all its connections, fades everything else and tags each line with
+  its kind.
 - First real AWS account run (about 200 resources, about 10 s): EC2 instances (new kind `instance`) and
   ElastiCache Serverless are read in depth, so they sit in their VPC, link by security group and match environment
   values; Route 53 records are titled by name; clearer warnings; Elastic Beanstalk templates are left out.

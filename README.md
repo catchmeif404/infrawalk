@@ -200,6 +200,8 @@ infrawalk serve examples/demo   # http://127.0.0.1:4310
 - Click a box to walk into it, a resource to see its panel: details, security group rules, role and secret
   names, notes, and every connection with the reason sync inferred it. Its connections light up; click one to
   follow it.
+- Clicking a resource flies the camera to it and everything it connects to, wherever those sit, fades the rest,
+  and tags each of its lines with the connection kind; Esc goes back.
 - The panel summarises what a box holds and lists its connections by kind (HTTP, SQL, queue, DNS, ...): open a kind
   to list them, untick it to hide them on the map. Hovering a resource lights up its connections; a resource's
   routes and URLs are links.
