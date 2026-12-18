@@ -106,6 +106,7 @@ type Overview struct {
 	Accounts   []string       `json:"accounts"`
 	VPCs       []string       `json:"vpcs"`
 	Unnamed    int            `json:"unnamed" jsonschema:"synced resources with no hand-written name"`
+	Gaps       []string       `json:"incomplete_sources" jsonschema:"sources that could not read everything at the last sync, with what they skipped: the map is missing those parts"`
 	ListedOnly int            `json:"listed_only" jsonschema:"resources sync only listed that nobody has named, placed or connected yet (list_resources listed_only, prompt complete_map)"`
 	Systems    []string       `json:"systems"`
 	Targets    []string       `json:"targets"`
@@ -158,6 +159,10 @@ func (h *handlers) overview(_ context.Context, _ *mcp.CallToolRequest, _ empty) 
 	}
 	for _, s := range doc.Systems {
 		o.Systems = append(o.Systems, s.Name)
+	}
+	o.Gaps = []string{}
+	for _, g := range doc.Gaps {
+		o.Gaps = append(o.Gaps, fmt.Sprintf("source %s %q skipped: %s", g.Type, g.Source, strings.Join(g.Skipped, "; ")))
 	}
 	for _, t := range doc.Targets {
 		o.Targets = append(o.Targets, fmt.Sprintf("%s: %s", t.Name, t.Title))
