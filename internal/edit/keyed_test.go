@@ -208,3 +208,56 @@ func TestPlans(t *testing.T) {
 		t.Error("undoing a change the plan does not make was accepted")
 	}
 }
+
+// An edit lines up only the block it changes; the rest of the file keeps its
+// bytes, so git diff shows the edit and nothing else.
+func TestEditKeepsOtherBlocksAsWritten(t *testing.T) {
+	dir := demoCopy(t)
+	store := filepath.Join(dir, "store.iw")
+	before := read(t, store)
+	mustOp(t, dir, Op{Op: OpTitle, Key: "service.api", Title: "Store API v2"})
+	after := read(t, store)
+	apiBefore, apiAfter := block(t, store, `service "api"`), ""
+	_ = apiBefore
+	apiAfter = block(t, store, `service "api"`)
+	if !strings.Contains(apiAfter, `title  = "Store API v2"`) {
+		t.Errorf("edited block not lined up:\n%s", apiAfter)
+	}
+	// Everything outside the service "api" block is unchanged.
+	cut := func(text string) string {
+		i := strings.Index(text, `service "api"`)
+		j := strings.Index(text[i:], "\n}") + i + 2
+		return text[:i] + text[j:]
+	}
+	if cut(before) != cut(after) {
+		t.Errorf("an edit changed other blocks in store.iw")
+	}
+
+	// A move added inside a target is indented with the target.
+	targets := filepath.Join(dir, "targets.iw")
+	mustOp(t, dir, Op{Op: OpMove, Target: "split-batch", Key: "service.web", In: "cluster.batch"})
+	if b := block(t, targets, `target "split-batch"`); !strings.Contains(b, "\n  move {\n    resource = service.web\n    to       = cluster.batch\n  }") {
+		t.Errorf("move inside the target is not indented:\n%s", b)
+	}
+}
+
+// Adding a block to a file and removing it again gives back the same bytes.
+func TestAddThenRemoveRestoresFile(t *testing.T) {
+	dir := demoCopy(t)
+	store := filepath.Join(dir, "store.iw")
+	before := read(t, store)
+	if _, err := Apply(dir, Upsert{BlockType: "note", Labels: []string{"tmp"}, File: "store.iw",
+		Set: map[string]string{"on": "service.api", "text": `"temporary"`}}); err != nil {
+		t.Fatal(err)
+	}
+	added := read(t, store)
+	if !strings.HasPrefix(added, strings.TrimRight(before, "\n")) || !strings.Contains(added, `note "tmp"`) {
+		t.Fatalf("adding a note changed what was there:\n%s", added)
+	}
+	if _, err := Remove(dir, "note", []string{"tmp"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if after := read(t, store); after != before {
+		t.Errorf("add then remove did not restore store.iw:\n--- before\n%s\n--- after\n%s", before, after)
+	}
+}
