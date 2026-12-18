@@ -5,6 +5,7 @@
 // not drawn, and every name is a link (data-go) back into the map.
 
 import { consoleURL } from './console';
+import { handEdgeName } from './edit';
 import { t } from './i18n';
 import type { Box, Detail, Document, Edge, Gap, Info, Node, Rule, Scene } from './types';
 
@@ -286,8 +287,10 @@ function connectionRows(ctx: PanelContext, list: Edge[], other: (e: Edge) => str
   return `<ul class="conn">${list.map(e => {
     const why = [e.evidence, e.note].filter(Boolean).join(' · ');
     const change = e.change ? chip(tr.change[e.change], e.change) : '';
+    const name = ctx.editing ? handEdgeName(e) : '';
+    const remove = name ? `<button class="x" data-edit="remove_connection" data-name="${esc(name)}" title="${esc(tr.removeConnection)}" aria-label="${esc(tr.removeConnection)}">×</button>` : '';
     return `<li title="${esc(why)}">${chip(tr.edgeKind[e.kind] ?? e.kind, 'ekc', ctx.edgeColor(e.kind))}${link(ctx, other(e))}${change}` +
-      `${e.via ? `<small>${esc(viaLabel(e.via))}</small>` : ''}</li>`;
+      `${e.via ? `<small>${esc(viaLabel(e.via))}</small>` : ''}${remove}</li>`;
   }).join('')}</ul>`;
 }
 

@@ -89,6 +89,15 @@ export async function send(op: EditOp, version: string): Promise<EditReply> {
   };
 }
 
+// HAND_EDGE starts the ID of a connection written in a hand-written file
+// (internal/view edgeID); the rest is its block name.
+const HAND_EDGE = 'connection.';
+
+/** handEdgeName is the block name of a hand-written connection, or ''. */
+export function handEdgeName(e: { id: string; observed: boolean }): string {
+  return !e.observed && e.id.startsWith(HAND_EDGE) ? e.id.slice(HAND_EDGE.length) : '';
+}
+
 /** True while focus is in a field where keys are text, not shortcuts. */
 export function typing(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
