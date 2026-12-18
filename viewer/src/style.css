@@ -25,6 +25,7 @@
   --label-shadow: 0 1px 2px rgba(27, 36, 48, .08);
   --note-bg: #eaf1fe;
   --on-color: #ffffff;
+  --chip-depth: inset 0 -3px 0 rgba(0, 0, 0, .18);
   --soft-ok: #dcfce7;
   --soft-failed: #fee2e2;
   --soft-pending: #fef3c7;
@@ -451,3 +452,23 @@ body.editing #bar { box-shadow: inset 0 -3px 0 var(--accent); }
 #spaces.closed .sp-row { justify-content: center; padding: 9px 0; }
 #spaces.closed .sp-new { font-size: 0; }
 #spaces.closed .sp-new::before { content: "+"; font-size: 16px; }
+
+/* palette: parts to drag onto the map (docs/EDIT.md 18) */
+#palette { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 2px;
+  padding: 6px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--pop-shadow); max-width: calc(100% - 32px); overflow-x: auto; }
+#palette[hidden] { display: none; }
+.pal-title { font-family: var(--font-mono); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 0 8px 0 4px; white-space: nowrap; }
+.pal-item { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 58px; padding: 6px 6px 5px; border: 0; border-radius: 10px;
+  background: none; cursor: grab; color: var(--text); font-size: 11px; white-space: nowrap; user-select: none; touch-action: none; }
+.pal-item:hover { background: var(--surface-2); }
+.pal-item i, #dragghost i { width: 18px; height: 18px; border-radius: 5px; display: block; box-shadow: var(--chip-depth); }
+body.dragging, body.dragging * { cursor: grabbing !important; }
+body.dragging #labels .bl:not(.can-drop):not(.drop) { opacity: .45; }
+.bl.can-drop { outline: 2px solid var(--ok); outline-offset: 2px; }
+.bl.drop { outline: 3px solid var(--accent) !important; }
+#draghint { position: fixed; z-index: 30; pointer-events: none; padding: 5px 9px; border-radius: 8px; background: var(--toast-bg); color: var(--on-color);
+  font-size: 12px; box-shadow: var(--toast-shadow); white-space: nowrap; }
+#draghint.bad { background: var(--toast-bad); }
+#draghint[hidden], #dragghost[hidden] { display: none; }
+#dragghost { position: fixed; z-index: 29; pointer-events: none; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 6px;
+  padding: 6px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--accent); box-shadow: var(--pop-shadow); font-size: 12px; font-weight: 600; }

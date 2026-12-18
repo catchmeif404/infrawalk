@@ -371,16 +371,6 @@ function planSummary(ctx: PanelContext): string {
   return section(head, body + move, rows.length, 'plan');
 }
 
-// realBox is the nearest box at or above boxId that is a resource (a VPC, a
-// cluster…), not one the viewer makes up (subnet tiers, account-wide).
-function realBox(ctx: PanelContext, boxId: string): { id: string; kind: string } | null {
-  for (const id of [...ctx.ancestors(boxId)].reverse()) {
-    const b = ctx.scene.boxes.find(x => x.id === id);
-    if (b?.info && b.info.change !== 'removed') return { id: b.id, kind: b.info.kind };
-  }
-  return null;
-}
-
 // planAddForm offers a new resource or box inside box, in the plan shown.
 // ADD_KINDS puts the usual kinds first in the list; the server's placement
 // decides which kinds a box can hold at all.
@@ -405,9 +395,8 @@ function mapPanel(ctx: PanelContext): string {
   const space = ctx.scene.kind === 'space';
   const mode = ctx.editingSpace ? tr.spaceHint : ctx.editing ? tr.dragHint : ctx.editingTarget ? tr.planHint : ctx.editable ? tr.editHint : tr.readOnlyServe;
   return spaceHead(ctx) + (space ? `<header class="ph sub">${stats(ctx, '')}</header>` : `<header class="ph"><h2>${esc(ctx.doc.title || 'infrawalk')}</h2>${stats(ctx, '')}</header>`) +
-    (ctx.editing && space && !ctx.scene.nodes.length ? planAddForm(ctx, '', '', 'add', tr.addTop) : '') +
+    (ctx.editing && space && !ctx.scene.nodes.length ? `<p class="muted hint">${esc(tr.paletteHint)}</p>` : '') +
     planSummary(ctx) + attention(ctx, '') + boxList(ctx, '') + connectionsByKind(ctx) + legend(ctx) +
-    (ctx.editing && !(space && !ctx.scene.nodes.length) ? planAddForm(ctx, '', '', 'add', tr.addTop) : '') +
     `<p class="muted hint">${tr.pickHint} ${esc(mode)}</p>`;
 }
 
@@ -454,9 +443,13 @@ function boxPanel(ctx: PanelContext, box: Box): string {
   const info = box.info;
   const chips = [chip(ctx.boxKindLabel(box), 'kind')];
   if (info?.change) chips.push(chip(tr.change[info.change], info.change));
-  let html = `<header class="ph">${path(ctx, box.parent ?? '')}<h2>${esc(info ? box.title : ctx.boxKindLabel(box))}</h2>` +
+  // In edit mode a box (VPC, cluster, account …) is renamed like a resource.
+  const editing = ctx.editing && !!info && info.change !== 'removed' && ctx.selected === box.id;
+  const head = editing && info ? editHead(ctx, info) : `<h2>${esc(info ? box.title : ctx.boxKindLabel(box))}</h2>`;
+  let html = `<header class="ph${editing ? ' editing' : ''}">${path(ctx, box.parent ?? '')}${head}` +
     `<div class="chips">${chips.join('')}</div>${stats(ctx, box.id)}${info ? actions(ctx, info, box.id) : ''}</header>`;
-  if (info?.notes?.length) html += section(tr.notes, info.notes.map(n => `<div class="note">${esc(n)}</div>`).join(''));
+  if (editing && info) html += editNotes(info);
+  else if (info?.notes?.length) html += section(tr.notes, info.notes.map(n => `<div class="note">${esc(n)}</div>`).join(''));
   if (ctx.editingTarget && info) html += planAddForm(ctx, box.id, info.kind);
   if (ctx.editing && info && info.change !== 'removed') html += planAddForm(ctx, box.id, info.kind, 'add', t().addInBox);
   if (ctx.editingSpace && info && info.change !== 'removed') html += section(t().space, `<div class="acts"><button class="btn danger" data-edit="remove_resource">${esc(t().removeResource)}</button></div>`);
@@ -478,12 +471,6 @@ function resourcePanel(ctx: PanelContext, node: Node): string {
   const head = editing ? editHead(ctx, info) : `<h2>${esc(info.title)}</h2>`;
   let html = `<header class="ph${editing ? ' editing' : ''}">${path(ctx, node.box)}${head}<div class="chips">${chips.join('')}</div>${actions(ctx, info, node.box)}</header>`;
   if (editing) html += editNotes(info);
-  // Adding stays at hand with a resource selected: next to it, in its box.
-  if ((editing || ctx.editingTarget) && !ghost) {
-    const home = realBox(ctx, node.box);
-    const where = home ? titleOf(ctx, home.id) : tr.home;
-    html += planAddForm(ctx, home?.id ?? '', home?.kind ?? '', ctx.editingTarget ? 'plan_add' : 'add', tr.addBeside(where));
-  }
   if (editing && ctx.editingSpace) html += section(tr.space, `<div class="acts"><button class="btn danger" data-edit="remove_resource">${esc(tr.removeResource)}</button></div>`);
   if (ctx.editingTarget) {
     const btn = info.change

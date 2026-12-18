@@ -31,6 +31,11 @@ First version.
   the MCP tools (title, system, place, unplace, note, connect, remove, move in a target), only on a loopback address,
   with a token per run, Host and Origin checks, a 64 KB limit and a file version check (409 when files changed).
   On loopback the server refuses other Host headers for reads too.
+- Viewer edit mode: a palette of parts (account, VPC, cluster, service, function, database, cache, queue, bucket,
+  load balancer, outside service) to drag onto a box; while dragging, boxes that can hold the kind glow, the landing
+  box is marked and a hint says where it goes or why it cannot. Resources drag by their label too. A new part is
+  selected with its name field ready; boxes (VPC, cluster, account) are renamed in their panel. Korean titles name
+  blocks after their kind.
 - Viewer: a left panel lists the current map and the work spaces (with what each changes against the current map),
   old targets below, and "+ Work space" in edit mode; it folds to an icon rail. Adding works with a resource selected
   (next to it, in its box) and in the current map; the add form offers only kinds the box can hold.

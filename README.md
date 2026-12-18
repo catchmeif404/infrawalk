@@ -210,8 +210,8 @@ infrawalk serve examples/demo   # http://127.0.0.1:4310
 - `/` searches names, IDs, images, roles and secret names. The address keeps the view, so links can be shared.
 - The page reloads when files change, and it is read-only: the server accepts only `GET`. English and Korean.
 - `infrawalk serve --edit` (loopback only; open the printed address, which carries a token) lets you edit on the
-  page: press **Edit** (`E`), rename a resource, pick its system, add or remove notes, drag a resource onto a box to
-  move it there, drag the + above a selected resource onto another to connect them (pick the kind, add the evidence),
+  page: press **Edit** (`E`), drag parts (VPC, cluster, service, database …) from the palette onto a box, rename a
+  resource or box, pick its system, add or remove notes, drag a resource onto a box to move it there, drag the + above a selected resource onto another to connect them (pick the kind, add the evidence),
   remove hand-written connections, and undo with ⌘Z. Only hand-written `*.iw` files change, never observed files or
   the cloud; review them with `git diff`. **+ Work space** copies the current map (or starts empty); inside a space
   anything can change: add to a box, remove a resource with what points at it, rename or delete the space. An old
