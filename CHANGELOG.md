@@ -31,6 +31,9 @@ First version.
   the MCP tools (title, system, place, unplace, note, connect, remove, move in a target), only on a loopback address,
   with a token per run, Host and Origin checks, a 64 KB limit and a file version check (409 when files changed).
   On loopback the server refuses other Host headers for reads too.
+- Viewer: a left panel lists the current map and the work spaces (with what each changes against the current map),
+  old targets below, and "+ Work space" in edit mode; it folds to an icon rail. Adding works with a resource selected
+  (next to it, in its box) and in the current map; the add form offers only kinds the box can hold.
 - Work spaces (docs/SPACES.md): independent copies of the map in `spaces/<name>/` (copied from the current map, from a
   target, or empty) where anything can change; the viewer compares a copied space with the current map (added,
   removed, moved), `infrawalk space list|new`, `validate` checks spaces, MCP `list_spaces`, `new_space` and a `space`

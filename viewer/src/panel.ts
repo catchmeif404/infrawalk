@@ -405,8 +405,9 @@ function mapPanel(ctx: PanelContext): string {
   const space = ctx.scene.kind === 'space';
   const mode = ctx.editingSpace ? tr.spaceHint : ctx.editing ? tr.dragHint : ctx.editingTarget ? tr.planHint : ctx.editable ? tr.editHint : tr.readOnlyServe;
   return spaceHead(ctx) + (space ? `<header class="ph sub">${stats(ctx, '')}</header>` : `<header class="ph"><h2>${esc(ctx.doc.title || 'infrawalk')}</h2>${stats(ctx, '')}</header>`) +
-    (ctx.editing ? planAddForm(ctx, '', '', 'add', tr.addTop) : '') +
+    (ctx.editing && space && !ctx.scene.nodes.length ? planAddForm(ctx, '', '', 'add', tr.addTop) : '') +
     planSummary(ctx) + attention(ctx, '') + boxList(ctx, '') + connectionsByKind(ctx) + legend(ctx) +
+    (ctx.editing && !(space && !ctx.scene.nodes.length) ? planAddForm(ctx, '', '', 'add', tr.addTop) : '') +
     `<p class="muted hint">${tr.pickHint} ${esc(mode)}</p>`;
 }
 
