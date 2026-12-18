@@ -16,6 +16,10 @@ First version.
   place them, and a parent written by hand wins over the synced one.
 - Connections from AWS configuration: Lambda (VPC placement, triggers), API Gateway integrations, CloudFront origins,
   and ECS/Lambda environment variables whose values name a known resource (evidence is the variable name only).
+- Viewer on big maps: icons are shared templates with merged parts, shadows are drawn once per build, the scene is
+  drawn only when something changes, and above 150 connections lines are bundled per box with a count (a hovered or
+  selected resource still shows its own). On a 1,376-resource, 1,600-connection map: 40 ms → 11–17 ms per frame,
+  559 MB → 120 MB. Boxes with many resources use a square grid instead of one long row.
 - Viewer: box summary and connections listed by kind with show/hide, hover highlights a resource's connections, and
   routes/URLs as links.
 - Partial syncs are visible: what a source skipped is written as `sync_status` in `observed/<account>.sync.iw`;
