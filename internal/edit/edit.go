@@ -66,6 +66,8 @@ type located struct {
 	// src is the file as read, to notice a write by someone else before ours.
 	src     []byte
 	existed bool
+	// removed is set when the edit took block out of body.
+	removed bool
 	file    *hclwrite.File
 	body    *hclwrite.Body // body that holds the block (file body or target body)
 	block   *hclwrite.Block
@@ -159,6 +161,7 @@ func Remove(dir, blockType string, labels []string, target string) (Result, erro
 		return Result{}, fmt.Errorf("no %s %s in the hand-written files", blockType, quoteLabels(labels))
 	}
 	loc.body.RemoveBlock(loc.block)
+	loc.removed = true
 	return Result{File: filepath.Base(loc.path), Removed: true}, commit(dir, loc)
 }
 
@@ -294,7 +297,7 @@ func commit(dir string, loc located) error {
 	if existed != loc.existed || !bytes.Equal(old, loc.src) {
 		return fmt.Errorf("%w: %s changed while this edit was being made; nothing was written", ErrChanged, filepath.Base(loc.path))
 	}
-	out := hclwrite.Format(loc.file.Bytes())
+	out := spliceEdit(loc)
 	if err := writeAtomic(loc.path, out); err != nil {
 		return err
 	}
@@ -357,4 +360,80 @@ func quoteLabels(labels []string) string {
 		q[i] = fmt.Sprintf("%q", l)
 	}
 	return strings.Join(q, " ")
+}
+
+// spliceEdit writes the edited file as the original bytes with only the
+// changed top-level block replaced by its formatted text (or taken out, or
+// added at the end). hclwrite lines up the whole file when it reads it, so
+// writing its output would realign every block; this keeps git diff to the
+// edit. When a block cannot be matched, the whole formatted file is used.
+func spliceEdit(loc located) []byte {
+	formatted := hclwrite.Format(loc.file.Bytes())
+	blk := outerBlock(loc)
+	if blk == nil || len(bytes.TrimSpace(loc.src)) == 0 {
+		return formatted
+	}
+	src := loc.src
+	typ, labels := blk.Type(), blk.Labels()
+	oldStart, oldEnd, inOld := blockRange(src, typ, labels)
+	if loc.removed && blk == loc.block {
+		if !inOld {
+			return formatted
+		}
+		end := oldEnd
+		if end < len(src) && src[end] == '\n' {
+			end++
+		}
+		start := oldStart
+		if bytes.HasSuffix(src[:start], []byte("\n\n")) {
+			start--
+		}
+		return append(append([]byte{}, src[:start]...), src[end:]...)
+	}
+	newStart, newEnd, inNew := blockRange(formatted, typ, labels)
+	if !inNew {
+		return formatted
+	}
+	text := formatted[newStart:newEnd]
+	if inOld {
+		out := append([]byte{}, src[:oldStart]...)
+		out = append(out, text...)
+		return append(out, src[oldEnd:]...)
+	}
+	out := append(bytes.TrimRight(append([]byte{}, src...), "\n"), '\n', '\n')
+	out = append(out, text...)
+	return append(out, '\n')
+}
+
+// blockRange finds the top-level block typ "labels…" in src and returns its
+// byte range, from the type keyword to the closing brace.
+func blockRange(src []byte, typ string, labels []string) (int, int, bool) {
+	f, diags := hclsyntax.ParseConfig(src, "edit", hcl.InitialPos)
+	if diags.HasErrors() {
+		return 0, 0, false
+	}
+	body, ok := f.Body.(*hclsyntax.Body)
+	if !ok {
+		return 0, 0, false
+	}
+	for _, b := range body.Blocks {
+		if b.Type == typ && sameLabels(b.Labels, labels) {
+			return b.TypeRange.Start.Byte, b.CloseBraceRange.End.Byte, true
+		}
+	}
+	return 0, 0, false
+}
+
+// outerBlock is what to line up after an edit: the edited block, or the
+// target that holds it (a block new inside a target has no indentation yet).
+func outerBlock(loc located) *hclwrite.Block {
+	if loc.body == nil || loc.body == loc.file.Body() {
+		return loc.block
+	}
+	for _, tb := range loc.file.Body().Blocks() {
+		if tb.Body() == loc.body {
+			return tb
+		}
+	}
+	return loc.block
 }
