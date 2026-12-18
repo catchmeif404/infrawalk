@@ -64,6 +64,9 @@ export interface Scene { name: string; title: string; boxes: Box[]; nodes: Node[
 
 export interface System { name: string; title: string; color: string }
 
+/** What one source could not read at the last sync. */
+export interface Gap { source: string; type: string; account?: string; skipped: string[] }
+
 export interface Document {
   title: string;
   current: Scene;
@@ -71,4 +74,5 @@ export interface Document {
   systems: System[] | null;
   errors: string[];
   warnings: number;
+  gaps?: Gap[];
 }

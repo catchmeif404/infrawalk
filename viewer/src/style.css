@@ -75,6 +75,16 @@ code, .mono { font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; fon
 #errors { padding: 8px 16px; background: #fdecec; color: #8a1c1c; font-size: 13px; border-bottom: 1px solid #f5c2c2; max-height: 120px; overflow: auto; }
 :root[data-theme="dark"] #errors { background: #3a1418; color: #fecaca; border-color: #5b1d24; }
 #errors code { display: block; margin-top: 2px; }
+#errors.warn { background: #fff7e6; color: #7a4b00; border-color: #f5d9a8; }
+:root[data-theme="dark"] #errors.warn { background: #2a2410; color: #fde68a; border-color: #4a3b12; }
+#errors ul { margin: 4px 0 0; padding-left: 18px; }
+#errors .link { color: inherit; text-decoration: underline; font-size: 13px; }
+.bl .g { color: #7a4b00; background: #fde68a; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.gap { background: #fff7e6; border-left: 3px solid #d97706; padding: 8px 12px; border-radius: 6px; }
+:root[data-theme="dark"] .gap { background: #2a2410; }
+.gap ul { margin: 0 0 6px; padding-left: 16px; }
+.gap li { margin: 3px 0; line-height: 1.45; word-break: break-word; }
+.gap small { color: var(--muted); }
 
 main { display: flex; height: calc(100% - 52px); }
 #stage { position: relative; flex: 1; min-width: 0; }

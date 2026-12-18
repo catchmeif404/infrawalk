@@ -287,7 +287,12 @@ function boxLabel(b: Box, s: { total: number; failed: number } | undefined, colo
   const head = b.info ? `<span class="k" style="--c:${color}">${kind}</span><b>${esc(b.title)}</b>` : `<span class="k" style="--c:${color}">${kind}</span>`;
   const count = s ? `<span class="n">${s.total}</span>` : '';
   const failed = s?.failed ? `<span class="f">${esc(t().failedCount(s.failed))}</span>` : '';
-  return head + count + failed;
+  const gap = gapsOf(b.id).length ? `<span class="g">⚠ ${esc(t().gapBadge)}</span>` : '';
+  return head + count + failed + gap;
+}
+
+function gapsOf(accountKey: string) {
+  return (st.doc?.gaps ?? []).filter(g => g.account === accountKey);
 }
 
 function boxKindLabel(b: Box): string {
@@ -607,6 +612,10 @@ function renderPanel() {
   let html = `<h2>${esc(info.title)}</h2><div class="badges">${badges.join('')}</div>`;
   if (info.id) html += `<div class="awsid"><code>${esc(info.id)}</code><button data-copy="${esc(info.id)}">${tr.copy}</button></div>`;
   if (sys) html += `<p><span class="swatch" style="background:${esc(sys.color)}"></span>${tr.system}: ${esc(sys.title || sys.name)}</p>`;
+  const gaps = gapsOf(info.key);
+  if (gaps.length) {
+    html += `<h3>⚠ ${esc(tr.gapTitle)}</h3><div class="gap"><ul>${gaps.flatMap(g => g.skipped.map(s => `<li>${esc(s)}</li>`)).join('')}</ul><small>${esc(tr.gapHint)}</small></div>`;
+  }
   if (info.notes?.length) html += `<h3>${tr.notes}</h3>${info.notes.map(n => `<div class="note">${esc(n)}</div>`).join('')}`;
   if (info.details.length) {
     html += `<h3>${tr.details}</h3><table>${info.details.map(d => `<tr><td>${esc(d.label)}</td><td>${esc(d.value)}</td></tr>`).join('')}</table>`;
@@ -638,6 +647,11 @@ function legend(): string {
   if (!systems.length) return '';
   return `<h3>${t().system}</h3>` + systems.map(s => `<p><span class="swatch" style="background:${esc(s.color)}"></span>${esc(s.title || s.name)}</p>`).join('');
 }
+
+$('errors').addEventListener('click', ev => {
+  const go = (ev.target as HTMLElement).closest<HTMLElement>('[data-go]')?.dataset.go;
+  if (go && boxById(go)) goTo(go, go);
+});
 
 $('panel').addEventListener('click', ev => {
   const el = ev.target as HTMLElement;
@@ -736,11 +750,15 @@ function renderErrors() {
   const el = $('errors');
   const tr = t();
   const parts: string[] = [];
+  const gaps = doc.gaps ?? [];
   if (doc.errors.length) parts.push(`${tr.errors}${doc.errors.map(e => `<code>${esc(e)}</code>`).join('')}`);
-  else if (doc.warnings) parts.push(esc(tr.warnings(doc.warnings)));
+  if (gaps.length) {
+    const items = gaps.map(g => `<li>${g.account ? link(g.account, `${g.type} “${g.source}”`) : esc(`${g.type} “${g.source}”`)}: ${esc(g.skipped.join(' · '))}</li>`);
+    parts.push(`<b>⚠ ${esc(tr.gapsBanner)}</b><ul>${items.join('')}</ul>`);
+  } else if (!doc.errors.length && doc.warnings) parts.push(esc(tr.warnings(doc.warnings)));
   el.innerHTML = parts.join('');
   el.hidden = parts.length === 0;
-  el.style.background = doc.errors.length ? '' : '#2a2410';
+  el.classList.toggle('warn', !doc.errors.length);
 }
 
 document.addEventListener('keydown', ev => {
