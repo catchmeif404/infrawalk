@@ -129,6 +129,7 @@ const en = {
   create: 'Create',
   addHere: 'Add to this box in the plan',
   addTitle: 'Name',
+  loading: 'Reading the map…',
   themeDark: 'Dark',
   themeLight: 'Light',
 };
@@ -259,6 +260,7 @@ const ko: Strings = {
   create: '만들기',
   addHere: '이 계획에서 이 상자에 추가',
   addTitle: '이름',
+  loading: '지도를 읽는 중…',
   themeDark: '어둡게',
   themeLight: '밝게',
 };

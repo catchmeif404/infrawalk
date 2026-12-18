@@ -17,6 +17,12 @@ export interface Theme {
   edge: Record<string, string>;
   health: { ok: string; failed: string; pending: string };
   change: { added: string; removed: string; moved: string };
+  /** Slab colour of a box a target removes. */
+  removedFill: string;
+  /** Selection ring and the line drawn while connecting. */
+  accent: string;
+  /** Colour of a kind the palette does not name. */
+  fallback: string;
   hemiSky: string;
   hemiGround: string;
   sun: number;
@@ -54,24 +60,27 @@ function edges(p: typeof PALETTE_LIGHT): Record<string, string> {
 export const LIGHT: Theme = {
   name: 'light',
   background: '#f5f7fa',
-  grid: '#edf0f4',
-  gridMajor: '#e6e9ef',
+  grid: '#d9dfe7',
+  gridMajor: '#b9c3d0',
   plinth: '#e3e8ef',
   trim: '#ffffff',
   box: {
     account: { fill: '#ffffff', edge: '#1b2430', opacity: 0.96, wall: 0 },
-    project: { fill: '#f3f6fb', edge: '#2f6beb', opacity: 0.96, wall: 0 },
-    vpc: { fill: '#f3f6fb', edge: '#2f6beb', opacity: 0.94, wall: 1.6 },
-    public: { fill: '#f7f9fc', edge: '#9aa4b2', opacity: 0.96, wall: 0 },
-    private: { fill: '#eef2f7', edge: '#9aa4b2', opacity: 0.96, wall: 0 },
+    project: { fill: '#edf3fe', edge: '#2f6beb', opacity: 0.96, wall: 0 },
+    vpc: { fill: '#edf3fe', edge: '#2f6beb', opacity: 0.95, wall: 1.6 },
+    public: { fill: '#f8fafd', edge: '#8a96a8', opacity: 0.97, wall: 0 },
+    private: { fill: '#e9eef5', edge: '#8a96a8', opacity: 0.97, wall: 0 },
     cluster: { fill: '#ffffff', edge: '#3a4553', opacity: 0.98, wall: 0 },
-    global: { fill: '#f1f3f6', edge: '#c9d0da', opacity: 0.96, wall: 0 },
-    outside: { fill: '#f1f3f6', edge: '#c9d0da', opacity: 0.96, wall: 0 },
+    global: { fill: '#eef1f5', edge: '#aab3c0', opacity: 0.96, wall: 0 },
+    outside: { fill: '#eef1f5', edge: '#aab3c0', opacity: 0.96, wall: 0 },
   },
   node: nodes(PALETTE_LIGHT, '#cbd3de'),
   edge: edges(PALETTE_LIGHT),
   health: { ok: '#16a34a', failed: '#dc2626', pending: '#d97706' },
   change: { added: '#ca8a04', removed: '#dc2626', moved: '#2f6beb' },
+  removedFill: '#fde2e2',
+  accent: '#2f6beb',
+  fallback: PALETTE_LIGHT.slate,
   hemiSky: '#ffffff',
   hemiGround: '#cdd4de',
   sun: 2.1,
@@ -81,8 +90,8 @@ export const DARK: Theme = {
   ...LIGHT,
   name: 'dark',
   background: '#0f1620',
-  grid: '#141c27',
-  gridMajor: '#182230',
+  grid: '#1f2a38',
+  gridMajor: '#2d3b4e',
   plinth: '#263243',
   trim: '#e6ebf2',
   box: {
@@ -99,6 +108,9 @@ export const DARK: Theme = {
   edge: edges(PALETTE_DARK),
   health: { ok: '#4ade80', failed: '#f87171', pending: '#fbbf24' },
   change: { added: '#facc15', removed: '#f87171', moved: '#5b8cff' },
+  removedFill: '#3a1418',
+  accent: '#5b8cff',
+  fallback: PALETTE_DARK.slate,
   hemiSky: '#dbe4ff',
   hemiGround: '#1b2430',
   sun: 1.6,
