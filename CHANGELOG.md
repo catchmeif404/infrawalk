@@ -16,6 +16,8 @@ First version.
   place them, and a parent written by hand wins over the synced one.
 - Connections from AWS configuration: Lambda (VPC placement, triggers), API Gateway integrations, CloudFront origins,
   and ECS/Lambda environment variables whose values name a known resource (evidence is the variable name only).
+- Viewer: box summary and connections listed by kind with show/hide, hover highlights a resource's connections, and
+  routes/URLs as links.
 - Partial syncs are visible: what a source skipped is written as `sync_status` in `observed/<account>.sync.iw`;
   `validate` warns, the viewer shows a banner and an "incomplete" badge, MCP `overview` lists it.
 - MCP prompt `complete_map` and the `listed_only` filter: an AI names, places and connects the resources sync only
