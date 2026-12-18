@@ -334,11 +334,51 @@ function middle(s: string): string {
 
 // ── the three screens ───────────────────────────────────────────────────────
 
+// planSummary lists what a target changes: added, removed and moved
+// resources and boxes, and added connections. In edit mode each row can be
+// taken back out of the plan.
+function planSummary(ctx: PanelContext): string {
+  const tr = t();
+  if (ctx.scene.name === ctx.doc.current.name) return '';
+  type Row = { change: string; key: string; kind: string; title: string; extra: string };
+  const rows: Row[] = [];
+  const before = new Map(ctx.doc.current.nodes.map(n => [n.key, n.box]));
+  for (const b of ctx.scene.boxes) {
+    if (b.change && b.info) rows.push({ change: b.change, key: b.id, kind: tr.kind[b.info.kind] ?? b.info.kind, title: b.title, extra: '' });
+  }
+  for (const n of ctx.scene.nodes) {
+    if (!n.change || n.hidden) continue;
+    const extra = n.change === 'moved' ? `${esc(titleOf(ctx, before.get(n.key) ?? ''))} → ${esc(titleOf(ctx, n.box))}` : '';
+    rows.push({ change: n.change, key: n.key, kind: tr.kind[n.kind] ?? n.kind, title: n.title, extra });
+  }
+  for (const e of ctx.scene.edges) {
+    if (e.change === 'added') rows.push({ change: 'added', key: e.id, kind: tr.edgeKind[e.kind] ?? e.kind, title: `${titleOf(ctx, e.from)} → ${titleOf(ctx, e.to)}`, extra: '' });
+  }
+  const count = (c: string) => rows.filter(r => r.change === c).length;
+  const list = rows.map(r => {
+    const name = r.key.startsWith('connection.') ? esc(r.title) : link(ctx, r.key, r.title);
+    const undo = ctx.editingTarget ? `<button class="x" data-edit="plan_undo" data-key="${esc(r.key)}" title="${esc(tr.planUndo)}" aria-label="${esc(tr.planUndo)}">×</button>` : '';
+    return `<li><span class="dot ${esc(r.change)}"></span>${chip(r.kind, 'kind')}${name}${undo}${r.extra ? `<small>${r.extra}</small>` : ''}</li>`;
+  });
+  const body = `<p class="pstats">${esc(tr.planCounts(count('added'), count('removed'), count('moved')))}</p>` +
+    (list.length ? `<ul class="rows plan">${list.join('')}</ul>` : `<p class="muted">${esc(tr.planEmpty)}</p>`);
+  return section(`${tr.plan} · ${esc(ctx.scene.title || ctx.scene.name)}`, body, rows.length, 'plan');
+}
+
+// planAddForm offers a new resource or box inside box, in the plan shown.
+const ADD_KINDS = ['service', 'function', 'database', 'cache', 'queue', 'bucket', 'kv', 'load_balancer', 'cluster', 'instance', 'resource'];
+function planAddForm(boxKey: string): string {
+  const tr = t();
+  const options = ADD_KINDS.map(k => `<option value="${k}">${esc(tr.kind[k] ?? k)}</option>`).join('');
+  return section(tr.addHere, `<div class="addform" data-in="${esc(boxKey)}"><select class="add-kind">${options}</select>` +
+    `<input class="add-title" maxlength="200" placeholder="${esc(tr.addTitle)}"><button class="btn" data-edit="plan_add">${esc(tr.create)}</button></div>`);
+}
+
 function mapPanel(ctx: PanelContext): string {
   const tr = t();
-  const mode = ctx.editing ? tr.dragHint : ctx.editingTarget ? tr.targetEditLater : ctx.editable ? tr.editHint : tr.readOnlyServe;
+  const mode = ctx.editing ? tr.dragHint : ctx.editingTarget ? tr.planHint : ctx.editable ? tr.editHint : tr.readOnlyServe;
   return `<header class="ph"><h2>${esc(ctx.doc.title || 'infrawalk')}</h2>${stats(ctx, '')}</header>` +
-    attention(ctx, '') + boxList(ctx, '') + connectionsByKind(ctx) + legend(ctx) +
+    planSummary(ctx) + attention(ctx, '') + boxList(ctx, '') + connectionsByKind(ctx) + legend(ctx) +
     `<p class="muted hint">${tr.pickHint} ${esc(mode)}</p>`;
 }
 
@@ -374,6 +414,7 @@ function boxPanel(ctx: PanelContext, box: Box): string {
   let html = `<header class="ph">${path(ctx, box.parent ?? '')}<h2>${esc(info ? box.title : ctx.boxKindLabel(box))}</h2>` +
     `<div class="chips">${chips.join('')}</div>${stats(ctx, box.id)}${info ? actions(ctx, info, box.id) : ''}</header>`;
   if (info?.notes?.length) html += section(tr.notes, info.notes.map(n => `<div class="note">${esc(n)}</div>`).join(''));
+  if (ctx.editingTarget && info) html += planAddForm(box.id);
   html += attention(ctx, box.id) + boxList(ctx, box.id) + directNodes(ctx, box.id) + connectionsByKind(ctx);
   if (info) html += section(tr.boxInfo, facts(info) + allDetails(info)) + footer(info);
   return html;
@@ -390,6 +431,12 @@ function resourcePanel(ctx: PanelContext, node: Node): string {
   const head = ctx.editing ? editHead(ctx, info) : `<h2>${esc(info.title)}</h2>`;
   let html = `<header class="ph${ctx.editing ? ' editing' : ''}">${path(ctx, node.box)}${head}<div class="chips">${chips.join('')}</div>${actions(ctx, info, node.box)}</header>`;
   if (ctx.editing) html += editNotes(info);
+  if (ctx.editingTarget) {
+    const btn = info.change
+      ? `<button class="btn" data-edit="plan_undo" data-key="${esc(info.key)}">${esc(tr.planUndo)}</button>`
+      : `<button class="btn" data-edit="plan_remove">${esc(tr.planRemove)}</button>`;
+    html += section(tr.plan, `<div class="acts">${btn}</div>`);
+  }
   else if (info.notes?.length) html += section(tr.notes, info.notes.map(n => `<div class="note">${esc(n)}</div>`).join(''));
   const gaps: Gap[] = (ctx.doc.gaps ?? []).filter(g => g.account === info.key);
   if (gaps.length) html += section(`⚠ ${tr.gapTitle}`, `<div class="gap"><ul>${gaps.flatMap(g => g.skipped.map(s => `<li>${esc(s)}</li>`)).join('')}</ul><small>${esc(tr.gapHint)}</small></div>`);

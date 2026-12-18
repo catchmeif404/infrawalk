@@ -234,10 +234,10 @@ td:first-child { color: var(--muted); width: 36%; padding-right: 10px; }
 #panel .ek { margin: 6px 0; }
 
 #panel .acts { display: flex; gap: 8px; margin-top: 10px; }
-#panel .btn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line);
+#panel .btn, #connectpick .btn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line);
   background: var(--surface); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; }
 #panel .btn:hover { background: var(--surface-2); }
-#panel .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+#panel .btn.primary, #connectpick .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 #panel .btn.primary:hover { filter: brightness(1.08); }
 
 /* ── edit mode (docs/EDIT.md) ───────────────────────────────────────────── */
@@ -291,3 +291,18 @@ body.editing #bar { box-shadow: inset 0 -3px 0 var(--accent); }
 #connectpick .cp-cancel { margin-top: 8px; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0; }
 .conn li .x { margin-left: auto; background: none; border: 0; cursor: pointer; color: var(--muted); font-size: 15px; line-height: 1; padding: 0 2px; }
 .conn li .x:hover { color: var(--text); }
+
+/* plans */
+#scenes .newplan { color: var(--accent); font-weight: 600; }
+#connectpick .cp-row { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+#connectpick .cp-row .cp-cancel { margin-top: 0; }
+.rows.plan li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rows.plan small { color: var(--muted); width: 100%; padding-left: 14px; }
+.rows.plan .x { margin-left: auto; background: none; border: 0; cursor: pointer; color: var(--muted); font-size: 15px; line-height: 1; }
+.rows.plan .x:hover { color: var(--text); }
+#panel .dot.added { background: var(--change-added, #eab308); }
+#panel .dot.removed { background: var(--change-removed, #dc2626); }
+#panel .dot.moved { background: var(--change-moved, #2563eb); }
+.addform { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.addform select, .addform input { width: 100%; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 13px; outline: none; }
+.addform .btn { justify-self: start; }
