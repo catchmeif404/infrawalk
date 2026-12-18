@@ -122,6 +122,19 @@ td:first-child { color: var(--muted); width: 36%; padding-right: 10px; }
 .conns li { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .conns small { color: var(--muted); display: block; margin-top: 2px; }
 .note { background: var(--note-bg); border-left: 3px solid var(--accent); padding: 10px 12px; border-radius: 6px; margin: 6px 0; line-height: 1.55; white-space: pre-wrap; }
+.stats { color: var(--text) !important; margin: 4px 0 14px !important; }
+.stats small { color: var(--muted); }
+#panel .muted { font-size: 12px; }
+.ek { border: 1px solid var(--line); border-radius: 8px; margin: 6px 0; }
+.ek summary { cursor: pointer; padding: 7px 10px; display: flex; align-items: center; gap: 6px; list-style: none; }
+.ek summary::-webkit-details-marker { display: none; }
+.ek summary small { color: var(--muted); margin-left: auto; }
+.ek input { margin: 0 2px 0 0; accent-color: var(--accent); }
+.ek ul { margin: 0; padding: 0 10px 8px 30px; }
+.ek li { margin: 4px 0; line-height: 1.4; }
+.ek li small { color: var(--muted); }
+.addr { margin: 4px 0; padding-left: 18px; }
+.addr a { color: var(--accent); word-break: break-all; }
 .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
 
 /* box labels (CSS2DRenderer): kind chip, name, count, failed badge */
