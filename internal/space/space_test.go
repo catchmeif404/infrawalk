@@ -2,6 +2,7 @@ package space
 
 import (
 	"github.com/catchmeif404/infrawalk/internal/testutil"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -160,5 +161,38 @@ func TestRemoveAndAddInSpace(t *testing.T) {
 	// In the current map, a synced resource cannot be removed.
 	if _, _, err := edit.DoOp(root, edit.Op{Op: edit.OpRemoveResource, Key: "vpc.main"}); err == nil {
 		t.Error("removing a synced resource from the current map was accepted")
+	}
+}
+
+func TestDeleteAndLinksAreSafe(t *testing.T) {
+	root := demoCopy(t)
+	info, err := Create(root, "Keep", FromEmpty)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := Path(root, info.Name)
+	// A space holding other files is not deleted (undo brings back map files only).
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("notes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Delete(root, info.Name); err == nil {
+		t.Error("a space with other files was deleted")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "README.md")); err != nil {
+		t.Error("the other file is gone")
+	}
+	// A link in spaces/ is not a space: no edit can go through it.
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(root, Dir, "evil")); err != nil {
+		t.Skip("cannot make a symlink here")
+	}
+	if _, err := Existing(root, "evil"); err == nil {
+		t.Error("a linked folder was taken as a space")
+	}
+	if err := Delete(root, "evil"); err == nil {
+		t.Error("a linked folder was deleted as a space")
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Error("the link target is gone")
 	}
 }

@@ -318,12 +318,9 @@ func (e *editor) do(req editRequest) (edit.Result, edit.Upsert, error) {
 	}
 	dir := e.dir
 	if req.Space != "" {
-		d, err := space.Path(e.dir, req.Space)
+		d, err := space.Existing(e.dir, req.Space)
 		if err != nil {
 			return edit.Result{}, edit.Upsert{}, err
-		}
-		if _, err := os.Stat(d); err != nil {
-			return edit.Result{}, edit.Upsert{}, fmt.Errorf("no space %q", req.Space)
 		}
 		dir = d
 	}

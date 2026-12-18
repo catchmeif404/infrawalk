@@ -10,7 +10,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -518,12 +517,9 @@ func (h *handlers) dirFor(name string) (string, error) {
 	if name == "" {
 		return h.dir, nil
 	}
-	dir, err := space.Path(h.dir, name)
+	dir, err := space.Existing(h.dir, name)
 	if err != nil {
-		return "", err
-	}
-	if _, err := os.Stat(dir); err != nil {
-		return "", fmt.Errorf("no work space %q; see list_spaces", name)
+		return "", fmt.Errorf("%w; see list_spaces", err)
 	}
 	return dir, nil
 }
