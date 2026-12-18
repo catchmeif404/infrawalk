@@ -27,6 +27,9 @@ First version.
 - First real AWS account run (about 200 resources, about 10 s): EC2 instances (new kind `instance`) and
   ElastiCache Serverless are read in depth, so they sit in their VPC, link by security group and match environment
   values; Route 53 records are titled by name; clearer warnings; Elastic Beanstalk templates are left out.
+- Viewer first view (docs/MAP.md): the whole map bundles connections between accounts and VPCs, top-level boxes stand
+  further apart, icons are larger when the camera is far out, the map refits when the window changes size and leaves
+  room for box labels, and picking a search result or pressing Esc clears the search.
 - Viewer on big maps: icons are shared templates with merged parts, shadows are drawn once per build, the scene is
   drawn only when something changes, and above 150 connections lines are bundled per box with a count (a hovered or
   selected resource still shows its own). On a 1,376-resource, 1,600-connection map: 40 ms → 11–17 ms per frame,
