@@ -60,6 +60,20 @@ func Path(root, name string) (string, error) {
 	return filepath.Join(root, Dir, name), nil
 }
 
+// Existing is the folder of space name, which must be a real folder (not a
+// link that could lead outside the map folder).
+func Existing(root, name string) (string, error) {
+	dir, err := Path(root, name)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() {
+		return "", fmt.Errorf("no work space %q", name)
+	}
+	return dir, nil
+}
+
 // List reads the spaces of root, sorted by name.
 func List(root string) []Info {
 	entries, err := os.ReadDir(filepath.Join(root, Dir))
@@ -93,8 +107,9 @@ func Create(root, title, from string) (Info, error) {
 	if title == "" {
 		return Info{}, errors.New("a space needs a title")
 	}
-	name := freeName(root, title)
-	dir := filepath.Join(root, Dir, name)
+	if err := os.MkdirAll(filepath.Join(root, Dir), 0o755); err != nil {
+		return Info{}, err
+	}
 	var body []byte
 	basedOn := ""
 	switch {
@@ -109,8 +124,18 @@ func Create(root, title, from string) (Info, error) {
 	default:
 		return Info{}, fmt.Errorf("start a space from %q, %q or %q<name>", FromCurrent, FromEmpty, FromTarget)
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return Info{}, err
+	// Claim a free folder name; Mkdir fails if another process took it first.
+	name, dir := "", ""
+	for i := 1; ; i++ {
+		name = freeName(root, title, i)
+		dir = filepath.Join(root, Dir, name)
+		err := os.Mkdir(dir, 0o755)
+		if err == nil {
+			break
+		}
+		if !os.IsExist(err) {
+			return Info{}, err
+		}
 	}
 	if err := os.WriteFile(filepath.Join(dir, SettingsFile), settings(title, basedOn), 0o644); err != nil {
 		return Info{}, err
@@ -127,7 +152,8 @@ func Create(root, title, from string) (Info, error) {
 	// A target becomes the space: its block goes (docs/SPACES.md 3).
 	if target, ok := strings.CutPrefix(from, FromTarget); ok {
 		if _, err := edit.Remove(root, lang.BlockTarget, []string{target}, ""); err != nil {
-			return Info{}, fmt.Errorf("the space %q was made, but the target block could not be removed: %w", name, err)
+			_ = os.RemoveAll(dir)
+			return Info{}, fmt.Errorf("the target block could not be removed, so no space was made: %w", err)
 		}
 	}
 	return Info{Name: name, Title: title, BasedOnCurrent: basedOn != ""}, nil
@@ -135,7 +161,7 @@ func Create(root, title, from string) (Info, error) {
 
 // Rename sets the title of space name.
 func Rename(root, name, title string) error {
-	dir, err := Path(root, name)
+	dir, err := Existing(root, name)
 	if err != nil {
 		return err
 	}
@@ -147,20 +173,36 @@ func Rename(root, name, title string) error {
 	return err
 }
 
-// Delete removes space name and its files.
+// Delete removes space name: its map files, then its folder. A space that
+// holds anything else is left alone (undo brings back map files only).
 func Delete(root, name string) error {
-	dir, err := Path(root, name)
+	dir, err := Existing(root, name)
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(dir); err != nil {
-		return fmt.Errorf("no space %q", name)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
 	}
-	return os.RemoveAll(dir)
+	var other []string
+	for _, e := range entries {
+		if e.IsDir() || !e.Type().IsRegular() || !lang.IsMapFile(e.Name()) {
+			other = append(other, e.Name())
+		}
+	}
+	if len(other) > 0 {
+		return fmt.Errorf("the work space %q holds other files (%s); delete it by hand", name, strings.Join(other, ", "))
+	}
+	for _, e := range entries {
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
+			return err
+		}
+	}
+	return os.Remove(dir)
 }
 
-// freeName makes a folder name from title that no space uses yet.
-func freeName(root, title string) string {
+// freeName makes a folder name from title; try counts up past taken names.
+func freeName(root, title string, try int) string {
 	base := strings.Trim(strings.ReplaceAll(edit.LabelPart(strings.ReplaceAll(title, "/", " ")), "_", "-"), "-")
 	if base == "" || base == "x" {
 		base = "space"
@@ -170,8 +212,10 @@ func freeName(root, title string) string {
 	}
 	name := base
 	for i := 2; ; i++ {
-		if _, err := os.Stat(filepath.Join(root, Dir, name)); os.IsNotExist(err) {
-			return name
+		if i > try {
+			if _, err := os.Lstat(filepath.Join(root, Dir, name)); os.IsNotExist(err) {
+				return name
+			}
 		}
 		name = fmt.Sprintf("%s-%d", base, i)
 	}

@@ -99,3 +99,4 @@ my-map/
 - 데모: 목표 `split-batch`를 공간 `spaces/move-batch-work-to-its-own-cluster-2027/`로 옮겼다. 목표 테스트는 `testdata/target/targets.iw`와 `internal/testutil.Demo`를 쓴다.
 - 확인: 현재 복제는 바뀐 것 0, 목표에서 만든 공간은 예전 목표와 같은 수(추가 3·없앰 1·옮김 1), 이름은 `spaces/` 밖으로 못 나감, API·MCP 테스트. 브라우저(한·영, 밝게·어둡게)에서 만들기·지우기·추가·목표 옮기기를 확인.
 
+- 보안 검토(별도, 경로 탈출·HCL 끼워넣기 없음)에서 고친 것: 다른 파일이 든 공간은 지우지 않는다(되돌리기는 지도 파일만 살리므로), `spaces/` 안의 링크는 공간으로 받지 않는다(`space.Existing`), 목표에서 만들다 목표 블록을 못 지우면 공간도 치운다, 폴더는 `os.Mkdir`로 잡아 두 프로세스가 같은 이름을 쓰지 않는다.
