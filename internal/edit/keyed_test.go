@@ -152,3 +152,19 @@ func TestCommitRefusesFileChangedMeanwhile(t *testing.T) {
 		t.Error("the other writer's change was overwritten")
 	}
 }
+
+func TestConnectWritesReadableOrder(t *testing.T) {
+	dir := demoCopy(t)
+	res := mustOp(t, dir, Op{Op: OpConnect, Key: "service.web", To: "service.api", Kind: "http", Note: "web.yaml api_url"})
+	text := read(t, filepath.Join(dir, res.File))
+	order := []string{"from", "to", "kind", "via", "note"}
+	last := -1
+	for _, a := range order {
+		i := strings.Index(text, "\n  "+a+" ")
+		if i < 0 || i < last {
+			t.Fatalf("attributes not in the order %v:\n%s", order, text)
+		}
+		last = i
+	}
+	mustOp(t, dir, Op{Op: OpRemoveConnection, Name: "store_web_to_store_api"})
+}

@@ -31,7 +31,7 @@ const DefaultFile = "annotations" + lang.FileSuffix
 var fileStemPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
 // firstAttrs are written first, in this order, when a block is created.
-var firstAttrs = []string{lang.AttrID, lang.AttrTitle, lang.AttrSystem}
+var firstAttrs = []string{lang.AttrID, lang.AttrTitle, lang.AttrSystem, lang.AttrFrom, lang.AttrTo, lang.AttrKind, lang.AttrVia}
 
 // Upsert describes a block to create or change.
 type Upsert struct {
