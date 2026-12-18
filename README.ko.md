@@ -9,9 +9,9 @@ Terraform의 코드는 인프라를 만들고, infrawalk의 코드는 인프라�
 
 [English](README.md)
 
-> 상태: 개발 초기입니다. 이 문서의 기능(언어, `validate`, `sync`, `plan`, 3D 뷰어, MCP 서버)은 모두 동작합니다. 가짜 AWS 응답으로
-> 시험했습니다. 실제 Railway·Cloudflare 계정 동기화는 시험했고, AWS 실계정 동기화는 아직 시험하지 않았습니다.
-> Cloudflare 토큰에 읽기 권한이 없는 제품은 경고를 남기고 건너뜁니다.
+> 상태: 개발 초기입니다. 이 문서의 기능(언어, `validate`, `sync`, `plan`, 3D 뷰어, MCP 서버)은 모두 동작합니다. AWS·Railway·
+> Cloudflare 실계정 동기화를 시험했습니다(AWS: 리소스 약 200개 계정, 읽기 전용 프로필, 약 10초). 토큰이나 역할이 못 읽는 부분은
+> 경고를 남기고 지도에 표시합니다.
 
 ## 특징
 
