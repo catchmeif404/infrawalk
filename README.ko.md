@@ -20,6 +20,8 @@
 
 **AWS·Cloudflare·Supabase·Railway를 하나의 로컬 3D 지도에**
 
+[**클라우드 계정 없이 데모 실행하기 →**](#데모-실행)
+
 Cloudflare Pages 웹사이트에서 AWS의 API까지 연결을 따라가 보세요. Supabase와 Railway 리소스도 같은 지도에 모으고, 연결 근거를 확인한 뒤 빠진 관계는 HCL로 추가할 수 있습니다.
 
 **기본 설정에서는 지도 데이터가 내 컴퓨터에만 남습니다.** infrawalk는 지도 파일을 로컬에 저장하고 뷰어를 내 컴퓨터에서 실행합니다. 지도를 infrawalk 서버로 전송하지 않습니다. [외부와 통신하는 경우](#보안과-개인정보)
@@ -43,9 +45,22 @@ infrawalk demo
 
 데모는 사용 가능한 로컬 포트에서 브라우저를 엽니다. 가짜 데이터를 사용하므로 클라우드 계정이 필요 없습니다. 자동으로 열지 않으려면 `infrawalk demo --no-open`을 실행한 뒤 출력된 주소를 사용하세요. Cloudflare Queues 권한 경고는 수집이 일부 누락된 상황을 보여 주는 예시입니다.
 
+### 워커가 옮겨 간 클러스터를 찾아보세요
+
 1. `/`를 누르고 **Store API**를 검색한 뒤 Enter를 누릅니다.
-2. 오른쪽 패널에서 **Order queue**를 선택합니다. API가 주문을 보내고 **Order worker**가 읽는 흐름을 확인합니다.
-3. **비교**를 누릅니다. **Order worker**가 **Core cluster**에서 **Batch cluster**로 옮겨진 것을 확인합니다.
+2. 오른쪽 패널에서 **Order queue**를 선택하고 연결 항목 위에 마우스를 올려 보세요. 어느 쪽이 변수에서 발견한 연결이고, 어느 쪽이 사람이 기록한 연결일까요?
+3. **비교**를 누르고 **옮김**에서 **Order worker**를 찾으세요.
+
+<details>
+<summary>정답과 근거 확인하기</summary>
+
+Store API는 [ORDERS_QUEUE_URL](examples/demo/observed/111122223333.ap-northeast-2.iw#L236-L242) 변수로 큐를 참조합니다. 워커가 큐에서 주문을 읽는다는 사실은 [개발자가 HCL로 기록](examples/demo/store.iw#L114-L120)했습니다. 변경안에서 워커는 **Core cluster**에서 **Batch cluster**로 이동합니다.
+
+</details>
+
+**내 환경에서 확인하기** — 직접 관리하는 테스트 환경에서 [공급자 하나를 연결](docs/ko/guide/sources.md)하고 이미 알고 있는 의존성 하나가 지도에 보이는지 확인해 보세요.
+
+[Threads에 사용 경험 남기기](https://www.threads.com/@catchmeif404/post/DhHg1NKmGey) · [오류 제보](https://github.com/catchmeif404/infrawalk/issues/new?template=bug.yml). 어느 단계까지 됐는지, 어디서 막혔는지만 알려 주세요. 실제 지도, 캡처, 로그는 올리지 마세요.
 
 ## 현재 구성에서 변경안까지
 

@@ -1,0 +1,37 @@
+name: Bug report · 오류 제보
+description: Report a problem using fictional data only. 가짜 데이터로 재현한 문제만 적어 주세요.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Omit maps, screenshots, raw logs, IDs, tokens, hostnames and real infrastructure details.
+        Do not disclose security issues in a public report.
+
+        공개 이슈입니다. 지도, 캡처, 로그 원문, ID, 토큰, 호스트 이름과 실제 인프라 정보는 제외하세요.
+        보안 문제는 공개 이슈에 작성하지 마세요.
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where did it break? · 문제가 생긴 단계
+      options:
+        - Install · 설치
+        - Launch demo · 데모 실행
+        - Explore or compare · 탐색과 비교
+        - Connect or sync · 계정 연결과 동기화
+        - Other · 기타
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS, install method and version · 운영체제, 설치 방법, 버전
+      placeholder: macOS, Homebrew, 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps, expected result and actual result · 재현 순서, 기대한 결과와 실제 결과
+      description: Use the bundled demo or a fictional example. 내장 데모나 가상의 예시를 사용해 주세요.
+    validations:
+      required: true

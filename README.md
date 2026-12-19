@@ -20,6 +20,8 @@
 
 **One local 3D map for AWS, Cloudflare, Supabase and Railway**
 
+[**Try the demo without cloud credentials →**](#try-the-demo)
+
 Follow a Cloudflare Pages site to its API on AWS. Bring in Supabase and Railway resources, inspect the evidence behind each connection and add any missing links in HCL.
 
 **Your map stays on your machine by default.** infrawalk stores map files locally and runs the viewer on localhost. It never uploads your map to an infrawalk server. [When data leaves your machine](#security-and-privacy)
@@ -43,9 +45,22 @@ infrawalk demo
 
 The demo opens your browser on a free loopback port. It uses fictional data and needs no cloud credentials. For a terminal-only session, use `infrawalk demo --no-open` and open the printed URL. The Cloudflare Queues warning simulates a partial sync.
 
-1. Press `/`, type **Store API**, and press Enter.
-2. Click **Order queue** in the right panel. The API publishes orders and **Order worker** consumes them.
-3. Click **Compare**. Look for **Order worker** moving from **Core cluster** to **Batch cluster**.
+### Can you find the worker’s new cluster?
+
+1. Press `/`, search for **Store API** and press Enter.
+2. Select **Order queue** in the right panel. Hover over the connections. Which one came from a variable, and which one did a developer record?
+3. Select **Compare**. Find **Order worker** under **Moved**.
+
+<details>
+<summary>Check your answer</summary>
+
+Store API references the queue through [ORDERS_QUEUE_URL](examples/demo/observed/111122223333.ap-northeast-2.iw#L236-L242). A developer [recorded the worker’s dependency](examples/demo/store.iw#L114-L120) in HCL. The proposal moves the worker from **Core cluster** to **Batch cluster**.
+
+</details>
+
+**Try your own map.** [Connect one provider](docs/guide/sources.md) in a test environment you control. Check one dependency you already know.
+
+[Share how far you got on Threads](https://www.threads.com/@catchmeif404/post/DhHg1NKmGey) or [report a bug](https://github.com/catchmeif404/infrawalk/issues/new?template=bug.yml). Just tell us which step worked or where you got stuck. Keep real maps, screenshots and logs private.
 
 ## From a running system to a proposed change
 
