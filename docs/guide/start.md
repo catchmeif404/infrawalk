@@ -19,6 +19,8 @@ The demo opens your browser on a free loopback port. It uses fictional data and 
 2. Click **Order queue** in the right panel. The API publishes orders and **Order worker** consumes them.
 3. Click **Compare**. Look for **Order worker** moving from **Core cluster** to **Batch cluster**.
 
+> **Can’t see Compare on a small screen?** Close the right panel with ×, collapse the work space list on the left, then select **Compare**. The change list opens automatically.
+
 ![Order worker moves to Batch cluster](../images/compare-en.png)
 
 ## Install the CLI

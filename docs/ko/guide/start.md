@@ -19,6 +19,8 @@ infrawalk demo
 2. 오른쪽 패널에서 **Order queue**를 선택합니다. API가 주문을 보내고 **Order worker**가 읽는 흐름을 확인합니다.
 3. **비교**를 누릅니다. **Order worker**가 **Core cluster**에서 **Batch cluster**로 옮겨진 것을 확인합니다.
 
+> **작은 화면에서 비교가 가려진다면** 오른쪽 패널의 ×를 누르고 왼쪽 작업 공간 목록을 접은 뒤 **비교**를 누르세요. 변경 목록이 다시 열립니다.
+
 ![Batch cluster로 이동한 Order worker](../../images/compare-ko.png)
 
 ## CLI 설치

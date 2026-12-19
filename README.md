@@ -51,6 +51,8 @@ The demo opens your browser on a free loopback port. It uses fictional data and 
 2. Select **Order queue** in the right panel. Hover over the connections. Which one came from a variable, and which one did a developer record?
 3. Select **Compare**. Find **Order worker** under **Moved**.
 
+> **Can’t see Compare on a small screen?** Close the right panel with ×, collapse the work space list on the left, then select **Compare**. The change list opens automatically.
+
 <details>
 <summary>Check your answer</summary>
 
