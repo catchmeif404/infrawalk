@@ -1,5 +1,7 @@
 # 데모 실행
 
+[읽기 전용 웹 데모](https://catchmeif404.com/infrawalk/)에서 **Store API → Order queue → 비교**를 선택하세요. [의견 남기기](https://github.com/catchmeif404/infrawalk/discussions/45). 실제 인프라는 아래 CLI를 설치해 로컬에서 탐색할 수 있습니다.
+
 **Homebrew · macOS와 Linux**
 
 ```bash

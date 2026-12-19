@@ -29,7 +29,8 @@ import { eventsURL, readHeaders, renamedKey, send, takeToken, typing, type EditO
 import type { Box, Document, Edge, Info, Node, Scene } from './types';
 
 // ── constants ───────────────────────────────────────────────────────────────
-const API_SCENE = './api/scene';
+const showroom = import.meta.env.MODE === 'showroom';
+const API_SCENE = showroom ? './store.json' : './api/scene';
 const API_EVENTS = './api/events';
 const CURRENT = 'current';
 // A work space scene is named SPACE + its folder name (docs/SPACES.md); any
@@ -57,7 +58,7 @@ const st: State = { doc: null, sceneName: CURRENT, focus: '', selected: '', quer
 // Edit mode (serve --edit): on or off, and what the last edit left.
 const ed = { on: false, version: '', changed: [] as string[], undo: 0 };
 // The token arrives in the address; take it out before the address is read.
-takeToken();
+if (!showroom) takeToken();
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -973,6 +974,14 @@ function renderPanel() {
     editingTarget: ed.on && !!targetOf(),
     editingSpace: ed.on && !!spaceOf(),
   });
+  if (showroom) {
+    // A fictional resource must never send visitors to a live cloud console.
+    $('panel').querySelectorAll('a[href]').forEach(a => a.replaceWith(a.classList.contains('btn') ? '' : a.textContent ?? ''));
+    const step = scene().compared ? 'compare' : st.selected;
+    $('tour')?.querySelectorAll('button').forEach(b => {
+      b.setAttribute('aria-pressed', String(b.dataset.step === step));
+    });
+  }
   if (keep) {
     const el = $('panel').querySelector<HTMLInputElement>(keep.selector);
     if (el) {
@@ -1373,7 +1382,7 @@ function renderChrome() {
     button.innerHTML = glyph(icon, 16) + '<span>' + title + '</span>';
     button.title = title;
     button.setAttribute('aria-label', title);
-    button.disabled = !st.doc;
+    button.disabled = showroom || !st.doc;
   }
   $('repoCopy').hidden = imported || !githubCopy();
   $('repoCopy').querySelector('span')!.textContent = 'GitHub · ' + (st.doc?.mcp?.directory ?? '');
@@ -1464,7 +1473,7 @@ function readHash() {
 window.addEventListener('hashchange', () => {
   if (imported) { location.reload(); return; }
   // The edit address pasted into an open tab: take the token and read again.
-  if (new URLSearchParams(location.hash.slice(1)).has('token')) { takeToken(); listen(); void load(true); return; }
+  if (!showroom && new URLSearchParams(location.hash.slice(1)).has('token')) { takeToken(); listen(); void load(true); return; }
   if (!st.doc) return;
   const before = st.sceneName;
   const hadDNS = showDNS;
@@ -1497,7 +1506,24 @@ async function load(first: boolean) {
   if (!st.doc.editable) ed.on = false;
   document.title = `${st.doc.title} · infrawalk`;
   $('title').textContent = st.doc.title;
+  if (showroom) {
+    st.doc.editable = false;
+    const { startTour } = await import('./tour');
+    startTour(step => {
+      if (step === 'compare') {
+        $('compare').click();
+      } else {
+        if (st.sceneName !== CURRENT) setScene(CURRENT);
+        select(step);
+      }
+      if (matchMedia('(max-width: 850px)').matches && step !== 'service.api') {
+        const section = $('panel').querySelector<HTMLElement>(step === 'compare' ? 'section.plan' : 'section.ps');
+        if (section) $('panel').scrollTop = section.offsetTop;
+      }
+    });
+  }
   if (first) readHash();
+  if (showroom && !location.hash) st.selected = 'service.api';
   const known = spaceOf() ? (st.doc.spaces ?? []).some(s => s.name === spaceOf()) : st.doc.targets.some(s => s.name === st.sceneName);
   if (st.sceneName !== CURRENT && !known) st.sceneName = CURRENT;
   if (st.focus && !boxById(st.focus)) st.focus = '';
@@ -1506,6 +1532,7 @@ async function load(first: boolean) {
   build();
   if (first) fly(st.focus, true);
   if (first && nodeObjs.has(st.selected)) flyToSelection(st.selected, true);
+  if (showroom) document.getElementById('demo-fallback')?.remove();
   renderPanel();
 }
 
@@ -1514,6 +1541,7 @@ void load(true);
 // The page reloads when files change. A token taken later needs a new stream.
 let events: EventSource | null = null;
 function listen() {
+  if (showroom) return;
   events?.close();
   events = new EventSource(eventsURL(API_EVENTS));
   events.addEventListener('change', () => { void load(false); });

@@ -63,3 +63,11 @@ Use `npm run preview` to serve the build locally. For a subpath, build with
 
 Keep `guide/` and `ko/guide/` in sync. Update the sidebar in `.vitepress/config.mts` and the two
 GitHub indexes (`README*.md`) when adding pages. Keep design notes and reviews out of the site.
+
+## Browser demo
+
+Run `npm run build:demo` in `viewer/` after `npm ci` to produce the static tour in `viewer/dist/`.
+Serve the directory over HTTP. The build reads only the embedded store from `examples.CopyDemo`.
+Verify the three steps on desktop and mobile, both languages, and the feedback link.
+The static viewer must not contact a cloud console, request a token, import files or open a live event stream.
+The regular `npm run build` still targets `internal/serve/dist/`.

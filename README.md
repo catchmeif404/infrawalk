@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="https://catchmeif404.com/infrawalk/"><strong>Live demo</strong></a> ·
   <a href="#try-the-demo"><strong>Quick start</strong></a> ·
   <a href="#map-your-infrastructure">Connect your cloud</a> ·
   <a href="docs/README.md">Documentation</a> ·
@@ -20,7 +21,7 @@
 
 **One local 3D map for AWS, Cloudflare, Supabase and Railway**
 
-[**Try the demo without cloud credentials →**](#try-the-demo)
+[**Explore the 3D demo in your browser →**](https://catchmeif404.com/infrawalk/) · [Install locally](#try-the-demo)
 
 Follow a Cloudflare Pages site to its API on AWS. Bring in Supabase and Railway resources, inspect the evidence behind each connection and add any missing links in HCL.
 
@@ -31,6 +32,8 @@ Follow a Cloudflare Pages site to its API on AWS. Bring in Supabase and Railway 
 [View a still image](docs/images/compare-en.png) · [Explore the demo files](examples/demo)
 
 ## Try the demo
+
+**In your browser** · [Open the fictional store](https://catchmeif404.com/infrawalk/) and follow **Store API → Order queue → Compare**. Which cluster does Order worker move to? No login or cloud credentials required. The web demo only displays sample data and uses Cloudflare Web Analytics for site traffic. Install locally to explore your own infrastructure.
 
 **Homebrew · macOS and Linux**
 
@@ -62,7 +65,7 @@ Store API references the queue through [ORDERS_QUEUE_URL](examples/demo/observed
 
 **Try your own map.** [Connect one provider](docs/guide/sources.md) in a test environment you control. Check one dependency you already know.
 
-[Share how far you got on Threads](https://www.threads.com/@catchmeif404/post/DhHg1NKmGey) or [report a bug](https://github.com/catchmeif404/infrawalk/issues/new?template=bug.yml). Just tell us which step worked or where you got stuck. Keep real maps, screenshots and logs private.
+[Tell us where you got stuck on GitHub Discussions](https://github.com/catchmeif404/infrawalk/discussions/45) or [report a bug](https://github.com/catchmeif404/infrawalk/issues/new?template=bug.yml). Just tell us which step worked or where you got stuck. Keep real maps, screenshots and logs private.
 
 ## From a running system to a proposed change
 

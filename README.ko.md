@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="https://catchmeif404.com/infrawalk/"><strong>웹 데모</strong></a> ·
   <a href="#데모-실행"><strong>빠른 시작</strong></a> ·
   <a href="#내-인프라로-시작하기">클라우드 연결</a> ·
   <a href="docs/README.ko.md">사용 가이드</a> ·
@@ -20,7 +21,7 @@
 
 **AWS·Cloudflare·Supabase·Railway를 하나의 로컬 3D 지도에**
 
-[**클라우드 계정 없이 데모 실행하기 →**](#데모-실행)
+[**설치 없이 3D 데모 열기 →**](https://catchmeif404.com/infrawalk/) · [로컬 설치](#데모-실행)
 
 Cloudflare Pages 웹사이트에서 AWS의 API까지 연결을 따라가 보세요. Supabase와 Railway 리소스도 같은 지도에 모으고, 연결 근거를 확인한 뒤 빠진 관계는 HCL로 추가할 수 있습니다.
 
@@ -31,6 +32,8 @@ Cloudflare Pages 웹사이트에서 AWS의 API까지 연결을 따라가 보세�
 [정지 화면 보기](docs/images/compare-ko.png) · [데모 파일 살펴보기](examples/demo)
 
 ## 데모 실행
+
+**브라우저에서 바로 체험** · [가상 스토어 지도](https://catchmeif404.com/infrawalk/)에서 **Store API → Order queue → 비교** 순서로 눌러 보세요. Order worker는 어느 클러스터로 옮겨졌나요? 로그인이나 클라우드 계정이 필요 없습니다. 웹 데모는 예제 데이터만 표시하며 사이트 방문 통계에는 Cloudflare Web Analytics를 사용합니다. 실제 인프라는 아래 방법으로 설치해 로컬에서 탐색하세요.
 
 **Homebrew · macOS와 Linux**
 
@@ -62,7 +65,7 @@ Store API는 [ORDERS_QUEUE_URL](examples/demo/observed/111122223333.ap-northeast
 
 **내 환경에서 확인하기** — 직접 관리하는 테스트 환경에서 [공급자 하나를 연결](docs/ko/guide/sources.md)하고 이미 알고 있는 의존성 하나가 지도에 보이는지 확인해 보세요.
 
-[Threads에 사용 경험 남기기](https://www.threads.com/@catchmeif404/post/DhHg1NKmGey) · [오류 제보](https://github.com/catchmeif404/infrawalk/issues/new?template=bug.yml). 어느 단계까지 됐는지, 어디서 막혔는지만 알려 주세요. 실제 지도, 캡처, 로그는 올리지 마세요.
+[GitHub Discussions에 사용 경험 남기기](https://github.com/catchmeif404/infrawalk/discussions/45) · [오류 제보](https://github.com/catchmeif404/infrawalk/issues/new?template=bug.yml). 어느 단계까지 됐는지, 어디서 막혔는지만 알려 주세요. 실제 지도, 캡처, 로그는 올리지 마세요.
 
 ## 현재 구성에서 변경안까지
 

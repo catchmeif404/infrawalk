@@ -1,5 +1,7 @@
 # Try the demo
 
+[Open the read-only browser demo](https://catchmeif404.com/infrawalk/) and select **Store API → Order queue → Compare**. [Share feedback](https://github.com/catchmeif404/infrawalk/discussions/45). To use your own data, install the CLI below.
+
 **Homebrew · macOS and Linux**
 
 ```bash
