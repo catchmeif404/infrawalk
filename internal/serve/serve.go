@@ -2,7 +2,7 @@
 // scene as JSON, and a server-sent event when files change. By default it is
 // read-only (GET and HEAD only). Started with Options.Edit, it also accepts
 // POST /api/edit, which changes hand-written *.iw files through package edit
-// (never observed files, never the cloud); see docs/EDIT.md.
+// and POST /api/github for user-initiated private map storage. See SECURITY.md.
 package serve
 
 import (
@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/catchmeif404/infrawalk/internal/edit"
+	"github.com/catchmeif404/infrawalk/internal/githubmap"
 
 	"github.com/catchmeif404/infrawalk/internal/lang"
 	"github.com/catchmeif404/infrawalk/internal/space"
@@ -72,12 +73,18 @@ const maxUndo = 50
 // maxEditBody is the largest edit request accepted.
 const maxEditBody = 64 << 10
 
+const pathGitHub = "/api/github"
+
 // contentJSON is the only body type /api/edit accepts.
 const contentJSON = "application/json"
 
 // Options says how the server runs.
 type Options struct {
-	// Edit turns on POST /api/edit. It needs Token and a loopback listener.
+	github githubmap.API
+	mount  func(string) (string, error)
+	root   string
+	local  bool
+	// Edit turns on POST /api/edit and /api/github. It needs Token and a loopback listener.
 	Edit bool
 	// Token must be sent in HeaderToken with every edit.
 	Token string
@@ -113,8 +120,14 @@ var securityHeaders = map[string]string{
 	"Referrer-Policy":         "no-referrer",
 }
 
-// sceneResponse is the scene plus what the viewer needs to edit it.
+// Local setup details are never included for a non-loopback listener.
+type mcpConfig struct {
+	Command   string `json:"command"`
+	Directory string `json:"directory"`
+}
+
 type sceneResponse struct {
+	MCP *mcpConfig `json:"mcp,omitempty"`
 	view.Document
 	// Editable is true when the server was started with --edit.
 	Editable bool `json:"editable"`
@@ -128,27 +141,87 @@ func Handler(dir string, opt Options) (http.Handler, error) {
 	if opt.Edit && opt.Token == "" {
 		return nil, errors.New("edit mode needs a token")
 	}
+	// Each imported revision has an independent editor, SSE stream and undo stack.
+	if opt.Edit && opt.mount == nil {
+		sites := http.NewServeMux()
+		opt.root = dir
+		opt.mount = func(folder string) (string, error) {
+			child, err := Handler(folder, opt)
+			if err != nil {
+				return "", err
+			}
+			path := "/github/" + filepath.Base(folder)
+			sites.Handle(path+"/", http.StripPrefix(path, child))
+			return path + "/", nil
+		}
+		main, err := Handler(dir, opt)
+		if err != nil {
+			return nil, err
+		}
+		sites.Handle("/", main)
+		return sites, nil
+	}
 	assets, err := fs.Sub(dist, "dist")
 	if err != nil {
 		return nil, err
+	}
+	var config *mcpConfig
+	if opt.local {
+		executable, err := os.Executable()
+		if err != nil {
+			return nil, err
+		}
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			return nil, err
+		}
+		config = &mcpConfig{Command: executable, Directory: abs}
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc(PathScene, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", contentJSON)
 		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(sceneResponse{Document: Scene(dir), Editable: opt.Edit, Version: Version(dir)})
+		_ = json.NewEncoder(w).Encode(sceneResponse{MCP: config, Document: Scene(dir), Editable: opt.Edit, Version: Version(dir)})
 	})
 	mux.HandleFunc(PathEvents, func(w http.ResponseWriter, r *http.Request) { events(w, r, dir) })
 	if opt.Edit {
 		e := &editor{dir: dir, token: opt.Token}
 		mux.Handle(PathEdit, e)
+		if opt.github == nil {
+			opt.github = githubmap.GitHub
+		}
+		mux.HandleFunc(pathGitHub, func(w http.ResponseWriter, r *http.Request) {
+			if !e.authorized(w, r) {
+				return
+			}
+			var req githubmap.Request
+			dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxEditBody))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&req); err != nil {
+				writeJSON(w, http.StatusBadRequest, errorResponse{Error: "bad_request"})
+				return
+			}
+			if req.Action == "push" {
+				e.mu.Lock()
+				defer e.mu.Unlock()
+			}
+			result, err := opt.github.Run(r.Context(), dir, opt.root, req)
+			if err == nil && result.Directory != "" {
+				result.Open, err = opt.mount(result.Directory)
+			}
+			if err != nil {
+				writeJSON(w, http.StatusUnprocessableEntity, errorResponse{Error: err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, result)
+		})
 	}
 	mux.Handle("/", http.FileServer(http.FS(assets)))
 	return guard(mux, opt), nil
 }
 
 // guard sets the security headers, checks the Host header and lets through
-// only GET and HEAD, plus POST to /api/edit in edit mode.
+// only GET and HEAD, plus the two authenticated POST handlers in edit mode.
 func guard(next http.Handler, opt Options) http.Handler {
 	hosts := map[string]bool{}
 	for _, h := range opt.Hosts {
@@ -169,7 +242,7 @@ func guard(next http.Handler, opt Options) http.Handler {
 			writeJSON(w, http.StatusForbidden, errorResponse{Error: "missing or wrong edit token: open the address infrawalk serve --edit printed"})
 			return
 		}
-		editing := opt.Edit && r.URL.Path == PathEdit
+		editing := opt.Edit && (r.URL.Path == PathEdit || r.URL.Path == pathGitHub)
 		if editing && r.Method != http.MethodPost {
 			w.Header().Set("Allow", http.MethodPost)
 			http.Error(w, "send edits with POST", http.StatusMethodNotAllowed)
@@ -237,17 +310,24 @@ type errorResponse struct {
 	Version string `json:"version,omitempty"`
 }
 
-func (e *editor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (e *editor) authorized(w http.ResponseWriter, r *http.Request) bool {
 	if origin := r.Header.Get("Origin"); origin != "" && origin != "http://"+r.Host {
 		writeJSON(w, http.StatusForbidden, errorResponse{Error: "edits are accepted only from this page"})
-		return
+		return false
 	}
 	if r.Header.Get(HeaderToken) == "" || !tokenOK(r, e.token) {
 		writeJSON(w, http.StatusForbidden, errorResponse{Error: "missing or wrong edit token: open the address infrawalk serve --edit printed"})
-		return
+		return false
 	}
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), contentJSON) {
 		writeJSON(w, http.StatusUnsupportedMediaType, errorResponse{Error: "send the edit as " + contentJSON})
+		return false
+	}
+	return true
+}
+
+func (e *editor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !e.authorized(w, r) {
 		return
 	}
 	var req editRequest
@@ -604,6 +684,7 @@ func isLoopback(addr net.Addr) (int, bool) {
 // loopback Host headers are answered; edit mode needs a loopback listener.
 func Serve(ctx context.Context, listener net.Listener, dir string, opt Options) error {
 	port, local := isLoopback(listener.Addr())
+	opt.local = local
 	if opt.Edit && !local {
 		return ErrEditNotLocal
 	}

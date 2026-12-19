@@ -3,8 +3,6 @@ package aws
 import (
 	"fmt"
 	"strings"
-
-	"github.com/catchmeif404/infrawalk/internal/lang"
 )
 
 // Connection kinds and vias written by inference.
@@ -13,19 +11,6 @@ const (
 	viaNATIP = "nat_ip"
 	viaALB   = "alb_rule"
 )
-
-// kindForTarget picks a connection kind from what is being reached.
-func kindForTarget(k lang.Kind) string {
-	switch k {
-	case lang.KindDatabase:
-		return "sql"
-	case lang.KindCache:
-		return "cache"
-	case lang.KindService, lang.KindLoadBalancer, lang.KindInstance:
-		return "http"
-	}
-	return "network_allow"
-}
 
 // inferSecurityGroups adds a connection from A to B when a security group of
 // B allows traffic from a security group A uses, and from a NAT gateway to B
@@ -65,11 +50,7 @@ func (c *collector) inferSecurityGroups() {
 		}
 	}
 	for _, p := range order {
-		kind := kindForTarget(c.kindOf[p.to])
-		if p.via == viaNATIP {
-			kind = "network_allow"
-		}
-		c.connection(c.regionOf[p.to], p.from, p.to, kind, p.via, strings.Join(evidence[p], "; "))
+		c.connection(c.regionOf[p.to], p.from, p.to, "network_allow", p.via, strings.Join(evidence[p], "; "))
 	}
 }
 
@@ -77,12 +58,7 @@ func (c *collector) inferSecurityGroups() {
 // to a target group an ECS service is registered in.
 func (c *collector) inferLoadBalancers() {
 	for _, lb := range sortedKeys(c.albForwards) {
-		seen := map[string]bool{}
 		for _, f := range c.albForwards[lb] {
-			if seen[f.Service] {
-				continue
-			}
-			seen[f.Service] = true
 			c.connection(c.regionOf[lb], lb, f.Service, "http", viaALB, f.Evidence)
 		}
 	}

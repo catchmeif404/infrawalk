@@ -1,6 +1,6 @@
 # Write an infrawalk map
 
-[한국어](LANGUAGE.ko.md)
+[한국어](ko/LANGUAGE.md)
 
 infrawalk map files use HCL syntax and end in `.iw`. Use blocks such as `project`, `service`, and `connection` to describe infrastructure. The files describe a map. Viewing the map or syncing a source leaves the cloud resources untouched.
 
@@ -49,11 +49,11 @@ infrawalk serve my-map
 
 ## Add names and connections to synced resources
 
-A `source` block tells `infrawalk sync` what to read. Use [the Railway starter](../README.md#map-a-railway-account), [AWS setup](aws/README.md), or [collector configuration](PLUGINS.md). The config can refer to a local login, profile, or token environment variable name. Supply credentials through that method.
+A `source` block tells `infrawalk sync` what to read. Use [the Railway starter](guide/sources.md#map-a-railway-account), [AWS setup](aws/README.md), or [collector configuration](PLUGINS.md). The config can refer to a local login, profile, or token environment variable name. Supply credentials through that method.
 
 Generated snapshots live in `observed/`. Keep your edits in files in the map folder so they persist across syncs. To add a label or override the display title of an observed resource, copy its quoted block label from the snapshot into an `id` attribute in a block **of the same type**. For connection endpoints, you can use either an unquoted local reference or a quoted observed ID.
 
-This separate example uses the fake Railway snapshot in [examples/demo/observed](../examples/demo/observed). If trying it on your map, substitute the IDs from your own snapshot.
+This separate example uses the fake Railway snapshot in [examples/demo/observed](https://github.com/catchmeif404/infrawalk/tree/main/examples/demo/observed). If trying it on your map, substitute the IDs from your own snapshot.
 
 ```hcl
 service "search" {
@@ -69,36 +69,42 @@ connection "search-to-db" {
 }
 ```
 
-## Group resources and describe a proposed change
+## Notes and work spaces
 
-Append the next example to the first map. To group the API under Commerce in the viewer, add `system = system.commerce` inside the existing `service "api"` block. A `note` adds context to a resource. A `target` overlays a proposed map on the current map; it still loads, but new designs belong in work spaces (`infrawalk space new "<title>"`, docs/SPACES.md), and the viewer turns a target into one with a button.
+Append this note to your first map. A reference can point to a block in another file in the same folder.
 
 ```hcl
-system "commerce" {
-  title = "Commerce"
-  color = "#2F6BEB"
-}
-
 note "orders-owner" {
   on   = database.orders
   text = "The commerce team maintains this database."
 }
+```
 
-target "add-cache" {
-  title = "Add an API cache"
+Run `infrawalk space new "Add cache"` in the map directory. Create `spaces/add-cache/cache.iw`
+with the following blocks. They refer to the copied project and service.
 
-  cache "sessions" {
-    title   = "Session cache"
-    project = project.shop
-    engine  = "redis"
-  }
+```hcl
+cache "sessions" {
+  title   = "Session cache"
+  project = project.shop
+  engine  = "redis"
+}
 
-  connection "api-to-cache" {
-    from = service.api
-    to   = cache.sessions
-    kind = "cache"
-  }
+connection "api-to-cache" {
+  from = service.api
+  to   = cache.sessions
+  kind = "cache"
+  via  = "manual"
 }
 ```
 
-For more examples, see [the demo maps](../examples/demo). Once your MCP client is connected to the map folder, you can also ask it to add a connection, explain its evidence, and run validation.
+Run `infrawalk validate`, then `infrawalk serve` and select **Add cache**. Compare shows two additions,
+the cache and its connection. Existing `target` blocks still load. Converting a target to a work space
+removes the original target block. [Design a change](guide/spaces.md)
+
+## Connection kinds and evidence
+
+Use `kind` for the relationship and `via` for its source. For verified links you add yourself,
+use `via = "manual"` and include a short `note`. Supported connection kinds are listed below.
+
+`http`, `sql`, `cache`, `s3`, `storage`, `kv`, `queue`, `dns`, `deploy`, `secret`, `network_allow`, `other`.

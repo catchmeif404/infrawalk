@@ -56,10 +56,37 @@ role "arn:aws:iam::111122223333:role/demo-ecs-execution" {
   trusted_by = ["ecs-tasks.amazonaws.com"]
 }
 
+resource "arn:aws:secretsmanager:ap-northeast-2:111122223333:secret:demo/api/database-url-AbCdEf" {
+  title   = "demo/api/database-url"
+  account = "111122223333"
+  type    = "secretsmanager:secret"
+  region  = "ap-northeast-2"
+}
+
+resource "arn:aws:ssm:ap-northeast-2:111122223333:parameter/demo/api/pay-key" {
+  title   = "/demo/api/pay-key"
+  account = "111122223333"
+  type    = "ssm:parameter"
+  region  = "ap-northeast-2"
+}
+
+external "registry:111122223333:111122223333.dkr.ecr.ap-northeast-2.amazonaws.com/demo-api" {
+  title    = "111122223333.dkr.ecr.ap-northeast-2.amazonaws.com/demo-api"
+  provider = "registry"
+}
+
 connection "dns/api.demo.example->demo-alb" {
   from     = "Z0DEMO000000000/api.demo.example./A"
   to       = "arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/app/demo-alb/0f1e2d3c4b5a6978"
   kind     = "dns"
   via      = "dns"
   evidence = "api.demo.example. → demo-alb-123456789.ap-northeast-2.elb.amazonaws.com"
+}
+
+connection "image/111122223333.dkr.ecr.ap-northeast-2.amazonaws.com/demo-api->demo-api" {
+  from     = "registry:111122223333:111122223333.dkr.ecr.ap-northeast-2.amazonaws.com/demo-api"
+  to       = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
+  kind     = "deploy"
+  via      = "image"
+  evidence = "ECS task definition image"
 }

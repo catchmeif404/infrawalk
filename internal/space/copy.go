@@ -69,7 +69,7 @@ func merged(cfg *lang.Config) []block {
 		if !it.Observed {
 			continue
 		}
-		if i, ok := handByID[it.Name]; ok && out[i].kind == it.Kind {
+		if i, ok := handByID[it.Name]; ok && lang.MatchesObserved(out[i].kind, it) {
 			// The hand-written block wins attribute by attribute.
 			attrs := copyAttrs(it.Body.Attrs)
 			for k, v := range out[i].attrs {

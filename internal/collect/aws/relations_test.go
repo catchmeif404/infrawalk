@@ -35,6 +35,10 @@ const (
 
 type fakeLambda struct{}
 
+func (fakeLambda) GetFunctionConfiguration(context.Context, *lambda.GetFunctionConfigurationInput, ...func(*lambda.Options)) (*lambda.GetFunctionConfigurationOutput, error) {
+	return &lambda.GetFunctionConfigurationOutput{}, nil
+}
+
 func (fakeLambda) ListFunctions(context.Context, *lambda.ListFunctionsInput, ...func(*lambda.Options)) (*lambda.ListFunctionsOutput, error) {
 	return &lambda.ListFunctionsOutput{Functions: []lambdatypes.FunctionConfiguration{
 		{FunctionArn: aws.String(fFunc), FunctionName: aws.String("demo-thumbs"), Runtime: lambdatypes.RuntimeNodejs22x,
@@ -209,10 +213,9 @@ func TestRelationsFromConfiguration(t *testing.T) {
 			t.Errorf("%s\n  got  %q\n  want %q", pair, got[pair], w)
 		}
 	}
-	// The Lambda shares the app security group, so the database connection
-	// already exists; the environment variable adds evidence to it.
+	// The endpoint establishes the dependency. The shared group corroborates it.
 	db := got[fFunc+" -> "+fDB]
-	if !strings.HasPrefix(db, "security_group (") || !strings.Contains(db, "variable DATABASE_HOST (Lambda demo-thumbs)") {
+	if !strings.HasPrefix(db, "env (") || !strings.Contains(db, "allows") || !strings.Contains(db, "variable DATABASE_HOST (Lambda demo-thumbs)") {
 		t.Errorf("database connection should be one, with both kinds of evidence: %q", db)
 	}
 	if sl := got[fFunc+" -> "+fServerless]; !strings.Contains(sl, "variable SESSION_HOST (Lambda demo-thumbs)") {
@@ -239,7 +242,7 @@ func TestRelationsFromConfiguration(t *testing.T) {
 }
 
 func TestResolveValues(t *testing.T) {
-	c := &collector{kindOf: map[string]lang.Kind{fLB: lang.KindLoadBalancer, fTable: lang.KindDatabase, fFunc: lang.KindFunction, fBucket: lang.KindBucket},
+	c := &collector{partition: "aws", kindOf: map[string]lang.Kind{fLB: lang.KindLoadBalancer, fTable: lang.KindDatabase, fFunc: lang.KindFunction, fBucket: lang.KindBucket},
 		hosts: map[string]string{fLBDNS: fLB}, names: map[string]string{"demo-assets-111122223333": fBucket}}
 	cases := map[string]string{
 		fListener:                                   fLB,
@@ -248,7 +251,7 @@ func TestResolveValues(t *testing.T) {
 		"https://" + fLBDNS + "/v1/orders":          fLB,
 		"dualstack." + fLBDNS:                       fLB,
 		"demo-assets-111122223333.s3.amazonaws.com": fBucket,
-		"s3://demo-assets-111122223333/":            "",
+		"s3://demo-assets-111122223333/":            fBucket,
 		"arn:aws:apigateway:x:lambda:path/functions/" + fFunc + "/i": fFunc,
 		"prod": "",
 		"":     "",

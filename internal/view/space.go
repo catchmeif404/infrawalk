@@ -1,6 +1,8 @@
 package view
 
 import (
+	"maps"
+
 	"github.com/catchmeif404/infrawalk/internal/model"
 )
 
@@ -87,6 +89,19 @@ func compare(cur, sp model.Model, nodes []model.Node, mk *marks) []model.Node {
 	}
 	for i := range ghosts {
 		g := &ghosts[i]
+		g.Refs = maps.Clone(g.Refs)
+		for attr, refs := range g.Refs {
+			mapped := make([]model.NodeKey, 0, len(refs))
+			for _, ref := range refs {
+				id := curKey[ref]
+				if key, ok := spBy[id]; ok {
+					mapped = append(mapped, key)
+				} else if key, ok := ghostBy[id]; ok {
+					mapped = append(mapped, key)
+				}
+			}
+			g.Refs[attr] = mapped
+		}
 		if !g.HasParent {
 			continue
 		}

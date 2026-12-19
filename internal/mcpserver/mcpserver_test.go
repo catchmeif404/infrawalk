@@ -24,9 +24,14 @@ func copyDemo(t *testing.T) string {
 
 func connect(t *testing.T, dir string) *mcp.ClientSession {
 	t.Helper()
+	return connectServer(t, New(dir, "test", io.Discard))
+}
+
+func connectServer(t *testing.T, server *mcp.Server) *mcp.ClientSession {
+	t.Helper()
 	ctx := context.Background()
 	serverT, clientT := mcp.NewInMemoryTransports()
-	if _, err := New(dir, "test", io.Discard).Connect(ctx, serverT, nil); err != nil {
+	if _, err := server.Connect(ctx, serverT, nil); err != nil {
 		t.Fatal(err)
 	}
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "test"}, nil).Connect(ctx, clientT, nil)
@@ -234,5 +239,23 @@ func TestSpaceTools(t *testing.T) {
 	_, res = call[EditOutput](t, cs, "add_note", map[string]any{"space": "../x", "name": "n", "on": "service.api", "text": "x"})
 	if !res.IsError {
 		t.Error("a space name outside spaces/ was accepted")
+	}
+}
+
+func TestLocalReadOnlyTools(t *testing.T) {
+	cs := connectServer(t, newServer(copyDemo(t), "test", io.Discard, true))
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"overview": true, "get_resource": true, "list_resources": true, "list_spaces": true, "validate": true}
+	for _, tool := range res.Tools {
+		if !want[tool.Name] {
+			t.Errorf("unexpected tool %s", tool.Name)
+		}
+		delete(want, tool.Name)
+	}
+	if len(want) > 0 {
+		t.Errorf("missing tools %v", want)
 	}
 }

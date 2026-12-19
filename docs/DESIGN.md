@@ -1,7 +1,7 @@
 # infrawalk 설계 (v0, 2026-12-16 승인)
 
 > HCL로 인프라를 적고, AWS를 읽기 전용으로 동기화해 '현재 구성'을 3D 탐색 지도로 보여 주는 오픈소스 도구.
-> 라이선스 Apache-2.0 · 저장소 `catchmeif404/infrawalk`(처음엔 비공개) · 파일 확장자 `*.iw`
+> 라이선스 Apache-2.0 · 저장소 `catchmeif404/infrawalk` · 파일 확장자 `*.iw`
 
 ## 1. 무엇을 하는가
 
@@ -16,7 +16,7 @@
 ```
 
 - 실시간 감지는 하지 않습니다. `terraform plan`처럼 주기적으로 다시 읽고 비교합니다(로컬 수동 실행 또는 CI 스케줄).
-- 웹 화면은 기본이 보기 전용입니다. 고치는 일은 HCL 파일을 직접 고치거나 MCP로 합니다. `serve --edit`로 띄우면(루프백 주소만, 실행마다 열쇠) 화면에서 사람이 쓴 파일만 고칠 수 있습니다(observed·클라우드는 그대로, docs/EDIT.md, 2026-12-18 대표 결정).
+- 웹 화면은 기본이 보기 전용입니다. 고치는 일은 HCL 파일을 직접 고치거나 MCP로 합니다. `serve --edit`로 띄우면(루프백 주소만, 실행마다 열쇠) 화면에서 사람이 쓴 파일만 고칠 수 있습니다(observed·클라우드는 그대로, docs/EDIT.md, 2026-12-18).
 - AWS에는 `Describe*`/`List*`/`Get*` 계열만 부릅니다. 만들기·고치기·지우기 API는 코드에 들어가지 않으며, 테스트가 이를 검사합니다(§7).
 
 ## 2. 언어·라이브러리 선택
@@ -30,7 +30,7 @@
 | AWS | `aws-sdk-go-v2` (`config.LoadDefaultConfig`) | SSO 프로필, `AWS_ROLE_ARN`+`AWS_WEB_IDENTITY_TOKEN_FILE`(OIDC)을 SDK가 바로 처리하므로 키를 다루는 코드가 필요 없습니다 |
 | CLI | `github.com/spf13/cobra` | 하위 명령·도움말·자동 완성 |
 | MCP | `github.com/modelcontextprotocol/go-sdk` (공식, v1.9) | stdio 서버 |
-| 뷰어 | **TypeScript + three.js + Vite** | 빌드 결과(`viewer/dist`)를 Go 바이너리에 포함합니다. 상자 배치 계산은 사내 프로토타입의 선반식 배치를 옮겨 와 TS로 다시 씁니다(사용 허락 받음) |
+| 뷰어 | **TypeScript + three.js + Vite** | 빌드 결과(`internal/serve/dist`)를 Go 바이너리에 포함합니다. 상자 배치 계산은 사내 프로토타입의 선반식 배치를 옮겨 와 TS로 다시 씁니다(사용 허락 받음) |
 | 테스트 | Go `testing` + golden 파일, 뷰어는 Vitest | 해석기 오류 메시지는 golden 파일로 고정 |
 
 선택하지 않은 안: **Node/TS 단독**. JS에는 위치 정보가 담긴 진단을 주는 성숙한 HCL2 파서가 없습니다(`@cdktf/hcl2json` WASM은 JSON 변환만 합니다). 위치가 나오는 오류 메시지가 요구 사항이라 Go로 정했습니다.
@@ -51,7 +51,7 @@
 - `id`가 있는데 observed에 없음 = `plan`에 "AWS에서 사라짐"으로 나옵니다
 - observed에만 있음 = 화면에는 AWS 이름으로 나오고, `plan`에서 "이름 안 붙음"으로 셉니다(정보 수준)
 
-observed 파일은 비밀값이 없으므로 git에 넣어도 됩니다. 그러면 sync 사이에 무엇이 바뀌었는지 `git diff`로도 볼 수 있습니다.
+수집 파일에는 리소스 ID, 도메인, 네트워크 구성 등 민감할 수 있는 정보가 포함됩니다. 팀의 접근 범위를 확인한 비공개 저장소에서 파일을 검토한 뒤 변경 이력을 관리합니다.
 
 ## 4. 블록 스키마 초안
 
@@ -101,8 +101,8 @@ observed 파일은 비밀값이 없으므로 git에 넣어도 됩니다. 그러�
 connection "api-to-db" {
   from = service.api
   to   = database.main
-  kind = "sql"            # http | sql | cache | s3 | queue | dns | deploy | network_allow
-  via  = "security_group" # sync가 추정한 근거: security_group | nat_ip | alb_rule | dns (손으로 적으면 생략)
+  kind = "sql"            # http | sql | cache | s3 | queue | dns | deploy | secret | network_allow
+  via  = "manual"         # 직접 확인한 SQL 연결. 접근 허용은 network_allow로 구분합니다.
   note = "읽기 전용 복제본은 아직 없음"
 }
 
@@ -218,7 +218,7 @@ AWS 액세스 키 ID 전체(`AKIA…`/`ASIA…`), 40자 시크릿 형태, 개인
 
 - 범위: VPC·서브넷(라우팅 테이블로 공개/사설 판정)·NAT·보안 그룹·RDS·ECS(서비스·태스크 정의·역할 이름·시크릿 이름)·ALB(리스너 규칙 → 대상 그룹 → 서비스)·ElastiCache·S3·Route 53·IAM 역할 이름.
 - 연결 추정: 보안 그룹 참조(A의 SG가 B의 inbound에 있음), NAT 공인 IP 허용, ALB 규칙, DNS 레코드가 가리키는 대상.
-- 자격 증명: 로컬은 `--profile`(SSO), CI는 GitHub Actions OIDC로 읽기 전용 역할을 맡습니다(`aws-actions/configure-aws-credentials` 또는 SDK 환경 변수). 저장소에 `docs/aws/readonly-policy.json`(필요한 Describe/List 권한만)과 OIDC 신뢰 정책 예시, 매일 sync하고 `plan` 결과를 PR로 올리는 워크플로 예시를 둡니다.
+- 자격 증명: 로컬은 `--profile`(SSO), CI는 GitHub Actions OIDC로 읽기 전용 역할을 맡습니다(`aws-actions/configure-aws-credentials` 또는 SDK 환경 변수). 저장소에 `docs/aws/readonly-policy.json`(필요한 Describe/List/Get 권한)과 OIDC 신뢰 정책 예시, 매일 sync하고 `plan` 결과를 PR로 올리는 워크플로 예시를 둡니다.
 - 시크릿은 이름만, 키 ID는 앞 8자까지만 기록합니다.
 - 목록 수집(2026-12-16): 깊게 읽지 않는 나머지 리소스는 Resource Explorer(리전 기본 보기가 있을 때, 전부) 또는 태그 API(태그 붙은 것만)로 목록만 읽습니다. Lambda는 `function`, SQS는 `queue`, DynamoDB는 `database`, 나머지는 `resource`로 계정 상자에 둡니다. 스냅샷·로그 그룹·태스크 정의 같은 잡음과 이미 깊게 읽은 종류는 뺍니다.
 - 설정에서 연결 찾기(2026-12-16): Lambda(VPC 위치·환경 변수·트리거), API Gateway 연동, CloudFront 원본을 깊게 읽고, ECS·Lambda 환경 변수 값이 알려진 리소스(큐 URL·테이블·버킷 이름·DB/캐시/ALB 호스트·ARN)와 맞으면 연결로 둡니다(`via = "env"`, 근거는 변수 이름만). 이미 같은 두 리소스 사이 연결이 있으면 근거만 덧붙입니다. 찾은 후보는 모든 리소스를 읽은 뒤(목록 수집 포함) 한 번에 맞춥니다.
@@ -249,18 +249,19 @@ AWS 액세스 키 ID 전체(`AKIA…`/`ASIA…`), 40자 시크릿 형태, 개인
 
 ## 8. 뷰어 (`serve`)
 
-- three.js 3D 탐색: 계정 ⊃ VPC ⊃ 서브넷 ⊃ 클러스터 ⊃ 서비스를 상자 안의 상자로 그립니다. 누르면 안으로 들어가고(카메라 이동), 연결을 따라갑니다. 주소 `#/account/vpc/subnet/...`로 바로 열 수 있습니다.
-- 현재/목표 전환(`T`), 목표의 `remove`/`move`/새 블록을 색과 선으로 표시합니다.
+- three.js 3D 탐색: VPC 안에 각 서브넷을 공간으로 그립니다. 모든 서비스가 한 서브넷에 속한 클러스터만 그 안에 두며, 여러 서브넷을 쓰거나 위치가 불확실하면 VPC에 둡니다. DNS 레코드와 연결선은 기본 배치에서 제외하고 필요할 때 표시합니다. 누르면 안으로 들어가고(카메라 이동), 연결을 따라갑니다. URL의 `#box=…&sel=…`에 현재 위치와 선택을 기록합니다.
+- `T`로 지도와 작업 공간을 순환합니다. 복제한 공간은 현재 지도와 대조해 추가·삭제·이동을 표시합니다. 기존 목표도 읽을 수 있습니다.
 - 패널: 보안 그룹 inbound, 역할·시크릿 이름, 메모, 연결 근거(`via`).
-- 서버는 `GET`만 받습니다. 기본 주소는 127.0.0.1입니다. 루프백 주소에서는 `Host`가 127.0.0.1·localhost·[::1]이 아니면 거절합니다(DNS 리바인딩으로 다른 사이트가 지도를 읽지 못하게).
+- 기본 서버는 `GET`과 `HEAD`를 받습니다. 기본 주소는 127.0.0.1입니다. 루프백 주소에서는 `Host`가 127.0.0.1·localhost·[::1]이 아니면 거절합니다(DNS 리바인딩으로 다른 사이트가 지도를 읽지 못하게).
 - `--edit`일 때만 `POST /api/edit`를 받습니다: 열쇠 헤더, `Host`·`Origin`, JSON, 64KB, 파일 버전(바뀌었으면 409)을 검사하고 한 번에 하나씩 `internal/edit`로 고칩니다(docs/EDIT.md).
-- 화면 문구는 영어·한국어 두 가지(작업 공간 규칙).
+- `--edit`에서 `POST /api/github`는 로컬 GitHub CLI로 비공개 저장소의 지도 파일을 관리합니다. 원격 이력에서 가져온 지도는 별도 폴더에서 엽니다.
+- PNG 내보내기와 읽기 전용 JSON 교환은 브라우저에서 처리합니다. [사용 가이드](ko/guide/export.md)
+- 화면 문구는 영어·한국어 두 가지입니다.
 
-### 첫 실계정 AWS 시험 (2026-12-18)
+### 연결 추론 범위
 
-- 회사 계정을 읽기 전용 프로필로 로컬에서만 읽고 결과는 시험 뒤 지웠습니다(저장소에는 넣지 않음). 리소스 약 200개, 약 10초, 추가 권한 없이 동작.
-- 찾은 문제와 고친 것: EC2 인스턴스·ElastiCache Serverless가 목록으로만 잡혀 VPC 밖에 있었음 → 깊게 읽기(`instance` 종류 추가). Route 53 레코드 이름표가 "A"/"CNAME"뿐 → 레코드 이름을 제목으로. 경고 문구 정리.
-- 배운 것: 서비스 설정의 대부분(약 80%)이 Secrets Manager에 있어 환경 변수 매칭으로 찾을 수 있는 연결은 적음. 비밀값은 읽지 않는 원칙을 지키고, 이 빈자리는 AI(`complete_map`)나 사람이 메웁니다.
+엔드포인트·리스너 규칙·바인딩 등 설정에서 확인한 의존성과 보안 그룹·NAT의 접근 허용을 구분합니다.
+시크릿 내부에만 있는 접속 주소는 확인할 수 없습니다. [연결 정확도 유지하기](aws/README.md#연결-정확도-유지하기)
 
 ### 큰 지도 (2026-12-18)
 
@@ -271,15 +272,20 @@ AWS 액세스 키 ID 전체(`AKIA…`/`ASIA…`), 40자 시크릿 형태, 개인
 
 ## 9. MCP 서버 (`infrawalk mcp`)
 
+`--read-only`에서는 `overview`, `list_resources`, `get_resource`, `validate`, `list_spaces`만 등록합니다.
+아래는 전체 권한으로 실행했을 때의 도구입니다. [설정 예시](ko/guide/mcp.md)
+
 | 도구 | 하는 일 |
 | --- | --- |
 | `overview` | 계정·VPC·개수, 이름 안 붙은 리소스, 목표 요약 |
 | `list_resources` / `get_resource` | 거르기 / 한 리소스의 합쳐진 값·연결·메모 |
 | `annotate` | 사람 파일에 `id` 블록을 만들거나 `title`·`system`·`in`(놓일 상자)을 고침(`hclwrite`로 주석 보존) |
-| `add_note` / `remove_note` | 메모 블록 |
+| `add_note` | 메모 추가 또는 수정 |
 | `connect` | 손으로 적는 연결(`via = "manual"`, 근거는 `note`). 값을 평범한 글자로 받아 AI가 따옴표를 틀리지 않게 함 |
 | 프롬프트 `complete_map` | 목록만 읽은 리소스를 설정·IaC·문서 근거로 이름 짓고·놓고·잇게 하는 작업 순서. 근거가 없으면 메모만 남김 |
-| `upsert_target_change` | 목표 오버레이 고치기 |
+| `upsert_block` / `remove_block` | 직접 작성한 블록 편집·삭제 |
+| `list_spaces` / `new_space` | 작업 공간 조회·생성 |
+| `add_move` | 기존 목표의 이동 설정 |
 | `validate` / `plan` / `sync` | CLI와 같음 |
 
 MCP는 사람 파일만 고칩니다. observed 파일은 `sync`만 씁니다.
@@ -298,6 +304,7 @@ infrawalk/
     observed/                    observed HCL 쓰기 (hclwrite)
     plan/                        비교와 출력
     serve/                       HTTP 서버, go:embed 뷰어
+    githubmap/                   비공개 저장소의 지도 파일과 이력 관리
     mcpserver/                   MCP 도구
   viewer/                        TypeScript + three.js + Vite → viewer/dist
   examples/demo/                 가짜 데이터 예시 (*.iw, observed/*.iw)
@@ -322,9 +329,9 @@ infrawalk/
 | **3 (완료 2026-12-16)** | `plan` | 드리프트·빠진 이름·깨진 메모 golden 테스트, 종료 코드 2, 매일 plan→PR 워크플로 예시 |
 | **4 (완료 2026-12-16)** | `serve` + 뷰어 | 예시 데이터로 탐색·선택·현재/목표 전환을 브라우저에서 확인, 배치·목표 장면·읽기 전용·변경 알림 테스트 |
 | **5 (완료 2026-12-16)** | `mcp` | 주석 보존·되돌리기·비밀값 거부·observed 보호 테스트, 메모리 안 전송으로 도구 호출 테스트, stdio 실행 확인 |
-| 6 (준비 완료 2026-12-16, 공개 전환은 대표 승인 대기) | 공개 준비 | README(EN·KO)·CONTRIBUTING·SECURITY·CHANGELOG, gitleaks 기록 전체 검사(문서용 예시 키 1건만, 허용 처리), 공개 후에만 도는 CI·태그 릴리스(goreleaser) |
+| 6 (준비 완료 2026-12-16) | 공개 준비 | README(EN·KO)·CONTRIBUTING·SECURITY·CHANGELOG, gitleaks 기록 전체 검사(문서용 예시 키 1건만, 허용 처리), 공개 후에만 도는 CI·태그 릴리스(goreleaser) |
 
-## 15. 플러그인 (2026-12-16 대표 결정)
+## 15. 플러그인 (2026-12-16)
 
 AWS 말고 다른 곳(Cloudflare, Supabase …)은 **별도 실행 파일 플러그인**(`infrawalk-plugin-<종류>`, kubectl·git 플러그인 방식)이
 읽습니다. 본체가 `describe`·`collect`를 부르고 JSON으로 주고받으며, 플러그인은 본체의 **공통 종류**(account·project·function·

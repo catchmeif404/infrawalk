@@ -135,7 +135,7 @@ connection "alb_rule/demo-alb->demo-api" {
   to       = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
   kind     = "http"
   via      = "alb_rule"
-  evidence = "listener 443, host api.demo.example"
+  evidence = "listener 443, host api.demo.example; sg-0a20000000000000b allows tcp 8080 from sg-0a10000000000000a"
 }
 
 connection "nat_ip/nat-0c3c3c3c3c3c3c3c3->demo-main" {
@@ -146,18 +146,26 @@ connection "nat_ip/nat-0c3c3c3c3c3c3c3c3->demo-main" {
   evidence = "sg-0a40000000000000d allows tcp 443 from 203.0.113.10/32 (NAT public IP)"
 }
 
-connection "security_group/demo-alb->demo-api" {
-  from     = "arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/app/demo-alb/0f1e2d3c4b5a6978"
-  to       = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
-  kind     = "http"
-  via      = "security_group"
-  evidence = "sg-0a20000000000000b allows tcp 8080 from sg-0a10000000000000a"
+connection "secret_ref/demo-api->/demo/api/pay-key" {
+  from     = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
+  to       = "arn:aws:ssm:ap-northeast-2:111122223333:parameter/demo/api/pay-key"
+  kind     = "secret"
+  via      = "secret_ref"
+  evidence = "ECS secret reference PAY_KEY"
+}
+
+connection "secret_ref/demo-api->demo/api/database-url" {
+  from     = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
+  to       = "arn:aws:secretsmanager:ap-northeast-2:111122223333:secret:demo/api/database-url-AbCdEf"
+  kind     = "secret"
+  via      = "secret_ref"
+  evidence = "ECS secret reference DATABASE_URL"
 }
 
 connection "security_group/demo-api->demo-main" {
   from     = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
   to       = "arn:aws:rds:ap-northeast-2:111122223333:db:demo-main"
-  kind     = "sql"
+  kind     = "network_allow"
   via      = "security_group"
   evidence = "sg-0a30000000000000c allows tcp 5432 from sg-0a20000000000000b; sg-0a30000000000000c allows tcp 6379 from sg-0a20000000000000b"
 }
@@ -165,7 +173,7 @@ connection "security_group/demo-api->demo-main" {
 connection "security_group/demo-api->demo-sessions" {
   from     = "arn:aws:ecs:ap-northeast-2:111122223333:service/demo-core/demo-api"
   to       = "arn:aws:elasticache:ap-northeast-2:111122223333:replicationgroup:demo-sessions"
-  kind     = "cache"
+  kind     = "network_allow"
   via      = "security_group"
   evidence = "sg-0a30000000000000c allows tcp 5432 from sg-0a20000000000000b; sg-0a30000000000000c allows tcp 6379 from sg-0a20000000000000b"
 }

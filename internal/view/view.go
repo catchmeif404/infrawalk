@@ -18,8 +18,7 @@ type BoxKind string
 const (
 	BoxAccount BoxKind = "account"
 	BoxVPC     BoxKind = "vpc"
-	BoxPublic  BoxKind = "public"
-	BoxPrivate BoxKind = "private"
+	BoxSubnet  BoxKind = "subnet"
 	BoxCluster BoxKind = "cluster"
 	BoxGlobal  BoxKind = "global"
 	BoxOutside BoxKind = "outside"
@@ -74,6 +73,7 @@ type Info struct {
 	ID             string          `json:"id,omitempty"`
 	Origin         string          `json:"origin"`
 	System         string          `json:"system,omitempty"`
+	Subnets        []string        `json:"subnets,omitempty"`
 	Details        []Detail        `json:"details"`
 	SecurityGroups []SecurityGroup `json:"securityGroups,omitempty"`
 	Inbound        []Rule          `json:"inbound,omitempty"`
@@ -143,15 +143,16 @@ type Node struct {
 
 // Edge is a connection.
 type Edge struct {
-	ID       string `json:"id"`
-	From     string `json:"from"`
-	To       string `json:"to"`
-	Kind     string `json:"kind"`
-	Via      string `json:"via,omitempty"`
-	Note     string `json:"note,omitempty"`
-	Evidence string `json:"evidence,omitempty"`
-	Observed bool   `json:"observed"`
-	Change   Change `json:"change,omitempty"`
+	Hosts    []string `json:"hosts,omitempty"`
+	ID       string   `json:"id"`
+	From     string   `json:"from"`
+	To       string   `json:"to"`
+	Kind     string   `json:"kind"`
+	Via      string   `json:"via,omitempty"`
+	Note     string   `json:"note,omitempty"`
+	Evidence string   `json:"evidence,omitempty"`
+	Observed bool     `json:"observed"`
+	Change   Change   `json:"change,omitempty"`
 }
 
 // Scene is one state to draw: the current state, a target or a work space.
@@ -210,6 +211,7 @@ type Gap struct {
 var containerKinds = map[lang.Kind]BoxKind{
 	lang.KindAccount: BoxAccount,
 	lang.KindVPC:     BoxVPC,
+	lang.KindSubnet:  BoxSubnet,
 	lang.KindCluster: BoxCluster,
 	lang.KindProject: BoxProject,
 }
@@ -219,7 +221,6 @@ const (
 	outsideBoxID   = "outside"
 	defaultAccount = "account"
 	globalSuffix   = "/global"
-	tierSep        = "/"
 )
 
 // CurrentSceneName names the current state.
@@ -322,7 +323,7 @@ func build(name, title string, nodes []model.Node, edges []model.Edge, notes map
 		b.account = string(accounts[0])
 	}
 	// Containers first, parents before children, so the viewer can nest them.
-	for _, kind := range []lang.Kind{lang.KindAccount, lang.KindProject, lang.KindVPC, lang.KindCluster} {
+	for _, kind := range []lang.Kind{lang.KindAccount, lang.KindProject, lang.KindVPC, lang.KindSubnet, lang.KindCluster} {
 		for _, n := range nodes {
 			if n.Kind == kind {
 				b.containerBox(n)
@@ -342,10 +343,38 @@ func build(name, title string, nodes []model.Node, edges []model.Edge, notes map
 		if b.marks.removed[e.From] || b.marks.removed[e.To] {
 			change = ChangeRemoved
 		}
-		b.scene.Edges = append(b.scene.Edges, Edge{ID: id, From: string(e.From), To: string(e.To), Kind: e.Kind, Via: e.Via,
+		hosts := e.Hosts
+		if e.Via == "alb_rule" {
+			hosts = forwardHosts(b.byKey[e.From], b.byKey[e.To])
+		}
+		b.scene.Edges = append(b.scene.Edges, Edge{Hosts: hosts, ID: id, From: string(e.From), To: string(e.To), Kind: e.Kind, Via: e.Via,
 			Note: e.Note, Evidence: e.Evidence, Observed: e.Observed, Change: change})
 	}
 	return b.scene
+}
+
+// Match listener rules to the concrete service. The same load balancer can
+// forward unrelated applications, so its identity alone is insufficient.
+func forwardHosts(lb, service model.Node) []string {
+	var hosts []string
+	for _, listener := range lb.Nested {
+		if listener.Type != "listener" {
+			continue
+		}
+		for _, rule := range listener.Body.Nested {
+			for _, ref := range rule.Body.Attrs["forward"].Refs {
+				if (ref.ByID && ref.ID == service.ID) || (!ref.ByID && ref.String() == string(service.Key)) {
+					for _, host := range strings.Split(rule.Body.Attrs["host"].Str, ",") {
+						host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+						if host != "" {
+							hosts = append(hosts, host)
+						}
+					}
+				}
+			}
+		}
+	}
+	return hosts
 }
 
 func (b *builder) change(key model.NodeKey) Change {
@@ -382,8 +411,13 @@ func (b *builder) containerBox(n model.Node) {
 		}
 	case lang.KindVPC, lang.KindProject:
 		box.Parent = b.accountOf(n)
+	case lang.KindSubnet:
+		box.Parent = string(n.Parent)
 	case lang.KindCluster:
-		box.Parent = b.tierBox(n, b.clusterTier(n))
+		box.Parent = string(n.Parent)
+		if subnet := b.clusterSubnet(n); subnet != "" {
+			box.Parent = subnet
+		}
 	}
 	b.addBox(box)
 }
@@ -415,94 +449,54 @@ func (b *builder) vpcOf(n model.Node) (model.Node, bool) {
 	return model.Node{}, false
 }
 
-// tierBox returns the public or private box of n's VPC, creating it.
-func (b *builder) tierBox(n model.Node, kind BoxKind) string {
-	vpc, ok := b.vpcOf(n)
-	if !ok {
-		return b.accountOf(n)
+// A configured subnet list can describe several eligible locations. Only
+// nest a resource when the placement is unambiguous and within its VPC.
+func (b *builder) singleSubnet(n model.Node) string {
+	refs := n.Refs[lang.AttrSubnets]
+	if len(refs) != 1 {
+		return ""
 	}
-	id := string(vpc.Key) + tierSep + string(kind)
-	title := "Private subnets"
-	if kind == BoxPublic {
-		title = "Public subnets"
+	subnet, ok := b.byKey[refs[0]]
+	vpc, hasVPC := b.vpcOf(n)
+	if !ok || subnet.Kind != lang.KindSubnet || !hasVPC || subnet.Parent != vpc.Key {
+		return ""
 	}
-	b.addBox(Box{ID: id, Kind: kind, Title: title, Parent: string(vpc.Key)})
-	return id
+	return string(subnet.Key)
 }
 
-// subnetTier tells whether the subnets a node uses route to the internet.
-func (b *builder) subnetTier(subnets []model.NodeKey) (BoxKind, bool) {
-	for _, s := range subnets {
-		if sn, ok := b.byKey[s]; ok {
-			if v, has := sn.Attrs["internet"]; has {
-				if v.Bool {
-					return BoxPublic, true
-				}
-				return BoxPrivate, true
-			}
-		}
-	}
-	return BoxPrivate, false
-}
-
-// clusterTier is the tier most of a cluster's services run in.
-func (b *builder) clusterTier(cluster model.Node) BoxKind {
-	public, private := 0, 0
+// Keep the service hierarchy intact. A shared cluster belongs at the VPC
+// level unless all its services agree on one subnet.
+func (b *builder) clusterSubnet(cluster model.Node) string {
+	var common string
 	for _, n := range b.byKey {
-		if n.Kind != lang.KindService || n.Parent != cluster.Key {
+		if n.Kind != lang.KindService || n.Parent != cluster.Key || b.marks.removed[n.Key] {
 			continue
 		}
-		if t, ok := b.subnetTier(n.Refs[lang.AttrSubnets]); ok {
-			if t == BoxPublic {
-				public++
-			} else {
-				private++
-			}
+		subnet := b.singleSubnet(n)
+		if subnet == "" || (common != "" && common != subnet) {
+			return ""
 		}
+		common = subnet
 	}
-	if public > private {
-		return BoxPublic
-	}
-	return BoxPrivate
+	return common
 }
 
 func (b *builder) boxFor(n model.Node) string {
 	switch n.Kind {
-	case lang.KindService:
+	case lang.KindService, lang.KindNAT:
 		if n.HasParent && b.boxes[string(n.Parent)] {
 			return string(n.Parent)
 		}
 		return b.accountOf(n)
-	case lang.KindSubnet:
-		if !n.HasParent {
-			return b.accountOf(n)
-		}
-		tier := BoxPrivate
-		if n.Attrs["internet"].Bool {
-			tier = BoxPublic
-		}
-		return b.tierBox(n, tier)
-	case lang.KindNAT:
-		return b.tierBox(n, BoxPublic)
-	case lang.KindLoadBalancer:
-		if t, ok := b.subnetTier(n.Refs[lang.AttrSubnets]); ok {
-			return b.tierBox(n, t)
-		}
-		if n.Attrs["scheme"].Str == "internet-facing" {
-			return b.tierBox(n, BoxPublic)
-		}
-		return b.tierBox(n, BoxPrivate)
-	case lang.KindDatabase, lang.KindCache, lang.KindFunction, lang.KindKV, lang.KindQueue, lang.KindBucket, lang.KindResource, lang.KindInstance:
+	case lang.KindWebsite, lang.KindLoadBalancer, lang.KindDatabase, lang.KindCache, lang.KindFunction, lang.KindKV, lang.KindQueue, lang.KindBucket, lang.KindResource, lang.KindInstance:
 		if id, ok := b.parentBox(n); ok {
 			return id
 		}
-		if _, inVPC := b.vpcOf(n); inVPC {
-			subnets := n.Refs[lang.AttrSubnets]
-			if p, ok := b.byKey[n.Parent]; ok && n.HasParent && p.Kind == lang.KindSubnet {
-				subnets = []model.NodeKey{p.Key}
+		if vpc, ok := b.vpcOf(n); ok {
+			if subnet := b.singleSubnet(n); subnet != "" {
+				return subnet
 			}
-			t, _ := b.subnetTier(subnets)
-			return b.tierBox(n, t)
+			return string(vpc.Key)
 		}
 	case lang.KindSecurityGroup:
 		if vpc, ok := b.vpcOf(n); ok {
@@ -532,7 +526,7 @@ func (b *builder) parentBox(n model.Node) (string, bool) {
 		return "", false
 	}
 	switch p.Kind {
-	case lang.KindProject, lang.KindCluster:
+	case lang.KindProject, lang.KindCluster, lang.KindSubnet:
 		return string(p.Key), true
 	}
 	return "", false
@@ -543,6 +537,14 @@ func (b *builder) info(n model.Node) Info {
 	info := Info{Key: string(n.Key), Kind: n.Kind, Title: Title(n), ID: n.ID, Origin: originName(n.Origin),
 		Health: HealthOf(n.Attrs["status"].Str),
 		System: n.System, Change: b.change(n.Key), Details: []Detail{}, PlacedByHand: n.PlacedByHand()}
+	if n.Kind == lang.KindFunction && n.Attrs["platform"].Str == "cloudflare-pages" {
+		info.Kind = lang.KindWebsite
+	}
+	for _, subnet := range n.Refs[lang.AttrSubnets] {
+		if b.byKey[subnet].Kind == lang.KindSubnet {
+			info.Subnets = append(info.Subnets, string(subnet))
+		}
+	}
 	for _, note := range b.notes[n.Key] {
 		info.Notes = append(info.Notes, note.Text)
 		info.NoteNames = append(info.NoteNames, note.Name)
@@ -574,7 +576,8 @@ func (b *builder) info(n model.Node) Info {
 
 // hiddenDetail are attributes shown elsewhere (header, panels) or noise.
 var hiddenDetail = map[string]bool{
-	lang.AttrTitle: true, lang.AttrID: true, lang.AttrSystem: true, lang.AttrSGs: true,
+	"endpoint_hashes": true,
+	lang.AttrTitle:    true, lang.AttrID: true, lang.AttrSystem: true, lang.AttrSGs: true,
 	"task_role": true, "execution_role": true, "secrets": true,
 }
 

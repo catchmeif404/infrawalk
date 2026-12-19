@@ -6,6 +6,7 @@ package cloudflare
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -193,7 +194,6 @@ func (col *collector) dns(ctx context.Context) {
 		records, err := list[dnsRecord](ctx, col.c, "/zones/"+z.ID+"/dns_records", nil)
 		if err != nil {
 			col.skip("DNS records of "+z.Name, err)
-			continue
 		}
 		for _, r := range records {
 			if !dnsTypes[r.Type] {
@@ -381,7 +381,27 @@ func (col *collector) pages(ctx context.Context) {
 		var extra []plugin.Attr
 		extra = plugin.Str(extra, "url", httpsURL(p.Subdomain))
 		extra = plugin.List(extra, "routes", uniqueSorted(p.Domains))
-		col.resource("function", label, p.Name, platformPages, extra...)
+		prod := p.Deployments.Production
+		extra = plugin.List(extra, "endpoint_hashes", endpointHashes(prod.Variables))
+		col.resource("website", label, p.Name, platformPages, extra...)
+		bind := func(binding, target, kind string) {
+			if target == "" {
+				return
+			}
+			col.connect(label, target, kind, "binding", "Pages production binding "+binding, p.Name+"->"+binding)
+		}
+		for _, k := range keys(prod.D1) {
+			bind(k, col.d1[prod.D1[k].ID], "sql")
+		}
+		for _, k := range keys(prod.KV) {
+			bind(k, col.kv[prod.KV[k].ID], "kv")
+		}
+		for _, k := range keys(prod.R2) {
+			bind(k, col.known("r2", prod.R2[k].Bucket), "storage")
+		}
+		for _, k := range keys(prod.Services) {
+			bind(k, col.known("worker", prod.Services[k].Service), "http")
+		}
 		for _, d := range p.Domains {
 			if dns, ok := col.dnsByName[strings.ToLower(d)]; ok {
 				col.connect(dns, label, "http", "route", "custom domain "+d, d+"->"+p.Name)
@@ -408,4 +428,47 @@ func uniqueSorted(items []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+func keys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (col *collector) known(kind, name string) string {
+	id := col.label(kind, name)
+	for _, b := range col.blocks {
+		if b.Label == id {
+			return id
+		}
+	}
+	return ""
+}
+
+// Compare host fingerprints across providers. Never serialize variable names,
+// URLs, userinfo, paths, query strings or secret bindings.
+func endpointHashes(vars map[string]pagesVariable) []string {
+	var hashes []string
+	for key, v := range vars {
+		if v.Type != "plain_text" {
+			continue
+		}
+		key = strings.ToUpper(key)
+		if !strings.Contains(key, "API") && !strings.Contains(key, "SERVER") && !strings.Contains(key, "BACKEND") && !strings.Contains(key, "ENDPOINT") {
+			continue
+		}
+		u, err := url.Parse(strings.TrimSpace(v.Value))
+		if err != nil || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
+			continue
+		}
+		host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+		if host != "" {
+			hashes = append(hashes, fmt.Sprintf("%x", sha256.Sum256([]byte(host))))
+		}
+	}
+	return uniqueSorted(hashes)
 }

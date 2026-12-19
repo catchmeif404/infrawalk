@@ -1,6 +1,6 @@
 // Mirrors internal/view (Go). The server builds these; the viewer only draws.
 
-export type BoxKind = 'account' | 'project' | 'vpc' | 'public' | 'private' | 'cluster' | 'global' | 'outside';
+export type BoxKind = 'account' | 'project' | 'vpc' | 'subnet' | 'public' | 'private' | 'cluster' | 'global' | 'outside';
 export type Change = '' | 'added' | 'removed' | 'moved';
 export type Origin = 'observed' | 'named' | 'written';
 export type Health = '' | 'ok' | 'failed' | 'pending';
@@ -28,6 +28,7 @@ export interface Info {
   origin: Origin;
   system?: string;
   details: Detail[];
+  subnets?: string[];
   securityGroups?: SecurityGroup[];
   inbound?: Rule[];
   credentials?: Credentials;
@@ -53,6 +54,7 @@ export interface Box {
 export interface Node extends Info { box: string; hidden?: boolean }
 
 export interface Edge {
+  hosts?: string[];
   id: string;
   from: string;
   to: string;
@@ -85,6 +87,7 @@ export interface System { name: string; title: string; color: string }
 export interface Gap { source: string; type: string; account?: string; skipped: string[] }
 
 export interface Document {
+  mcp?: { command: string; directory: string };
   title: string;
   current: Scene;
   targets: Scene[];

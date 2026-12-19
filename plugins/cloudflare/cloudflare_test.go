@@ -68,7 +68,18 @@ func (f *fakeAPI) handler() http.Handler {
 			{"type": "plain_text", "name": "MODE", "text": "plain-value-that-must-not-leak"},
 		}}),
 		"/accounts/" + acct + "/workers/scripts/demo-mailer/settings": ok(map[string]any{"bindings": []map[string]string{}}),
-		"/accounts/" + acct + "/pages/projects":                       ok([]map[string]any{{"name": "demo-site", "subdomain": "demo-site.pages.dev", "domains": []string{"www.demo.example"}}}),
+		"/accounts/" + acct + "/pages/projects": ok([]map[string]any{{"name": "demo-site", "subdomain": "demo-site.pages.dev", "domains": []string{"www.demo.example"},
+			"deployment_configs": map[string]any{
+				"production": map[string]any{
+					"env_vars": map[string]any{
+						"PUBLIC_API_URL": map[string]string{"type": "plain_text", "value": "https://api.demo.example/private-path?key=private-value"},
+						"OTHER_API":      map[string]string{"type": "secret_text", "value": "https://secret.demo.example"},
+					},
+					"r2_buckets": map[string]any{"IMAGES": map[string]string{"name": "demo-assets"}},
+				},
+				"preview": map[string]any{"env_vars": map[string]any{"PREVIEW_API": map[string]string{"type": "plain_text", "value": "https://preview.demo.example"}}},
+			},
+		}}),
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
@@ -136,7 +147,7 @@ func TestCollect(t *testing.T) {
 			t.Errorf("response lacks %s", want)
 		}
 	}
-	for _, never := range []string{"plain-value-that-must-not-leak", "verification=kept-out", "MODE", "test-token", "203.0.113.50"} {
+	for _, never := range []string{"plain-value-that-must-not-leak", "verification=kept-out", "PUBLIC_API_URL", "private-path", "private-value", "secret.demo.example", "preview.demo.example", "MODE", "test-token", "203.0.113.50"} {
 		if strings.Contains(text, never) {
 			t.Errorf("response contains %q", never)
 		}
@@ -196,6 +207,26 @@ function "api" {
 	}
 	if len(v.Model.Gaps) != 1 || !v.Model.Gaps[0].HasAccount || !strings.Contains(strings.Join(v.Model.Gaps[0].Skipped, ";"), "Queues") {
 		t.Errorf("gaps %+v", v.Model.Gaps)
+	}
+	var website, apiLink, storage bool
+	for _, n := range v.Model.Nodes {
+		if n.Kind == "website" && n.Attrs["platform"].Str == "cloudflare-pages" && len(n.Attrs["endpoint_hashes"].List) == 1 {
+			website = true
+		}
+	}
+	for _, e := range v.Model.Edges {
+		if !strings.HasPrefix(string(e.From), "website[") {
+			continue
+		}
+		if e.Kind == "http" && e.To == "function.api" && e.Via == "env" {
+			apiLink = true
+		}
+		if e.Kind == "storage" && e.Via == "binding" {
+			storage = true
+		}
+	}
+	if !website || !apiLink || !storage {
+		t.Fatalf("website=%t apiLink=%t storage=%t", website, apiLink, storage)
 	}
 	if c := v.Model.Count(); c.Merged != 1 || c.Edges < 5 {
 		t.Errorf("counts %+v", c)

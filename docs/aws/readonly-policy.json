@@ -6,6 +6,7 @@
       "Effect": "Allow",
       "Action": [
         "cloudfront:ListDistributions",
+        "dynamodb:ListTables",
         "ec2:DescribeInstances",
         "ec2:DescribeNatGateways",
         "ec2:DescribeRouteTables",
@@ -26,6 +27,7 @@
         "elasticloadbalancing:DescribeRules",
         "iam:ListAccountAliases",
         "iam:ListRoles",
+        "lambda:GetFunctionConfiguration",
         "lambda:ListEventSourceMappings",
         "lambda:ListFunctions",
         "rds:DescribeDBInstances",
@@ -34,6 +36,7 @@
         "route53:ListHostedZones",
         "route53:ListResourceRecordSets",
         "s3:GetBucketPublicAccessBlock",
+        "sqs:ListQueues",
         "s3:ListAllMyBuckets",
         "tag:GetResources"
       ],

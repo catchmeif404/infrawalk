@@ -1,7 +1,7 @@
 // Run with: npm test (node --test strips the types).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitSpan, layout, type Rect } from '../src/layout.ts';
+import { fitSpan, layout, withoutDNS, type Rect } from '../src/layout.ts';
 import type { Box, Node, Scene } from '../src/types.ts';
 
 function box(id: string, kind: Box['kind'], parent?: string): Box {
@@ -66,7 +66,22 @@ test('fitSpan leaves room for labels at the screen edges', () => {
   assert.ok(Math.abs(span - 5 * 500 / 428) < 1e-9);
   // A wide scene is limited by the width instead.
   const wide = fitSpan(20, 1, 1000, 500);
-  assert.ok(Math.abs(wide - 20 / (2 * (1 - 240 / 1000))) < 1e-9);
+  assert.ok(Math.abs(wide - 20 / (2 * (1 - 72 / 1000))) < 1e-9);
   // A tiny stage never divides by zero or goes negative.
   assert.ok(fitSpan(1, 1, 50, 20) > 0);
+});
+
+test('DNS layer removes records, their edges and vacant synthetic boxes only from the projection', () => {
+  const sc: Scene = {
+    name: 'current', title: 'demo',
+    boxes: [box('vpc', 'vpc'), box('global', 'global'), box('a', 'subnet', 'vpc')],
+    nodes: [{...node('dns', 'global'), kind: 'dns_record'}, node('api', 'vpc')],
+    edges: [{id: 'route', kind: 'http', from: 'dns', to: 'api', observed: true}],
+  };
+  const map = withoutDNS(sc);
+  assert.deepEqual(map.boxes.map(b => b.id), ['vpc', 'a']);
+  assert.equal(map.edges.length, 0);
+  assert.equal(layout(map).points.size, 1);
+  assert.equal(layout(sc).points.size, 2);
+  assert.equal(sc.edges.length, 1);
 });

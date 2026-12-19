@@ -51,7 +51,7 @@ export function layout(scene: Scene): Layout {
     if (!nodesIn.has(box)) nodesIn.set(box, []);
     nodesIn.get(box)!.push(n.key);
   }
-  const order: Record<string, number> = { outside: 0, account: 1, vpc: 2, public: 3, private: 4, cluster: 5, global: 6 };
+  const order: Record<string, number> = { outside: 0, account: 1, vpc: 2, subnet: 3, public: 3, private: 4, cluster: 5, global: 6 };
 
   const measure = (id: string, isRoot: boolean): Block => {
     const children = (kids.get(id) ?? [])
@@ -106,19 +106,8 @@ export function layout(scene: Scene): Layout {
 }
 
 // Room kept free at the edges when the map is fitted to the screen, in pixels.
-// A box label starts at its box's back corner and runs to the right, so the
-// right edge needs more room than the left.
-export const FIT_PAD_LEFT = 40;
-export const FIT_PAD_RIGHT = 200;
-export const FIT_PAD_X = (FIT_PAD_LEFT + FIT_PAD_RIGHT) / 2;
+export const FIT_PAD_X = 36;
 export const FIT_PAD_Y = 36;
-
-// fitShift is how far (world units, along the screen's x axis) to move the
-// camera so the map sits FIT_PAD_LEFT from the left and FIT_PAD_RIGHT from the
-// right of a stage height px tall, for a camera half-height of span.
-export function fitShift(span: number, height: number): number {
-  return ((FIT_PAD_RIGHT - FIT_PAD_LEFT) / 2) * (2 * span / Math.max(1, height));
-}
 
 // fitSpan is the camera's half-height (world units) that shows a scene whose
 // half-extents on screen are mx by my, with FIT_PAD pixels left at each edge
@@ -128,4 +117,17 @@ export function fitSpan(mx: number, my: number, width: number, height: number): 
   const fx = Math.max(0.5, 1 - (2 * FIT_PAD_X) / w);
   const fy = Math.max(0.5, 1 - (2 * FIT_PAD_Y) / h);
   return Math.max(my / fy, mx / ((w / h) * fx));
+}
+
+
+// Project only the visible graph. Preserve the source for search, comparison,
+// domain links and editing. Empty real containers are still useful drop targets.
+export function withoutDNS(source: Scene): Scene {
+  const dns = new Set(source.nodes.filter(n => n.kind === 'dns_record').map(n => n.key));
+  if (!dns.size) return source;
+  const nodes = source.nodes.filter(n => !dns.has(n.key));
+  const edges = source.edges.filter(e => !dns.has(e.from) && !dns.has(e.to));
+  const occupied = new Set(nodes.map(n => n.box));
+  const boxes = source.boxes.filter(b => b.kind !== 'global' || occupied.has(b.id));
+  return { ...source, boxes, nodes, edges };
 }

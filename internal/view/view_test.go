@@ -1,10 +1,12 @@
 package view_test
 
 import (
-	"github.com/catchmeif404/infrawalk/internal/testutil"
 	"path/filepath"
 	"testing"
 
+	"github.com/catchmeif404/infrawalk/internal/lang"
+	"github.com/catchmeif404/infrawalk/internal/model"
+	"github.com/catchmeif404/infrawalk/internal/testutil"
 	"github.com/catchmeif404/infrawalk/internal/validate"
 	"github.com/catchmeif404/infrawalk/internal/view"
 )
@@ -34,13 +36,25 @@ func index(s view.Scene) (map[string]view.Box, map[string]view.Node, map[string]
 
 func TestCurrentPlacement(t *testing.T) {
 	doc := demo(t)
-	boxes, nodes, _ := index(doc.Current)
+	boxes, nodes, edges := index(doc.Current)
+	var found bool
+	for _, edge := range edges {
+		if edge.To == "service.api" && edge.Via == "alb_rule" && len(edge.Hosts) == 1 && edge.Hosts[0] == "api.demo.example" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("missing service-specific ALB host")
+	}
+	if nodes[`function["cloudflare:0123456789abcdef0123456789abcdef:pages/demo-site"]`].Kind != lang.KindWebsite {
+		t.Error("legacy Pages project must display as a website")
+	}
 
 	for key, box := range map[string]string{
 		"service.api":    "cluster.core",
-		"database.main":  "vpc.main/private",
-		"cache.sessions": "vpc.main/private",
-		`load_balancer["arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/app/demo-alb/0f1e2d3c4b5a6978"]`: "vpc.main/public",
+		"database.main":  `subnet["subnet-0bb2222222222222b"]`,
+		"cache.sessions": `subnet["subnet-0bb2222222222222b"]`,
+		`load_balancer["arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/app/demo-alb/0f1e2d3c4b5a6978"]`: `subnet["subnet-0aa1111111111111a"]`,
 		"bucket.assets":   `account["111122223333"]/global`,
 		"external.github": "outside",
 		`service["railway:project/prj-0001/service/svc-search"]`:                       `project["railway:project/prj-0001"]`,
@@ -52,9 +66,9 @@ func TestCurrentPlacement(t *testing.T) {
 		}
 	}
 	for id, parent := range map[string]string{
-		"vpc.main":         `account["111122223333"]`,
-		"vpc.main/private": "vpc.main",
-		"cluster.core":     "vpc.main/private",
+		"vpc.main":                           `account["111122223333"]`,
+		`subnet["subnet-0bb2222222222222b"]`: "vpc.main",
+		"cluster.core":                       `subnet["subnet-0bb2222222222222b"]`,
 	} {
 		if got := boxes[id].Parent; got != parent {
 			t.Errorf("box %s has parent %q, want %q", id, got, parent)
@@ -151,5 +165,27 @@ func TestPlacement(t *testing.T) {
 	}
 	if !has("cluster", "service") || !has("", "account") || !has("account", "bucket") {
 		t.Errorf("placement misses common cases: %v", p)
+	}
+}
+
+func TestSubnetPlacement(t *testing.T) {
+	multi := map[string][]model.NodeKey{lang.AttrSubnets: {"a", "b"}}
+	one := map[string][]model.NodeKey{lang.AttrSubnets: {"a"}}
+	m := model.Model{Nodes: []model.Node{
+		{Key: "vpc", Kind: lang.KindVPC},
+		{Key: "a", Kind: lang.KindSubnet, Parent: "vpc", HasParent: true},
+		{Key: "b", Kind: lang.KindSubnet, Parent: "vpc", HasParent: true},
+		{Key: "nat", Kind: lang.KindNAT, Parent: "b", HasParent: true},
+		{Key: "db", Kind: lang.KindDatabase, Parent: "vpc", HasParent: true, Refs: multi},
+		{Key: "vm", Kind: lang.KindInstance, Parent: "vpc", HasParent: true, Refs: one},
+		{Key: "core", Kind: lang.KindCluster, Parent: "vpc", HasParent: true},
+		{Key: "api", Kind: lang.KindService, Parent: "core", HasParent: true, Refs: multi},
+	}}
+	boxes, nodes, _ := index(view.Build("demo", m).Current)
+	if len(nodes) != 4 || boxes["a"].Kind != view.BoxSubnet || boxes["b"].Parent != "vpc" {
+		t.Fatal("subnets must be VPC children, not resource icons")
+	}
+	if nodes["nat"].Box != "b" || nodes["vm"].Box != "a" || nodes["db"].Box != "vpc" || len(nodes["db"].Subnets) != 2 || boxes["core"].Parent != "vpc" || nodes["api"].Box != "core" {
+		t.Fatal("incorrect placement for dedicated or shared subnets")
 	}
 }

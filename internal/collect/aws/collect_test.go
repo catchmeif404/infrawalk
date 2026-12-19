@@ -26,7 +26,7 @@ func TestReadOnlyAPIs(t *testing.T) {
 	apis := []reflect.Type{
 		reflect.TypeFor[EC2API](), reflect.TypeFor[ECSAPI](), reflect.TypeFor[ELBv2API](), reflect.TypeFor[RDSAPI](),
 		reflect.TypeFor[ElastiCacheAPI](), reflect.TypeFor[S3API](), reflect.TypeFor[Route53API](), reflect.TypeFor[IAMAPI](),
-		reflect.TypeFor[STSAPI](), reflect.TypeFor[ResourceExplorerAPI](), reflect.TypeFor[TaggingAPI](),
+		reflect.TypeFor[QueueAPI](), reflect.TypeFor[TableAPI](), reflect.TypeFor[STSAPI](), reflect.TypeFor[ResourceExplorerAPI](), reflect.TypeFor[TaggingAPI](),
 		reflect.TypeFor[LambdaAPI](), reflect.TypeFor[APIGatewayAPI](), reflect.TypeFor[APIGatewayV2API](), reflect.TypeFor[CloudFrontAPI](),
 	}
 	for _, api := range apis {
@@ -106,7 +106,7 @@ func TestCollectInfersAndHidesSecrets(t *testing.T) {
 	for _, want := range []string{
 		`connection "security_group/demo-api->demo-main"`,     // service -> RDS via SG reference
 		`connection "security_group/demo-api->demo-sessions"`, // service -> cache
-		`connection "security_group/demo-alb->demo-api"`,
+		`kind     = "network_allow"`,
 		`connection "alb_rule/demo-alb->demo-api"`,
 		`connection "dns/api.demo.example->demo-alb"`,
 		`connection "nat_ip/` + fNAT + `->demo-main"`,
@@ -220,6 +220,7 @@ func TestWriteRefusesSecretsAndRemovesStale(t *testing.T) {
 // iamActionPrefix maps each API interface to its IAM action prefix, and
 // iamActionName renames the operations whose IAM action has another name.
 var iamActionPrefix = map[reflect.Type]string{
+	reflect.TypeFor[QueueAPI](): "sqs", reflect.TypeFor[TableAPI](): "dynamodb",
 	reflect.TypeFor[EC2API]():              "ec2",
 	reflect.TypeFor[ECSAPI]():              "ecs",
 	reflect.TypeFor[ELBv2API]():            "elasticloadbalancing",

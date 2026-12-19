@@ -62,6 +62,7 @@ func dirArg(args []string) (string, error) {
 
 // addSyncFlags registers the flags sync, plan --refresh and mcp share.
 func addSyncFlags(cmd *cobra.Command, f *syncer.Options) {
+	cmd.Flags().StringArrayVar(&f.WorkflowDirs, "workflows", nil, "local .github/workflows directory for static ECS deployment links (repeatable)")
 	cmd.Flags().StringVar(&f.Source, "source", "", "read only this source block (by name)")
 	cmd.Flags().StringVar(&f.Profile, "profile", "", "AWS profile to use instead of the source's profile")
 	cmd.Flags().BoolVar(&f.EnvCredentials, "env-credentials", false, "ignore profiles and use the SDK default chain (CI, OIDC)")

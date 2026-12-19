@@ -69,6 +69,7 @@ func (c *collector) inventory(ctx context.Context, regions []RegionalClients) {
 	found := map[string]listed{}
 	var taggedOnly []string
 	for _, rc := range regions {
+		c.listDataStores(ctx, rc, found)
 		explored := false
 		if rc.Explorer != nil {
 			explored = c.explore(ctx, rc, found)
@@ -80,7 +81,7 @@ func (c *collector) inventory(ctx context.Context, regions []RegionalClients) {
 	}
 	if len(taggedOnly) > 0 {
 		c.warnings = append(c.warnings, fmt.Sprintf(
-			"untagged resources in %s: Resource Explorer has no default view, so only resources with tags are listed (turn on Resource Explorer to list every resource)",
+			"untagged resources in %s: Resource Explorer default view unavailable; supplemental inventory uses tags. Direct service listings are unaffected",
 			strings.Join(taggedOnly, ", ")))
 	}
 

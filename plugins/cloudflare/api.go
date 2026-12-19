@@ -192,7 +192,29 @@ type queue struct {
 	Name string `json:"queue_name"`
 }
 
+type pagesVariable struct {
+	Type  string `json:"type"`
+	Value string `json:"value"`
+}
+
 type pagesProject struct {
+	Deployments struct {
+		Production struct {
+			Variables map[string]pagesVariable `json:"env_vars"`
+			D1        map[string]struct {
+				ID string `json:"id"`
+			} `json:"d1_databases"`
+			KV map[string]struct {
+				ID string `json:"namespace_id"`
+			} `json:"kv_namespaces"`
+			R2 map[string]struct {
+				Bucket string `json:"name"`
+			} `json:"r2_buckets"`
+			Services map[string]struct {
+				Service string `json:"service"`
+			} `json:"services"`
+		} `json:"production"`
+	} `json:"deployment_configs"`
 	Name      string   `json:"name"`
 	Subdomain string   `json:"subdomain"`
 	Domains   []string `json:"domains"`

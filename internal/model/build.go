@@ -64,8 +64,9 @@ func Build(cfg *lang.Config) (Model, hcl.Diagnostics) {
 	for _, key := range order {
 		m.Nodes = append(m.Nodes, *b.sc.nodes[key])
 	}
-	m.Edges = b.edges(b.sc, cfg.Items)
+	m.Edges = normalizePermissions(b.edges(b.sc, cfg.Items), cfg.BasedOn == "current")
 	m.Edges = append(m.Edges, hostLinks(m.Nodes, m.Edges)...)
+	m.Edges = append(m.Edges, endpointLinks(m.Nodes, m.Edges)...)
 	m.Notes = b.notes(cfg)
 	m.Targets = b.targets(cfg)
 	for _, st := range cfg.SyncStatuses {
@@ -154,7 +155,7 @@ func (b *builder) nodes(cfg *lang.Config) []NodeKey {
 				humanID[id] = idRange
 				n.ID = id
 				if obs, found := observedByID[id]; found {
-					if obs.Kind != it.Kind {
+					if !lang.MatchesObserved(it.Kind, obs) {
 						b.errorf(idRange, "id kind mismatch", "id %q is a %s in the observed files, but this block is a %s.", id, obs.Kind, it.Kind)
 						n.skipParentCheck = true
 					} else {

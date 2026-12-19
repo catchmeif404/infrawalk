@@ -43,6 +43,9 @@ func (c *collector) databases(ctx context.Context, region string, api RDSAPI) {
 			attrs = observed.List(attrs, lang.AttrSubnets, subnets)
 			attrs = observed.List(attrs, lang.AttrSGs, sgs)
 			c.add(region, observed.Block{Kind: lang.KindDatabase, Label: arn, Attrs: attrs})
+			if secret := db.MasterUserSecret; secret != nil && aws.ToString(secret.SecretArn) != "" {
+				register(c.managedDB, aws.ToString(secret.SecretArn), arn)
+			}
 			if db.Endpoint != nil {
 				c.host(aws.ToString(db.Endpoint.Address), arn)
 			}
@@ -67,7 +70,7 @@ func (c *collector) caches(ctx context.Context, region string, api ElastiCacheAP
 	var clusters []ectypes.CacheCluster
 	var marker *string
 	for {
-		out, err := api.DescribeCacheClusters(ctx, &elasticache.DescribeCacheClustersInput{Marker: marker})
+		out, err := api.DescribeCacheClusters(ctx, &elasticache.DescribeCacheClustersInput{Marker: marker, ShowCacheNodeInfo: aws.Bool(true)})
 		if err != nil {
 			c.warn(region+" ElastiCache clusters", err)
 			return
@@ -77,9 +80,21 @@ func (c *collector) caches(ctx context.Context, region string, api ElastiCacheAP
 			break
 		}
 	}
+	memberHosts := map[string][]string{}
 	firstMember := map[string]ectypes.CacheCluster{}
 	for _, cl := range clusters {
 		rg := aws.ToString(cl.ReplicationGroupId)
+		for _, node := range cl.CacheNodes {
+			if node.Endpoint == nil {
+				continue
+			}
+			h := aws.ToString(node.Endpoint.Address)
+			if rg == "" {
+				c.host(h, aws.ToString(cl.ARN))
+			} else {
+				memberHosts[rg] = append(memberHosts[rg], h)
+			}
+		}
 		if rg == "" {
 			c.cacheBlock(region, aws.ToString(cl.ARN), aws.ToString(cl.CacheClusterId), aws.ToString(cl.Engine), aws.ToString(cl.EngineVersion), aws.ToString(cl.CacheNodeType), cl, groups)
 			if e := cl.ConfigurationEndpoint; e != nil {
@@ -102,6 +117,9 @@ func (c *collector) caches(ctx context.Context, region string, api ElastiCacheAP
 		for _, rg := range out.ReplicationGroups {
 			id := aws.ToString(rg.ReplicationGroupId)
 			member := firstMember[id]
+			for _, h := range memberHosts[id] {
+				c.host(h, aws.ToString(rg.ARN))
+			}
 			c.cacheBlock(region, aws.ToString(rg.ARN), id, aws.ToString(rg.Engine), aws.ToString(member.EngineVersion), aws.ToString(rg.CacheNodeType), member, groups)
 			if e := rg.ConfigurationEndpoint; e != nil {
 				c.host(aws.ToString(e.Address), aws.ToString(rg.ARN))

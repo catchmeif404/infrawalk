@@ -10,6 +10,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/apigateway"
 	"github.com/aws/aws-sdk-go-v2/service/apigatewayv2"
 	"github.com/aws/aws-sdk-go-v2/service/cloudfront"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/aws/aws-sdk-go-v2/service/ecs"
 	"github.com/aws/aws-sdk-go-v2/service/elasticache"
@@ -21,6 +22,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/resourcegroupstaggingapi"
 	"github.com/aws/aws-sdk-go-v2/service/route53"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/sqs"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 )
 
@@ -77,7 +79,8 @@ func NewClients(ctx context.Context, o Options) (Clients, error) {
 	for _, r := range o.Regions {
 		rc := regional(r)
 		out.Regions = append(out.Regions, RegionalClients{
-			Region:       r,
+			Region: r,
+			Queues: sqs.NewFromConfig(rc), Tables: dynamodb.NewFromConfig(rc),
 			EC2:          ec2.NewFromConfig(rc),
 			ECS:          ecs.NewFromConfig(rc),
 			ELBv2:        elbv2.NewFromConfig(rc),

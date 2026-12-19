@@ -8,7 +8,8 @@ import (
 )
 
 func newMCPCmd() *cobra.Command {
-	return &cobra.Command{
+	var readOnly bool
+	cmd := &cobra.Command{
 		Use:   "mcp [dir]",
 		Short: "Run the MCP server (stdio) so an AI can read the map, edit files and sync",
 		Long: "Starts an MCP server on stdin/stdout for dir. Tools: overview, list_resources,\n" +
@@ -23,7 +24,12 @@ func newMCPCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if readOnly {
+				return mcpserver.RunReadOnly(ctxOf(cmd), dir, version, os.Stderr)
+			}
 			return mcpserver.Run(ctxOf(cmd), dir, version, os.Stderr)
 		},
 	}
+	cmd.Flags().BoolVar(&readOnly, "read-only", false, "expose only local inspection tools; disable edits, sync and cloud refresh")
+	return cmd
 }

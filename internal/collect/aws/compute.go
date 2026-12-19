@@ -159,8 +159,18 @@ func (c *collector) taskDefinition(ctx context.Context, region string, api ECSAP
 		if image == "" && (cd.Essential == nil || aws.ToBool(cd.Essential)) {
 			image = aws.ToString(cd.Image)
 		}
+		if img := aws.ToString(cd.Image); img != "" {
+			c.imageSource(service, img)
+		}
 		for _, s := range cd.Secrets {
+			c.secretRef(region, service, aws.ToString(s.Name), aws.ToString(s.ValueFrom))
 			secretNames = append(secretNames, SecretName(aws.ToString(s.ValueFrom)))
+		}
+		for _, file := range cd.EnvironmentFiles {
+			bucket, _, _ := strings.Cut(aws.ToString(file.Value), "/")
+			if strings.HasPrefix(bucket, "arn:"+c.partition+":s3:::") {
+				c.pend(service, bucket, "s3", "env", "ECS environment file")
+			}
 		}
 		for _, kv := range cd.Environment {
 			c.env = append(c.env, envVar{owner: service, name: aws.ToString(kv.Name), value: aws.ToString(kv.Value), where: "task definition " + shortID(arn)})

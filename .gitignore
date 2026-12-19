@@ -14,3 +14,10 @@
 /observed/
 
 .DS_Store
+
+/docs/node_modules/
+/docs/.vitepress/cache/
+/docs/.vitepress/dist/
+
+# Local design reviews and working assets
+/docs/reviews/

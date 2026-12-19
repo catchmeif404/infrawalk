@@ -25,8 +25,8 @@ type Result struct {
 
 // collector keeps lookup tables that connection inference needs.
 type collector struct {
-	account  string
-	warnings []string
+	account, partition string
+	warnings           []string
 
 	// blocks by scope (region or observed.GlobalScope)
 	blocks map[string][]observed.Block
@@ -58,7 +58,8 @@ type collector struct {
 
 	// hosts: host name -> resource it reaches (load balancers, databases,
 	// caches, buckets, distributions, APIs).
-	hosts map[string]string
+	hosts     map[string]string
+	managedDB map[string]string // RDS-managed secret ARN -> DB ARN
 	// names: queue, table, bucket and function names and queue URLs -> ID.
 	names map[string]string
 	// pending links found while reading, resolved by resolveLinks.
@@ -90,9 +91,13 @@ func Collect(ctx context.Context, c Clients) (Result, error) {
 		natByIP: map[string]string{}, serviceByTargetGroup: map[string]string{}, lbByDNS: map[string]string{},
 		regionOf: map[string]string{}, usedRoles: map[string]bool{}, albForwards: map[string][]albForward{},
 		conns: map[string][]observed.Block{}, connNames: map[string]int{}, short: map[string]string{},
-		hosts: map[string]string{}, names: map[string]string{}, pairs: map[string]linkRef{},
+		managedDB: map[string]string{}, hosts: map[string]string{}, names: map[string]string{}, pairs: map[string]linkRef{},
 	}
 
+	col.partition = "aws"
+	if parts := strings.Split(aws.ToString(id.Arn), ":"); len(parts) >= 2 && parts[0] == "arn" {
+		col.partition = parts[1]
+	}
 	var regions []string
 	for _, rc := range c.Regions {
 		regions = append(regions, rc.Region)
@@ -104,9 +109,14 @@ func Collect(ctx context.Context, c Clients) (Result, error) {
 	col.dns(ctx, c.Route53)
 	col.roles(ctx, c.IAM)
 	col.inventory(ctx, c.Regions)
-	col.inferSecurityGroups()
 	col.inferLoadBalancers()
+	if err := col.workflows(c.WorkflowDirs); err != nil {
+		return Result{}, err
+	}
 	col.resolveLinks()
+	// Configuration evidence wins. A firewall rule can corroborate a
+	// dependency, but cannot establish the application protocol.
+	col.inferSecurityGroups()
 
 	res := Result{Account: col.account, Warnings: col.warnings}
 	scopes := append([]string{observed.GlobalScope}, regions...)
@@ -185,6 +195,11 @@ func (c *collector) useSGs(id string, sgs []string) {
 
 // connection adds an inferred connection with a short, unique label.
 func (c *collector) connection(scope string, from, to string, kind string, via string, evidence string) {
+	pair := from + "\x00" + to
+	if ref, ok := c.pairs[pair]; ok {
+		c.addEvidence(ref, evidence)
+		return
+	}
 	base := fmt.Sprintf("%s/%s->%s", via, c.name(from), c.name(to))
 	c.connNames[base]++
 	label := base
@@ -198,9 +213,7 @@ func (c *collector) connection(scope string, from, to string, kind string, via s
 	attrs = observed.Str(attrs, lang.AttrVia, via)
 	attrs = observed.Str(attrs, "evidence", evidence)
 	c.conns[scope] = append(c.conns[scope], observed.Block{Kind: lang.KindConnection, Label: label, Attrs: attrs})
-	if _, seen := c.pairs[from+"\x00"+to]; !seen {
-		c.pairs[from+"\x00"+to] = linkRef{scope: scope, index: len(c.conns[scope]) - 1}
-	}
+	c.pairs[pair] = linkRef{scope: scope, index: len(c.conns[scope]) - 1}
 }
 
 // shortID is the readable tail of an ARN or ID: service/core/api -> api.

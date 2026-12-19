@@ -1,8 +1,7 @@
 # infrawalk — repo guide
 
 Open-source tool (Apache-2.0): write infrastructure in HCL, sync AWS read-only, walk the current state as a
-3D box-in-box map. Started 2026-12-16 (owner decision); private repo `catchmeif404/infrawalk` until the owner
-approves making it public. The workspace guide (`../CLAUDE.md`) applies on top. Design (Korean): `docs/DESIGN.md`.
+3D box-in-box map. Repository: `catchmeif404/infrawalk`. The workspace guide (`../CLAUDE.md`) applies on top. Design (Korean): `docs/DESIGN.md`.
 
 ## Rules every change follows
 
@@ -56,7 +55,5 @@ go run ./cmd/infrawalk validate examples/demo
 go run ./cmd/infrawalk serve examples/demo
 ```
 
-Status: stages 1–5 (language + `validate`, `sync`, `plan`, viewer, MCP) done and public-release prep (stage 6)
-ready 2026-12-16. Making the repo public and the first `v0.1.0` tag wait for the owner's yes. CI and release
-workflows run only on a public repo (`if: !github.event.repository.private`) so the private repo uses no minutes.
-sync is tested with fake AWS responses only; never point it at an employer account from this repo.
+The public repository runs CI on main pushes and pull requests. Releases use version tags.
+Test sync with the fake provider responses. Never point it at an employer account from this repo.

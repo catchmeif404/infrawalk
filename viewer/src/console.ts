@@ -7,7 +7,7 @@ const AWS_GLOBAL_REGION = 'us-east-1';
 
 /** consoleURL returns the provider page for id, or '' when there is none. */
 export function consoleURL(kind: string, id: string, region = ''): string {
-  if (!id) return '';
+  if (!id || !/^[a-z0-9-]*$/i.test(region)) return '';
   if (id.startsWith('arn:')) return awsARN(id);
   if (id.startsWith('railway:')) return railway(id);
   if (id.startsWith('supabase:')) return supabase(id);

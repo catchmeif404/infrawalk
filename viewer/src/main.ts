@@ -1,5 +1,5 @@
 // infrawalk viewer: draws the scene the server built, read-only.
-// Walk into boxes (account ⊃ VPC ⊃ subnet tier ⊃ cluster ⊃ service), select a
+// Walk into boxes (account ⊃ VPC ⊃ subnet ⊃ cluster ⊃ service), select a
 // resource to see its panel and light up its connections, switch to a target.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -10,14 +10,20 @@ import '@fontsource/outfit/latin-700.css';
 import '@fontsource/jetbrains-mono/latin-500.css';
 import '@fontsource/jetbrains-mono/latin-600.css';
 import './style.css';
+import { captureMap } from './image';
+import { githubCopy } from './github';
+import { showAI, showExport, showImport, openGitHub } from './transfer';
+import { glyph } from './glyph';
 import { t, toggleLang } from './i18n';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { makeIcon, shared, statusLight } from './icons';
+import { selectedEdges, traceSelection } from './routes';
+import { iconKind } from './sculpt';
+import { makeIcon, shared, statusLight, type Icon } from './icons';
 import { renderPanel as panelHTML } from './panel';
-import { fitShift, fitSpan, layout, type Layout, type Rect } from './layout';
+import { fitSpan, layout, withoutDNS, type Layout, type Rect } from './layout';
 import { DARK, initialTheme, LIGHT, saveTheme, type Theme } from './theme';
 import { eventsURL, readHeaders, renamedKey, send, takeToken, typing, type EditOp, type EditReply } from './edit';
 import type { Box, Document, Edge, Info, Node, Scene } from './types';
@@ -56,11 +62,34 @@ takeToken();
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-function scene(): Scene {
+function fullScene(): Scene {
   const doc = st.doc!;
   const sp = spaceOf();
   if (sp) return doc.spaces?.find(s => s.name === sp) ?? doc.current;
   return doc.targets.find(s => s.name === st.sceneName) ?? doc.current;
+}
+
+const architecture = new WeakMap<Scene, Scene>();
+let showDNS = false;
+let imported = false;
+
+function scene(): Scene {
+  const source = fullScene();
+  if (showDNS) return source;
+  let visible = architecture.get(source);
+  if (!visible) {
+    visible = withoutDNS(source);
+    architecture.set(source, visible);
+  }
+  return visible;
+}
+
+function revealDNS(key: string) {
+  if (showDNS || !key || !fullScene().nodes.some(n => n.key === key && n.kind === 'dns_record')) return;
+  showDNS = true;
+  renderScenes();
+  build();
+  fly(st.focus, true);
 }
 
 // ── three setup ─────────────────────────────────────────────────────────────
@@ -106,7 +135,7 @@ function applyTheme() {
 applyTheme();
 
 // ── objects ─────────────────────────────────────────────────────────────────
-interface NodeObj { node: Node; group: THREE.Group; mats: THREE.Material[]; label: HTMLDivElement; picker: THREE.Mesh }
+interface NodeObj { icon: Icon; node: Node; group: THREE.Group; mats: THREE.Material[]; label: HTMLDivElement; picker: THREE.Mesh }
 interface BoxObj { box: Box; rect: Rect; mats: THREE.Material[]; label: HTMLDivElement; slab: THREE.Mesh }
 interface EdgeObj { edge: Edge; mats: THREE.Material[]; objs: THREE.Object3D[]; mid: THREE.Vector3 }
 
@@ -214,7 +243,7 @@ function boxStats(sc: Scene): Map<string, { total: number; failed: number }> {
   const out = new Map<string, { total: number; failed: number }>();
   const parent = new Map(sc.boxes.map(b => [b.id, b.parent ?? '']));
   for (const n of sc.nodes) {
-    if (n.hidden) continue;
+    if (n.hidden || n.change === 'removed') continue;
     for (let id = n.box, i = 0; id && i < 16; i++) {
       const s = out.get(id) ?? { total: 0, failed: 0 };
       s.total++;
@@ -278,8 +307,7 @@ function build() {
   for (const n of sc.nodes) {
     const p = lay.points.get(n.key);
     if (!p || n.hidden) continue;
-    const color = n.change === 'removed' ? theme.change.removed : theme.node[n.kind] ?? theme.fallback;
-    const icon = makeIcon(n.kind, color, theme);
+    const icon = makeIcon(iconKind(n), theme, n.change === 'removed', compactIcons);
     const group = icon.group;
     group.position.set(p.x, p.y, p.z);
     group.scale.setScalar(iconScale);
@@ -310,7 +338,7 @@ function build() {
     const tag = svc ? `<span class="ty">${esc(svc)}</span>` : '';
     const label = addLabel(`nl ${n.change ?? ''}`, dot + tag + esc(n.title), new THREE.Vector3(p.x, p.y, p.z + 0.95), () => select(n.key));
     label.dataset.key = n.key;
-    nodeObjs.set(n.key, { node: n, group, mats, label, picker });
+    nodeObjs.set(n.key, { icon, node: n, group, mats, label, picker });
   }
 
   const res = new THREE.Vector2();
@@ -342,7 +370,7 @@ function build() {
 }
 
 // Boxes that are resources show their kind and name; boxes infrawalk makes up
-// (subnet tiers, account-wide, outside) show only their translated kind. Both
+// (account-wide, outside) show only their translated kind. Both
 // carry the number of resources inside and a badge when some failed.
 function boxLabel(b: Box, s: { total: number; failed: number } | undefined, color: string): string {
   const kind = esc(boxKindLabel(b));
@@ -359,6 +387,11 @@ function gapsOf(accountKey: string) {
 
 function boxKindLabel(b: Box): string {
   const tr = t();
+  if (b.kind === 'subnet') {
+    const internet = b.info?.details.find(d => d.label === 'internet')?.value;
+    if (internet === 'true') return tr.boxKind.public;
+    if (internet === 'false') return tr.boxKind.private;
+  }
   if (b.kind === 'account' && b.provider) return tr.provider[b.provider] ?? `${b.provider} · ${tr.boxKind.account}`;
   return tr.boxKind[b.kind] ?? b.kind;
 }
@@ -370,7 +403,8 @@ function boxTitle(b: Box | undefined): string {
 
 function anchor(key: string): THREE.Vector3 | null {
   const p = lay.points.get(key);
-  if (p && nodeObjs.has(key)) return new THREE.Vector3(p.x, p.y + 1.2, p.z);
+  const obj = nodeObjs.get(key);
+  if (p && obj) return new THREE.Vector3(p.x, p.y + obj.icon.height, p.z);
   const r = lay.rects.get(key);
   if (r) return new THREE.Vector3((r.x0 + r.x1) / 2, r.floor + 0.3, (r.z0 + r.z1) / 2);
   return null;
@@ -378,7 +412,7 @@ function anchor(key: string): THREE.Vector3 | null {
 
 // ── tree helpers ────────────────────────────────────────────────────────────
 function boxById(id: string): Box | undefined { return scene().boxes.find(b => b.id === id); }
-function nodeByKey(key: string): Node | undefined { return scene().nodes.find(n => n.key === key); }
+function nodeByKey(key: string): Node | undefined { return fullScene().nodes.find(n => n.key === key); }
 
 function ancestors(boxId: string): string[] {
   const out: string[] = [];
@@ -414,7 +448,7 @@ function setOpacity(mats: THREE.Material[], factor: number) {
 }
 
 // Connection kinds the person turned off in the panel.
-const hiddenKinds = new Set<string>();
+const hiddenKinds = new Set<string>(['network_allow']);
 // Above this many connections in view, lines are bundled per box (one thick
 // line with a count) until a resource is selected or hovered: hundreds of
 // single lines are unreadable and slow.
@@ -428,21 +462,23 @@ function applyFocus() {
   // without a selection, the resource under the mouse does.
   const sel = nodeObjs.has(st.selected) ? st.selected : '';
   const hov = !sel && nodeObjs.has(hovered) ? hovered : '';
+  const highlighted = selectedEdges(sc, sel, hiddenKinds);
   const neighbors = new Set<string>();
   if (sel) {
     neighbors.add(sel);
-    for (const e of sc.edges) {
-      if (e.from === sel) neighbors.add(e.to);
-      if (e.to === sel) neighbors.add(e.from);
+    for (const e of highlighted) {
+      neighbors.add(e.from);
+      neighbors.add(e.to);
     }
   }
   for (const [key, o] of nodeObjs) {
     const inFocus = inside(o.node.box, st.focus);
     const lit = (sel ? neighbors.has(key) : inFocus) && matches(o.node, st.query);
     setOpacity(o.mats, lit ? 1 : sel ? SEL_DIM : DIM);
-    const showLabel = sel ? neighbors.has(key) : inFocus || (st.query !== '' && lit);
+    const showLabel = sel ? neighbors.has(key) || (ed.on && inFocus) : inFocus || (st.query !== '' && lit);
     o.label.classList.toggle('hide', !showLabel);
     o.label.classList.toggle('sel', key === sel);
+    o.label.classList.toggle('on-path', !!sel && neighbors.has(key));
   }
   const context = new Set<string>();
   for (const k of neighbors) {
@@ -467,7 +503,7 @@ function applyFocus() {
   const overview = !st.focus;
   const bundled = !sel && (overview || shown.length > EDGE_LIMIT);
   for (const o of edgeObjs) {
-    const touches = sel ? o.edge.from === sel || o.edge.to === sel : true;
+    const touches = !sel || highlighted.has(o.edge);
     const inView = edgeInView(o.edge);
     let factor = sel ? (touches ? 1.6 : 0) : inView ? 1 : 0.15;
     (o.mats[0] as LineMaterial).linewidth = sel && touches ? 3.5 : 2;
@@ -481,7 +517,7 @@ function applyFocus() {
     for (const x of o.objs) x.visible = factor > 0;
   }
   drawBundles(bundled ? shown.map(o => o.edge) : [], (hov ? 0.35 : 1) * (overview ? 0.6 : 1), overview ? OVERVIEW_DEPTH : Infinity);
-  markSelection(sel);
+  markSelection(sel, highlighted);
   labelsDirty = true;
   requestRender();
 }
@@ -557,7 +593,7 @@ function drawBundles(edges: Edge[], fade: number, depth = Infinity) {
 // markSelection puts a ring under the selected resource and a tag with the
 // connection kind on each of its lines.
 const selectionGroup = new THREE.Group();
-function markSelection(sel: string) {
+function markSelection(sel: string, highlighted: Set<Edge>) {
   selectionGroup.traverse(o => {
     const m = o as THREE.Mesh;
     if (!m.geometry?.userData.shared) m.geometry?.dispose();
@@ -587,8 +623,7 @@ function markSelection(sel: string) {
     selectionGroup.add(tag);
   }
   for (const o of edgeObjs) {
-    if (o.edge.from !== sel && o.edge.to !== sel) continue;
-    if (hiddenKinds.has(o.edge.kind)) continue;
+    if (!highlighted.has(o.edge)) continue;
     const div = document.createElement('div');
     div.className = 'ekind';
     div.textContent = tr.edgeKind[o.edge.kind] ?? o.edge.kind;
@@ -608,17 +643,22 @@ function edgeInView(e: Edge): boolean {
 }
 
 function select(key: string) {
+  revealDNS(key);
+  showPanel(true);
   st.selected = key;
   const n = nodeByKey(key);
-  if (n && !inside(n.box, st.focus)) st.focus = n.box;
+  const outside = n && !inside(n.box, st.focus);
+  if (outside) st.focus = n.box;
   syncHash();
-  if (n) flyToSelection(key);
+  if (n && (!ed.on || n.kind === 'website' || n.kind === 'service' && traceSelection(scene(), key, hiddenKinds).websites.length)) flyToSelection(key);
+  else if (outside) fly(n.box);
   applyFocus();
   renderPanel();
   renderCrumbs();
 }
 
 function goTo(boxId: string, selectKey = '') {
+  showPanel(true);
   st.focus = boxId;
   st.selected = selectKey;
   syncHash();
@@ -636,22 +676,25 @@ function up() {
 
 // ── camera ──────────────────────────────────────────────────────────────────
 function frame(r: Rect | null): { center: THREE.Vector3; span: number } {
-  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity, y1 = 1;
+  // Fit the projected slabs, rather than the empty corners of the scene's
+  // bounding box. Labels near the right edge are shifted by declutter().
   const rects = r ? [r] : [...lay.rects.values()];
-  for (const q of rects) { x0 = Math.min(x0, q.x0); z0 = Math.min(z0, q.z0); x1 = Math.max(x1, q.x1); z1 = Math.max(z1, q.z1); y1 = Math.max(y1, q.floor + 3); }
-  if (!isFinite(x0)) { x0 = -10; z0 = -10; x1 = 10; z1 = 10; }
-  const center = new THREE.Vector3((x0 + x1) / 2, (r?.floor ?? 0), (z0 + z1) / 2);
-  const view = new THREE.Matrix4().lookAt(ISO, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).invert();
-  let mx = 0, my = 0;
-  for (const x of [x0, x1]) for (const y of [center.y - 0.5, y1]) for (const z of [z0, z1]) {
-    const v = new THREE.Vector3(x - center.x, y - center.y, z - center.z).applyMatrix4(view);
-    mx = Math.max(mx, Math.abs(v.x)); my = Math.max(my, Math.abs(v.y));
-  }
-  const rect = stage.getBoundingClientRect();
-  const span = fitSpan(mx, my, rect.width, rect.height);
-  // Screen right is along (1, 0, -1): shift the view so labels have room.
   const right = new THREE.Vector3(1, 0, -1).normalize();
-  center.addScaledVector(right, fitShift(span, rect.height));
+  const up = new THREE.Vector3().crossVectors(ISO, right);
+  const bounds = new THREE.Box2();
+  for (const q of rects) {
+    for (const x of [q.x0, q.x1]) for (const z of [q.z0, q.z1]) {
+      for (const y of [q.y, q.floor + 3]) {
+        const point = new THREE.Vector3(x, y, z);
+        bounds.expandByPoint(new THREE.Vector2(point.dot(right), point.dot(up)));
+      }
+    }
+  }
+  const middle = bounds.getCenter(new THREE.Vector2());
+  const center = right.multiplyScalar(middle.x).addScaledVector(up, middle.y);
+  const size = bounds.getSize(new THREE.Vector2());
+  const rect = stage.getBoundingClientRect();
+  const span = bounds.isEmpty() ? 20 : fitSpan(size.x / 2, size.y / 2, rect.width, rect.height);
   return { center, span };
 }
 
@@ -678,10 +721,9 @@ function flyToSelection(key: string, instant = false) {
     if (r) pts.push(new THREE.Vector3(r.x0, r.floor, r.z0), new THREE.Vector3(r.x1, r.floor, r.z1));
   };
   add(key);
-  for (const e of scene().edges) {
-    if (hiddenKinds.has(e.kind)) continue;
-    if (e.from === key) add(e.to);
-    if (e.to === key) add(e.from);
+  for (const e of selectedEdges(scene(), key, hiddenKinds)) {
+    add(e.from);
+    add(e.to);
   }
   if (!pts.length) return;
   const PAD = 3;
@@ -692,7 +734,9 @@ function flyToSelection(key: string, instant = false) {
   flyTo(target, instant);
 }
 
+let flight = 0;
 function flyTo(target: { center: THREE.Vector3; span: number }, instant = false) {
+  cancelAnimationFrame(flight);
   const fromTarget = controls.target.clone(), fromZoom = camera.zoom;
   const toZoom = baseSpan / Math.max(target.span, 0.1);
   const dir = camera.position.clone().sub(controls.target).normalize();
@@ -705,9 +749,9 @@ function flyTo(target: { center: THREE.Vector3; span: number }, instant = false)
     camera.zoom = fromZoom + (toZoom - fromZoom) * e;
     camera.position.copy(controls.target).addScaledVector(useDir, 200);
     camera.updateProjectionMatrix();
-    if (k < 1) requestAnimationFrame(step); else applyFocus();
+    if (k < 1) flight = requestAnimationFrame(step); else applyFocus();
   };
-  requestAnimationFrame(step);
+  flight = requestAnimationFrame(step);
 }
 
 function resize() {
@@ -721,7 +765,7 @@ function resize() {
   camera.updateProjectionMatrix();
 }
 // A resized window fits the map again, unless the person moved the camera.
-controls.addEventListener('start', () => { userMoved = true; });
+controls.addEventListener('start', () => { cancelAnimationFrame(flight); userMoved = true; });
 let lastSize = '';
 new ResizeObserver(() => {
   const size = `${stage.clientWidth}x${stage.clientHeight}`;
@@ -729,7 +773,7 @@ new ResizeObserver(() => {
   const first = lastSize === '';
   lastSize = size;
   if (first || !st.doc || userMoved) { resize(); return; }
-  if (nodeObjs.has(st.selected)) { fly(st.focus, true); flyToSelection(st.selected, true); } else fly(st.focus, true);
+  if (!ed.on && nodeObjs.has(st.selected)) { fly(st.focus, true); flyToSelection(st.selected, true); } else fly(st.focus, true);
 }).observe(stage);
 
 // ── label declutter ─────────────────────────────────────────────────────────
@@ -755,12 +799,16 @@ function labelOrder(): LabelItem[] {
   for (const [key, o] of nodeObjs) {
     if (o.label.classList.contains('hide') && key !== hovered) continue;
     let p = key === st.selected ? 1000 : key === hovered ? 950 : 300;
+    if (p === 300 && st.selected && o.label.classList.contains('on-path')) p = 850;
     if (p === 300) {
       if (st.query && matches(o.node, st.query)) p += 100;
       if (o.node.health === 'failed') p += 60;
       else if (o.node.health === 'pending') p += 30;
     }
     items.push({ el: o.label, p, box: false });
+  }
+  for (const el of $('labels').querySelectorAll<HTMLDivElement>('.ekind, .bundle')) {
+    items.push({ el, p: 200, box: false });
   }
   return items.sort((a, b) => b.p - a.p);
 }
@@ -770,19 +818,29 @@ interface Area { left: number; right: number; top: number; bottom: number }
 // Before hiding a label, try moving it one row up or down (box labels) or one
 // row down (resource labels, which sit under their icon).
 function declutter() {
+  const bounds = stage.getBoundingClientRect();
   const placed: Area[] = [];
+  const handle = $('labels').querySelector('.connect-handle');
+  if (handle) placed.push(handle.getBoundingClientRect());
   const g = LABEL_GAP;
   const free = (a: Area) => !placed.some(q => a.left < q.right + g && a.right + g > q.left && a.top < q.bottom + g && a.bottom + g > q.top);
   for (const { el, box } of labelOrder()) {
     const r = el.getBoundingClientRect();
     if (!r.width) continue;
+    const left = r.left - (parseFloat(el.style.marginLeft) || 0);
+    const onPath = el.classList.contains('on-path');
+    const center = left + r.width / 2;
+    const dx = onPath && center >= bounds.left && center <= bounds.right
+      ? THREE.MathUtils.clamp(0, bounds.left + 8 - left, bounds.right - 8 - left - r.width)
+      : box && left >= bounds.left && left <= bounds.right ? Math.min(0, bounds.right - 8 - left - r.width) : 0;
+    el.style.marginLeft = dx ? `${dx}px` : '';
     const shift = parseFloat(el.style.marginTop) || 0;
     const row = r.height + g;
-    const tries = box ? [0, -row, row] : [0, row];
-    const at = tries.find(dy => free({ left: r.left, right: r.right, top: r.top - shift + dy, bottom: r.bottom - shift + dy }));
+    const tries = onPath ? [0, row, -row, 2 * row, -2 * row, 3 * row, -3 * row] : box ? [0, -row, row] : [0, row];
+    const at = tries.find(dy => free({ left: left + dx, right: left + dx + r.width, top: r.top - shift + dy, bottom: r.bottom - shift + dy }));
     el.classList.toggle('clutter', at === undefined);
     el.style.marginTop = at ? `${at}px` : '';
-    if (at !== undefined) placed.push({ left: r.left, right: r.right, top: r.top - shift + at, bottom: r.bottom - shift + at });
+    if (at !== undefined) placed.push({ left: left + dx, right: left + dx + r.width, top: r.top - shift + at, bottom: r.bottom - shift + at });
   }
 }
 
@@ -800,9 +858,18 @@ function setHovered(key: string) {
 // 0.05 keep shadow redraws rare.
 const ICON_FAR = 1.35;
 let iconScale = 1;
+let compactIcons = true;
 function scaleIcons() {
   const z = camera.zoom;
   const want = Math.round(Math.min(ICON_FAR, Math.max(1, ICON_FAR - (z - 1) * (ICON_FAR - 1))) * 20) / 20;
+  // Hysteresis avoids repeated geometry swaps around the detail threshold.
+  const pixels = 1.69 * want * z * stage.clientHeight / (camera.top - camera.bottom);
+  const compact = pixels < (compactIcons ? 48 : 40);
+  if (compact !== compactIcons) {
+    compactIcons = compact;
+    for (const o of nodeObjs.values()) o.icon.setCompact(compact);
+    renderer.shadowMap.needsUpdate = true;
+  }
   if (want === iconScale) return;
   iconScale = want;
   for (const o of nodeObjs.values()) o.group.scale.setScalar(want);
@@ -817,7 +884,13 @@ function requestRender() { needsRender = true; }
 renderer.setAnimationLoop(() => {
   controls.update();
   const view = `${camera.position.toArray().map(v => v.toFixed(3))}|${camera.zoom.toFixed(4)}|${stage.clientWidth}x${stage.clientHeight}`;
-  if (view !== lastView) { lastView = view; labelsDirty = true; needsRender = true; scaleIcons(); }
+  if (view !== lastView) {
+    $('zoom').textContent = Math.round(camera.zoom * 100) + '%';
+    lastView = view;
+    labelsDirty = true;
+    needsRender = true;
+    scaleIcons();
+  }
   if (needsRender) {
     needsRender = false;
     renderer.render(world3, camera);
@@ -876,21 +949,22 @@ const link = (key: string, text?: string) => `<button class="link" data-go="${es
 let panelKey = '';
 function renderPanel() {
   if (!st.doc) return;
-  const key = `${st.focus}|${st.selected}`;
+  highlightExplorer();
+  const key = `${st.sceneName}|${st.focus}|${st.selected}`;
   const same = key === panelKey;
   if (!same) { panelKey = key; $('panel').scrollTop = 0; }
   // A field being typed in survives the redraw (a file change redraws the
   // panel while the reader is naming what they just made).
   const active = document.activeElement as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null;
-  const typingIn = same && active && $('panel').contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) ? active : null;
+  const typingIn = same && active && (active.dataset.edit || active.classList.length) && $('panel').contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) ? active : null;
   const keep = typingIn ? {
     selector: typingIn.dataset.edit ? `[data-edit="${typingIn.dataset.edit}"]` : `.${typingIn.classList[0]}`,
     value: typingIn.value,
     start: 'selectionStart' in typingIn ? typingIn.selectionStart : null,
     end: 'selectionEnd' in typingIn ? typingIn.selectionEnd : null,
   } : null;
-  $('panel').innerHTML = panelHTML({
-    doc: st.doc, scene: scene(), focus: st.focus, selected: st.selected, hiddenKinds,
+  $('panel').innerHTML = `<button class="close-panel" aria-label="${t().inspectorClose}" title="${t().inspectorClose}">${glyph('x')}</button>` + panelHTML({
+    doc: st.doc, scene: scene(), source: fullScene(), imported, focus: st.focus, selected: st.selected, hiddenKinds,
     edgeColor: kind => theme.edge[kind] ?? theme.edge.other,
     nodeColor: kind => theme.node[kind] ?? theme.fallback,
     edgeInView, ancestors, inside, boxKindLabel,
@@ -919,6 +993,9 @@ $('panel').addEventListener('change', ev => {
   const kind = box.dataset.kind;
   if (!kind) return;
   if (box.checked) hiddenKinds.delete(kind); else hiddenKinds.add(kind);
+  if (nodeByKey(st.selected) && (!ed.on || nodeByKey(st.selected)?.kind === 'website')) {
+    flyToSelection(st.selected);
+  }
   applyFocus();
 });
 
@@ -926,6 +1003,7 @@ $('panel').addEventListener('click', ev => {
   // Ticking a kind's box must not also open or close its list.
   if ((ev.target as HTMLElement).dataset.kind) ev.stopPropagation();
   const el = ev.target as HTMLElement;
+  if (el.closest('.close-panel')) { showPanel(false); return; }
   const go = el.closest<HTMLElement>('[data-go]')?.dataset.go;
   if (go === '') goTo('');
   else if (go) {
@@ -942,7 +1020,8 @@ $('panel').addEventListener('click', ev => {
 // ── header: crumbs, scenes, search, language ────────────────────────────────
 function renderCrumbs() {
   const tr = t();
-  const parts = [`<button data-box="">${tr.home}</button>`];
+  const parts = [`<button data-box="">${glyph('grid', 15)}${tr.home}</button>`];
+  if (st.doc && st.sceneName !== CURRENT) parts.push(`<span>›</span><button data-box="">${esc(scene().title || scene().name)}</button>`);
   for (const id of ancestors(st.focus)) parts.push(`<span>›</span><button data-box="${esc(id)}">${esc(boxTitle(boxById(id)) || id)}</button>`);
   $('crumbs').innerHTML = parts.join('');
 }
@@ -973,16 +1052,158 @@ function sceneRow(name: string, title: string, icon: string, meta: string): stri
     `<span class="sp-icon">${icon}</span><span class="sp-text"><b>${esc(title)}</b>${meta ? `<small>${meta}</small>` : ''}</span></button>`;
 }
 
+// Build once per scene. Selection updates only the active row, so moving
+// through dependencies keeps the reader's open branches and scroll position.
+function renderExplorer(sc: Scene) {
+  const tree = $('explorer');
+  const expandedBoxes = new Map([...tree.querySelectorAll<HTMLDetailsElement>('details')].map(d => [d.dataset.id, d.open]));
+  const children = new Map<string, Box[]>();
+  const nodes = new Map<string, Node[]>();
+  for (const b of sc.boxes) {
+    const parent = b.parent ?? '';
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent)!.push(b);
+  }
+  for (const n of sc.nodes) {
+    if (n.hidden) continue;
+    if (!nodes.has(n.box)) nodes.set(n.box, []);
+    nodes.get(n.box)!.push(n);
+  }
+  function branch(id: string): string {
+    const boxes = (children.get(id) ?? []).map(b => {
+      const title = esc(boxTitle(b));
+      const expanded = expandedBoxes.get(b.id) ?? (sc.nodes.length < 100 && (b.kind === 'account' || b.kind === 'vpc' || b.kind === 'subnet' || b.kind === 'cluster'));
+      return `<details data-id="${esc(b.id)}" ${expanded ? 'open' : ''}><summary>${glyph('right', 13)}` +
+        `<button data-go="${esc(b.id)}" title="${title}">${glyph(b.kind)}<span>${title}</span></button></summary>` +
+        `<div>${branch(b.id)}</div></details>`;
+    });
+    const rows = (nodes.get(id) ?? []).map(n => {
+      const model = iconKind(n);
+      const mark = n.change ? { removed: '−', added: '+', moved: '↔' }[n.change] : '';
+      return `<button data-go="${esc(n.key)}" title="${esc(n.title)}" style="--c:${theme.node[model] ?? theme.fallback}">` +
+        `${glyph(model)}<span>${esc(n.title)}</span>${mark}</button>`;
+    });
+    return boxes.join('') + rows.join('');
+  }
+  tree.innerHTML = `<h3>${t().explorer}</h3>${branch('')}`;
+}
+
+function highlightExplorer() {
+  const tree = $('explorer');
+  tree.querySelector('[aria-current]')?.removeAttribute('aria-current');
+  const key = st.selected || st.focus;
+  if (!key) return;
+  const row = tree.querySelector<HTMLElement>(`[data-go="${CSS.escape(key)}"]`);
+  if (!row) return;
+  row.setAttribute('aria-current', 'true');
+  for (let parent = row.closest('details'); parent; parent = parent.parentElement?.closest('details') ?? null) {
+    parent.open = true;
+  }
+  if (!$('spaces').classList.contains('closed')) row.scrollIntoView({ block: 'nearest' });
+}
+
+$('explorer').addEventListener('click', ev => {
+  const key = (ev.target as HTMLElement).closest<HTMLElement>('[data-go]')?.dataset.go;
+  if (!key) return;
+  ev.preventDefault();
+  if (boxById(key)) goTo(key, key);
+  else select(key);
+});
+
+function tool(id: string, icon: string, label: string, text = false) {
+  const button = $(id);
+  button.innerHTML = glyph(icon) + (text ? esc(label) : '');
+  button.title = label;
+  button.setAttribute('aria-label', label);
+}
+
+function renderTools() {
+  const sc = scene(), tr = t();
+  const count = sc.nodes.filter(n => !n.hidden && n.change !== 'removed').length;
+  $('summary').innerHTML = glyph('vpc') + tr.statResources(count) + glyph('link') + tr.statConnections(sc.edges.length);
+  $('empty').hidden = !ed.on || !!sc.boxes.length || !!count;
+  $('empty').textContent = tr.startMap;
+  tool('overview', 'cluster', tr.mapView, true);
+  tool('compare', 'compare', tr.compare, true);
+  const dns = $('dnsLayer');
+  dns.hidden = !fullScene().nodes.some(n => n.kind === 'dns_record');
+  dns.title = tr.dnsLayer;
+  dns.setAttribute('aria-label', tr.dnsLayer);
+  dns.setAttribute('aria-pressed', String(showDNS));
+  dns.textContent = 'DNS';
+  tool('inspector', 'panel', tr.inspector);
+  tool('fit', 'fit', tr.fit);
+  tool('plus', 'plus', tr.zoomIn);
+  tool('minus', 'minus', tr.zoomOut);
+  $('help').title = tr.shortcuts;
+  $('inspector').setAttribute('aria-expanded', String(!$('panel').hidden));
+  $('compare').hidden = !comparison();
+  $('compare').setAttribute('aria-pressed', String(!!sc.compared || !!targetOf()));
+  $('overview').setAttribute('aria-pressed', String(!sc.compared && !targetOf()));
+}
+
+function comparison() {
+  if (scene().compared || targetOf()) return st.sceneName;
+  const space = st.doc?.spaces?.find(s => s.compared);
+  return space ? SPACE + space.name : st.doc?.targets[0]?.name;
+}
+
+function showPanel(show: boolean) {
+  $('panel').hidden = !show;
+  $('inspector').setAttribute('aria-expanded', String(show));
+}
+$('dnsLayer').onclick = () => {
+  showDNS = !showDNS;
+  if (!showDNS && nodeByKey(st.selected)?.kind === 'dns_record') st.selected = '';
+  setScene(st.sceneName);
+  if (nodeByKey(st.selected)) flyToSelection(st.selected, true);
+};
+$('inspector').onclick = () => showPanel(!!$('panel').hidden);
+$('overview').onclick = () => {
+  if (!st.doc) return;
+  if (scene().compared || targetOf()) setScene(CURRENT);
+  goTo('');
+};
+$('compare').onclick = () => {
+  if (!st.doc) return;
+  const name = comparison();
+  if (name && name !== st.sceneName) setScene(name);
+  goTo('');
+};
+$('help').onclick = () => {
+  $('hint').hidden = !$('hint').hidden;
+  $('help').setAttribute('aria-expanded', String(!$('hint').hidden));
+};
+$('fit').onclick = () => { if (st.doc) fly(st.focus, true); };
+for (const id of ['plus', 'minus']) {
+  $(id).onclick = () => {
+    userMoved = true;
+    cancelAnimationFrame(flight);
+    camera.zoom = THREE.MathUtils.clamp(camera.zoom * (id === 'plus' ? 1.2 : 1 / 1.2), controls.minZoom, controls.maxZoom);
+    camera.updateProjectionMatrix();
+    requestRender();
+  };
+}
+
 function renderScenes() {
+  renderExplorer(scene());
+  renderTools();
+  highlightExplorer();
   const doc = st.doc!;
   const tr = t();
   const collapsed = localStorage.getItem(SIDEBAR_KEY) === 'closed';
   $('spaces').classList.toggle('closed', collapsed);
   $('spacestitle').textContent = tr.spacesTitle;
   const toggle = $<HTMLButtonElement>('spacestoggle');
-  toggle.textContent = collapsed ? '›' : '‹';
+  toggle.innerHTML = glyph('panel');
+  toggle.setAttribute('aria-expanded', String(!collapsed));
   toggle.title = collapsed ? tr.spacesOpen : tr.spacesClose;
   toggle.setAttribute('aria-label', toggle.title);
+  if (imported) {
+    $('spacelist').innerHTML = sceneRow(CURRENT, doc.title, ICON_MAP, tr.snapshot);
+    $('spacefoot').innerHTML = '';
+    return;
+  }
   const rows = [sceneRow(CURRENT, tr.currentMap, ICON_MAP, esc(tr.currentMeta))];
   for (const s of doc.spaces ?? []) {
     let meta = esc(tr.spaceBlank);
@@ -1017,6 +1238,9 @@ $('spacestoggle').addEventListener('click', () => {
 });
 
 function setScene(name: string) {
+  clearSearch();
+  closePicker();
+  showPanel(true);
   st.sceneName = name;
   if (st.focus && !boxById(st.focus)) st.focus = '';
   if (st.selected && !infoOf(st.selected)) st.selected = '';
@@ -1031,24 +1255,39 @@ function setScene(name: string) {
 
 const search = $<HTMLInputElement>('search');
 const results = $<HTMLUListElement>('results');
+let activeHit = -1;
 search.addEventListener('input', () => {
+  if (!st.doc) return;
   st.query = search.value.trim();
   applyFocus();
-  if (!st.query) { results.hidden = true; return; }
-  const sc = scene();
+  if (!st.query) { clearSearch(false); return; }
+  const sc = fullScene();
   const infos: Info[] = [...sc.nodes, ...sc.boxes.flatMap(b => (b.info ? [b.info] : []))];
   const hits = infos.filter(i => matches(i, st.query)).slice(0, 12);
-  results.innerHTML = hits.map(h => `<li data-go="${esc(h.key)}">${esc(h.title)}<small>${esc(t().kind[h.kind] ?? h.kind)}</small></li>`).join('');
-  results.hidden = hits.length === 0;
+  results.innerHTML = hits.map((h, i) => `<li role="option" id="hit-${i}" data-go="${esc(h.key)}">${esc(h.title)}<small>${esc(t().kind[h.kind] ?? h.kind)}</small></li>`).join('');
+  if (!hits.length) results.innerHTML = `<li role="status">${t().noHits}</li>`;
+  activeHit = -1;
+  search.removeAttribute('aria-activedescendant');
+  search.setAttribute('aria-expanded', 'true');
+  results.hidden = false;
 });
 // clearSearch empties the search box; the picked result stays selected.
-function clearSearch() {
+function clearSearch(blur = true) {
+  results.replaceChildren();
+  search.removeAttribute('aria-activedescendant');
+  search.setAttribute('aria-expanded', 'false');
   search.value = '';
   st.query = '';
   results.hidden = true;
-  search.blur();
+  if (blur) search.blur();
 }
 
+document.addEventListener('pointerdown', ev => {
+  if (!results.hidden && !(ev.target as Element).closest('.search')) {
+    clearSearch();
+    applyFocus();
+  }
+});
 results.addEventListener('click', ev => {
   const key = (ev.target as HTMLElement).closest<HTMLElement>('[data-go]')?.dataset.go;
   if (!key) return;
@@ -1057,7 +1296,18 @@ results.addEventListener('click', ev => {
 });
 search.addEventListener('keydown', ev => {
   if (ev.key === 'Escape') { clearSearch(); applyFocus(); }
-  if (ev.key === 'Enter') (results.querySelector('li') as HTMLElement | null)?.click();
+  if (ev.key === 'Tab') { clearSearch(false); applyFocus(); }
+  const rows = results.querySelectorAll<HTMLElement>('[data-go]');
+  if (!rows.length) return;
+  if (ev.key === 'Enter') rows[Math.max(0, activeHit)].click();
+  if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+  ev.preventDefault();
+  if (activeHit >= 0) rows[activeHit].setAttribute('aria-selected', 'false');
+  if (activeHit < 0) activeHit = ev.key === 'ArrowDown' ? 0 : rows.length - 1;
+  else activeHit = (activeHit + (ev.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
+  rows[activeHit].setAttribute('aria-selected', 'true');
+  rows[activeHit].scrollIntoView({ block: 'nearest' });
+  search.setAttribute('aria-activedescendant', rows[activeHit].id);
 });
 
 $('lang').addEventListener('click', () => { toggleLang(); renderChrome(); build(); renderPanel(); });
@@ -1073,13 +1323,70 @@ $('theme').addEventListener('click', () => {
 const ICON_MOON = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 const ICON_SUN = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 
+$('exportMap').onclick = () => {
+  if (!st.doc) return;
+  showExport(st.doc, fullScene(), () => captureMap(renderer, $('labels'), () => {
+    renderer.render(world3, camera);
+    labelRenderer.render(world3, camera);
+    declutter();
+  }));
+};
+$('importMap').onclick = () => {
+  if (busy) { toast(t().waitForSave, false, false); return; }
+  showImport(doc => {
+    events?.close();
+    cancelDrag();
+    cancelConnect();
+    closePicker();
+    $('toast').hidden = true;
+    ed.on = false;
+    imported = true;
+    st.doc = doc;
+    st.sceneName = CURRENT;
+    st.selected = st.focus = '';
+    showDNS = false;
+    hiddenKinds.clear();
+    hiddenKinds.add('network_allow');
+    clearSearch();
+    showPanel(true);
+    document.title = doc.title + ' · infrawalk';
+    $('title').textContent = doc.title;
+    panelKey = '';
+    renderChrome();
+    build();
+    fly('', true);
+    renderPanel();
+  });
+};
+$('restore').onclick = () => location.reload();
+$('github').onclick = () => {
+  if (busy) { toast(t().waitForSave, false, false); return; }
+  if (st.doc) openGitHub(st.doc);
+};
+$('ai').onclick = () => showAI(st.doc?.mcp, !!st.doc?.editable);
+
 function renderChrome() {
   const tr = t();
   $('lang').textContent = tr.language;
+  for (const [id, icon, title] of [['importMap', 'upload', tr.importMap], ['exportMap', 'download', tr.exportMap], ['github', 'branch', 'GitHub'], ['ai', 'spark', 'AI']]) {
+    const button = $<HTMLButtonElement>(id);
+    button.innerHTML = glyph(icon, 16) + '<span>' + title + '</span>';
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    button.disabled = !st.doc;
+  }
+  $('repoCopy').hidden = imported || !githubCopy();
+  $('repoCopy').querySelector('span')!.textContent = 'GitHub · ' + (st.doc?.mcp?.directory ?? '');
+  $('repoCopy').querySelector('a')!.textContent = tr.restore;
+  $('snapshot').hidden = !imported;
+  $('snapshot').querySelector('span')!.textContent = tr.snapshot;
+  $('restore').textContent = tr.restore;
   const themeLabel = theme.name === 'light' ? tr.themeDark : tr.themeLight;
   $('theme').innerHTML = theme.name === 'light' ? ICON_MOON : ICON_SUN;
   $('theme').title = themeLabel;
   $('theme').setAttribute('aria-label', themeLabel);
+  $('glass').innerHTML = glyph('search');
+  search.setAttribute('aria-label', tr.search);
   search.placeholder = tr.search;
   search.title = tr.searchHint;
   $('hint').textContent = tr.keys;
@@ -1093,22 +1400,28 @@ function renderErrors() {
   const doc = st.doc!;
   const el = $('errors');
   const tr = t();
+  if (imported) {
+    el.textContent = doc.warnings ? tr.incomplete : '';
+    el.hidden = !doc.warnings;
+    el.classList.add('warn');
+    return;
+  }
   const parts: string[] = [];
-  const gaps = doc.gaps ?? [];
+  const gaps = spaceOf() ? [] : (doc.gaps ?? []);
   if (doc.errors.length) parts.push(`${tr.errors}${doc.errors.map(e => `<code>${esc(e)}</code>`).join('')}`);
   const own = spaceOf() ? scene().errors ?? [] : [];
   if (own.length) parts.push(`${tr.errors}${own.map(e => `<code>${esc(e)}</code>`).join('')}`);
   if (gaps.length) {
     const items = gaps.map(g => `<li>${g.account ? link(g.account, `${g.type} “${g.source}”`) : esc(`${g.type} “${g.source}”`)}: ${esc(g.skipped.join(' · '))}</li>`);
     parts.push(`<b>⚠ ${esc(tr.gapsBanner)}</b><ul>${items.join('')}</ul>`);
-  } else if (!doc.errors.length && doc.warnings) parts.push(esc(tr.warnings(doc.warnings)));
+  } else if (!spaceOf() && !doc.errors.length && doc.warnings) parts.push(esc(tr.warnings(doc.warnings)));
   el.innerHTML = parts.join('');
   el.hidden = parts.length === 0;
   el.classList.toggle('warn', !doc.errors.length);
 }
 
 document.addEventListener('keydown', ev => {
-  if (ev.target === search || typing(ev.target)) return;
+  if (!st.doc || $('transfer').hasAttribute('open') || $('choose').hasAttribute('open') || ev.target === search || typing(ev.target)) return;
   if ((ev.metaKey || ev.ctrlKey) && (ev.key === 'z' || ev.key === 'Z') && !ev.shiftKey) {
     if (ed.on) { ev.preventDefault(); void edit({ op: 'undo' }); }
     return;
@@ -1127,6 +1440,7 @@ document.addEventListener('keydown', ev => {
 
 // ── address: #scene=…&box=…&sel=… ───────────────────────────────────────────
 function syncHash() {
+  if (imported) return;
   const p = new URLSearchParams();
   if (spaceOf()) p.set('space', spaceOf());
   else if (st.sceneName !== CURRENT) p.set('scene', st.sceneName);
@@ -1142,16 +1456,20 @@ function readHash() {
   st.sceneName = sp ? SPACE + sp : p.get('scene') ?? CURRENT;
   st.focus = p.get('box') ?? '';
   st.selected = p.get('sel') ?? '';
+  if (nodeByKey(st.selected)?.kind === 'dns_record') showDNS = true;
+  if (!st.focus && boxById(st.selected)?.kind === 'subnet') st.focus = st.selected;
 }
 
 // A pasted link or the back button changes only the hash.
 window.addEventListener('hashchange', () => {
+  if (imported) { location.reload(); return; }
   // The edit address pasted into an open tab: take the token and read again.
   if (new URLSearchParams(location.hash.slice(1)).has('token')) { takeToken(); listen(); void load(true); return; }
   if (!st.doc) return;
   const before = st.sceneName;
+  const hadDNS = showDNS;
   readHash();
-  if (st.sceneName !== before) { setScene(st.sceneName); return; }
+  if (st.sceneName !== before || hadDNS !== showDNS) { setScene(st.sceneName); return; }
   if (st.focus && !boxById(st.focus)) st.focus = '';
   fly(st.focus);
   applyFocus();
@@ -1162,6 +1480,7 @@ window.addEventListener('hashchange', () => {
 // ── loading ─────────────────────────────────────────────────────────────────
 async function load(first: boolean) {
   const res = await fetch(API_SCENE, { cache: 'no-store', headers: readHeaders() });
+  if (imported) return;
   if (res.status === 403) {
     const el = $('errors');
     // No token, or one from an earlier run of serve --edit.
@@ -1170,7 +1489,9 @@ async function load(first: boolean) {
     el.hidden = false;
     return;
   }
-  st.doc = (await res.json()) as Document;
+  const doc = (await res.json()) as Document;
+  if (imported) return;
+  st.doc = doc;
   $('loading').hidden = true;
   ed.version = st.doc.version ?? '';
   if (!st.doc.editable) ed.on = false;
@@ -1184,7 +1505,7 @@ async function load(first: boolean) {
   renderChrome();
   build();
   if (first) fly(st.focus, true);
-  if (first && nodeObjs.has(st.selected)) flyToSelection(st.selected);
+  if (first && nodeObjs.has(st.selected)) flyToSelection(st.selected, true);
   renderPanel();
 }
 
@@ -1201,8 +1522,10 @@ listen();
 
 // ── edit mode ───────────────────────────────────────────────────────────────
 function toggleEdit() {
+  if (!st.doc?.editable) return;
   ed.on = !ed.on;
   if (!ed.on) { cancelDrag(); cancelConnect(); closePicker(); }
+  else if (nodeObjs.has(st.selected)) fly(st.focus, true);
   renderEditBar();
   if (st.doc) renderScenes();
   applyFocus();
@@ -1214,7 +1537,7 @@ function renderEditBar() {
   const btn = $<HTMLButtonElement>('editbtn');
   const editable = !!st.doc?.editable;
   btn.hidden = !editable;
-  btn.textContent = ed.on ? tr.editDone : tr.edit;
+  btn.innerHTML = glyph(ed.on ? 'check' : 'edit', 16) + (ed.on ? tr.editDone : tr.edit);
   btn.setAttribute('aria-pressed', String(ed.on));
   document.body.classList.toggle('editing', ed.on);
   const info = $('editinfo');
@@ -1283,6 +1606,10 @@ async function edit(op: EditOp): Promise<EditReply | null> {
   // A new plan or space opens right away; a deleted space goes back to the current map.
   const plan = op.op === 'new_target' ? /^created target (\S+) in /.exec(reply.message)?.[1] : undefined;
   if (plan && st.doc?.targets.some(s => s.name === plan)) setScene(plan);
+  if ((op.op === 'add' || op.op === 'plan_add') && op.kind === 'dns_record' && !showDNS) {
+    showDNS = true;
+    setScene(st.sceneName);
+  }
   const made = op.op === 'new_space' ? /^created space (\S+)$/.exec(reply.message)?.[1] : undefined;
   if (made && st.doc?.spaces?.some(s => s.name === made)) setScene(SPACE + made);
   if (op.op === 'delete_space' && spaceOf()) setScene(CURRENT);
@@ -1370,9 +1697,8 @@ $('panel').addEventListener('keydown', ev => {
 // be dragged out of the palette (docs/EDIT.md 18). While dragging, boxes that
 // can hold the kind glow and the box it would land in is marked: the box under
 // the pointer, or the nearest box above it that can hold the kind, or no box
-// at all for kinds that need none. Boxes infrawalk makes up (subnet tiers,
-// account-wide) never hold anything themselves.
-const PALETTE_KINDS = ['account', 'vpc', 'cluster', 'service', 'function', 'database', 'cache', 'queue', 'bucket', 'load_balancer', 'external'];
+// at all for kinds that need none. Boxes infrawalk makes up (account-wide) never hold anything themselves.
+const PALETTE_KINDS = ['account', 'vpc', 'cluster', 'service', 'website', 'function', 'database', 'cache', 'queue', 'bucket', 'load_balancer', 'external'];
 interface Drag {
   mode: 'move' | 'create';
   kind: string;
@@ -1535,6 +1861,8 @@ window.addEventListener('pointermove', ev => {
       if (box && (lay.depth.get(box) ?? 0) > depth) { deepest = box; depth = lay.depth.get(box) ?? 0; }
     }
   }
+  const label = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('.bl[data-box]');
+  if (label?.dataset.box) deepest = label.dataset.box;
   const drop = over ? dropFor(dragging.kind, deepest, boxById(dragging.key) ? dragging.key : '') : { id: '', ok: false };
   dragging.ok = drop.ok;
   setDropTarget(drop.ok ? drop.id : '');
@@ -1577,19 +1905,68 @@ async function createAt(kind: string, box: string) {
   const name = reply ? /^created (\S+) (\S+) in /.exec(reply.message) : null;
   if (!name) return;
   const key = `${name[1]}.${name[2]}`;
-  if (boxById(key)) goTo(key, key); else if (nodeByKey(key)) select(key);
+  if (boxById(key)) goTo(key, key);
+  else if (nodeByKey(key)) {
+    select(key);
+    fly(st.focus, true);
+  }
   const field = $('panel').querySelector<HTMLInputElement>('.ed-title');
   if (field) { field.focus(); field.select(); }
 }
+
+// Keyboard and click alternatives share the drag handlers' validation and writes.
+function chooseDestination(title: string, options: [string, string][], submit: (id: string) => void) {
+  const dialog = $<HTMLDialogElement>('choose');
+  dialog.innerHTML = `<form method="dialog"><strong>${esc(title)}</strong><label>${t().choose}
+    <select autofocus>${options.map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join('')}</select>
+    </label><div><button value="cancel">${t().cancel}</button><button class="btn primary" value="ok">${esc(title)}</button></div></form>`;
+  dialog.returnValue = '';
+  dialog.onclose = () => {
+    if (dialog.returnValue === 'ok' && ed.on) submit(dialog.querySelector('select')!.value);
+  };
+  dialog.showModal();
+}
+
+$('palette').onclick = ev => {
+  if (!ed.on) return;
+  const button = (ev.target as Element).closest('button');
+  if (button?.hasAttribute('data-undo')) { void edit({ op: 'undo' }); return; }
+  const kind = button?.dataset.kind;
+  if (!kind) return;
+  const homes: [string, string][] = [];
+  if (allowedIn('', kind)) homes.push(['', t().dropTop]);
+  for (const b of scene().boxes) {
+    if (b.info && b.info.change !== 'removed' && allowedIn(b.info.kind, kind)) {
+      homes.push([b.id, ancestors(b.id).map(titleOf).join(' › ')]);
+    }
+  }
+  if (!homes.length) {
+    const parents = Object.keys(st.doc?.placement ?? {}).filter(k => allowedIn(k, kind));
+    toast(t().cannotPlace(kindName(kind), parents.map(kindName).join(', ')), true, false);
+    return;
+  }
+  chooseDestination(t().newOf(kindName(kind)), homes, id => void createAt(kind, id));
+};
+
+$('panel').addEventListener('click', ev => {
+  if (!ed.on || !(ev.target as Element).closest('[data-connect]')) return;
+  const from = st.selected;
+  const choices: [string, string][] = scene().nodes
+    .filter(n => !n.hidden && n.key !== from && n.change !== 'removed')
+    .map(n => [n.key, n.title + ' · ' + titleOf(n.box)]);
+  if (!choices.length) { toast(t().noHits, true, false); return; }
+  chooseDestination(t().connectAction, choices, to => openPicker(from, to, innerWidth / 2 - 160, innerHeight / 2 - 100));
+});
 
 function renderPalette() {
   const el = $('palette');
   el.hidden = !ed.on;
   if (!ed.on) return;
   const tr = t();
-  el.innerHTML = `<span class="pal-title">${esc(tr.paletteTitle)}</span>` + PALETTE_KINDS.map(k =>
+  el.setAttribute('aria-label', tr.paletteTitle);
+  el.innerHTML = `<button type="button" data-undo title="${tr.undo} (⌘Z)" aria-label="${tr.undo}" ${ed.undo ? '' : 'disabled'}>${glyph('undo')}</button>` + PALETTE_KINDS.map(k =>
     `<button type="button" class="pal-item" data-kind="${k}" title="${esc(tr.paletteItem(kindName(k)))}">` +
-    `<i style="background:${esc(theme.node[k] ?? theme.fallback)}"></i><span>${esc(kindName(k))}</span></button>`).join('');
+    `<span style="color:${esc(theme.node[k] ?? theme.fallback)}">${glyph(k, 20)}</span><span>${esc(kindName(k))}</span></button>`).join('');
 }
 
 // ── draw a connection ───────────────────────────────────────────────────────
@@ -1639,8 +2016,8 @@ window.addEventListener('pointermove', ev => {
   if (!connecting) return;
   const a = anchor(connecting.from);
   if (!a) return;
-  const hit = pick(ev);
-  const target = hit.node && hit.node !== connecting.from ? hit.node : '';
+  const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('.nl')?.dataset.key ?? pick(ev).node;
+  const target = hit && hit !== connecting.from && !hit.startsWith(GHOST) ? hit : '';
   setConnectTarget(target);
   let end = target ? anchor(target) : null;
   if (!end) {

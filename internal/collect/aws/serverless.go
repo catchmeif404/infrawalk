@@ -56,6 +56,14 @@ func (c *collector) lambdas(ctx context.Context, region string, api LambdaAPI) {
 			attrs = observed.List(attrs, lang.AttrSubnets, subnets)
 			attrs = observed.List(attrs, lang.AttrSGs, sgs)
 			c.add(region, observed.Block{Kind: lang.KindFunction, Label: arn, Attrs: attrs})
+			if f.Environment == nil {
+				cfg, err := api.GetFunctionConfiguration(ctx, &lambda.GetFunctionConfigurationInput{FunctionName: f.FunctionArn})
+				if err != nil {
+					c.warn(region+" Lambda configuration "+name, err)
+				} else {
+					f.Environment = cfg.Environment
+				}
+			}
 			if f.Environment != nil {
 				for _, k := range sortedKeys(f.Environment.Variables) {
 					c.env = append(c.env, envVar{owner: arn, name: k, value: f.Environment.Variables[k], where: "Lambda " + name})

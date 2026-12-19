@@ -42,16 +42,18 @@ const PALETTE_DARK: typeof PALETTE_LIGHT = {
 
 function nodes(p: typeof PALETTE_LIGHT, subnet: string): Record<string, string> {
   return {
-    service: p.blue, instance: p.blue, database: p.teal, kv: p.teal, cache: p.rose, bucket: p.amber,
+    service: p.blue, website: p.cyan, instance: p.blue, database: p.teal, kv: p.teal, cache: p.rose, bucket: p.amber,
     load_balancer: p.violet, function: p.orange, queue: p.lime, dns_record: p.cyan, role: p.magenta,
     nat: p.slate, external: p.slate, resource: p.slate, subnet,
+    security_group: p.teal, cdn: p.cyan, api_gateway: p.violet, secret: p.amber,
+    workflow: p.magenta, registry: p.blue,
   };
 }
 
 function edges(p: typeof PALETTE_LIGHT): Record<string, string> {
   return {
     http: p.blue, sql: p.teal, kv: p.teal, cache: p.rose, s3: p.amber, storage: p.amber, queue: p.lime,
-    dns: p.cyan, deploy: p.magenta, network_allow: p.slate, other: p.slate,
+    dns: p.cyan, deploy: p.magenta, secret: p.violet, network_allow: p.slate, other: p.slate,
   };
 }
 
@@ -68,6 +70,7 @@ export const LIGHT: Theme = {
     account: { fill: '#ffffff', edge: '#1b2430', opacity: 0.96, wall: 0 },
     project: { fill: '#edf3fe', edge: '#2f6beb', opacity: 0.96, wall: 0 },
     vpc: { fill: '#edf3fe', edge: '#2f6beb', opacity: 0.95, wall: 1.6 },
+    subnet: { fill: '#f1f4f8', edge: PALETTE_LIGHT.slate, opacity: 0.97, wall: 0.55 },
     public: { fill: '#f8fafd', edge: '#8a96a8', opacity: 0.97, wall: 0 },
     private: { fill: '#e9eef5', edge: '#8a96a8', opacity: 0.97, wall: 0 },
     cluster: { fill: '#ffffff', edge: '#3a4553', opacity: 0.98, wall: 0 },
@@ -98,6 +101,7 @@ export const DARK: Theme = {
     account: { fill: '#151e2a', edge: '#8796aa', opacity: 0.95, wall: 0 },
     project: { fill: '#172235', edge: '#5b8cff', opacity: 0.95, wall: 0 },
     vpc: { fill: '#172235', edge: '#5b8cff', opacity: 0.93, wall: 1.6 },
+    subnet: { fill: '#192536', edge: PALETTE_DARK.slate, opacity: 0.97, wall: 0.55 },
     public: { fill: '#18212d', edge: '#556275', opacity: 0.95, wall: 0 },
     private: { fill: '#141c27', edge: '#556275', opacity: 0.95, wall: 0 },
     cluster: { fill: '#1b2430', edge: '#9aa4b2', opacity: 0.97, wall: 0 },
@@ -129,3 +133,8 @@ export function saveTheme(t: Theme): void {
   localStorage.setItem(STORAGE_KEY, t.name);
   document.documentElement.dataset.theme = t.name;
 }
+
+// Shared hardware details stay neutral across resource families.
+export const hardware = {
+  white: '#f4f8ff', navy: '#192942', metal: '#a8bddb', mint: '#63ffd2',
+};

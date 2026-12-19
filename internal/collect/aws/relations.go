@@ -52,10 +52,27 @@ func (c *collector) pend(from, target, kind, via, evidence string) {
 	c.pending = append(c.pending, pendingLink{from: from, target: target, kind: kind, via: via, evidence: evidence})
 }
 
+// Ambiguous short names or reused addresses must not depend on listing order.
+func register(index map[string]string, name, id string) {
+	if old, exists := index[name]; exists && old != id {
+		index[name] = ""
+		return
+	}
+	index[name] = id
+}
+
+func (c *collector) kindBucket(name string) string {
+	id := "arn:" + c.partition + ":s3:::" + name
+	if c.kindOf[id] == lang.KindBucket {
+		return id
+	}
+	return ""
+}
+
 // host registers a host name that reaches resource id.
 func (c *collector) host(name, id string) {
 	if h := normalizeDNS(name); h != "" {
-		c.hosts[h] = id
+		register(c.hosts, h, id)
 	}
 }
 
@@ -80,11 +97,9 @@ func (c *collector) indexNames() {
 				name = res
 			case "lambda":
 				name = strings.TrimPrefix(res, "function:")
-			case "rds":
-				name = strings.TrimPrefix(res, "db:")
 			}
 			if len(name) >= minNameMatch {
-				c.names[name] = b.Label
+				register(c.names, name, b.Label)
 			}
 		}
 	}
@@ -104,6 +119,31 @@ func (c *collector) resolve(value string) (string, bool) {
 	if v == "" {
 		return "", false
 	}
+	v = strings.TrimPrefix(v, "jdbc:")
+	if u, err := url.Parse(v); err == nil && u.Host != "" {
+		host := normalizeDNS(u.Hostname())
+		if u.Scheme == "s3" || u.Scheme == "s3a" {
+			id := c.kindBucket(host)
+			return id, id != ""
+		}
+		if strings.HasPrefix(host, "s3.") && strings.HasSuffix(host, ".amazonaws.com") {
+			bucket, _, _ := strings.Cut(strings.TrimPrefix(u.Path, "/"), "/")
+			if id := c.kindBucket(bucket); id != "" {
+				return id, true
+			}
+		}
+		if u.Scheme == "https" && strings.HasPrefix(host, "sqs.") {
+			if id := c.names["https://"+host+u.Path]; id != "" {
+				return id, true
+			}
+		}
+	}
+	if strings.HasPrefix(v, "arn:"+c.partition+":s3:::") {
+		bucket, _, _ := strings.Cut(v, "/")
+		if c.kindOf[bucket] == lang.KindBucket {
+			return bucket, true
+		}
+	}
 	if id, ok := c.resolveARN(v); ok {
 		return id, true
 	}
@@ -117,15 +157,15 @@ func (c *collector) resolve(value string) (string, bool) {
 			return id, true
 		}
 	}
-	if id, ok := c.names[strings.TrimSuffix(v, "/")]; ok {
+	if id := c.names[strings.TrimSuffix(v, "/")]; id != "" {
 		return id, true
 	}
 	if h := hostOf(v); h != "" {
-		if id, ok := c.hosts[h]; ok {
+		if id := c.hosts[h]; id != "" {
 			return id, true
 		}
 		if bucket, ok := bucketOfHost(h); ok {
-			if id, ok := c.names[bucket]; ok {
+			if id := c.kindBucket(bucket); id != "" {
 				return id, true
 			}
 		}
@@ -147,6 +187,10 @@ func (c *collector) resolveARN(arn string) (string, bool) {
 				return lb, true
 			}
 		}
+	}
+	// A secondary index belongs to its table.
+	if table, _, ok := strings.Cut(arn, "/index/"); ok && strings.Contains(table, ":dynamodb:") && c.kindOf[table] == lang.KindDatabase {
+		return table, true
 	}
 	// A DynamoDB or Kinesis stream belongs to its table.
 	if i := strings.Index(arn, "/stream/"); i >= 0 && c.kindOf[arn[:i]] != "" {
@@ -206,6 +250,9 @@ func (c *collector) kindTo(target string) string {
 		}
 		return "sql"
 	case lang.KindResource:
+		if strings.Contains(target, ":secretsmanager:") || strings.Contains(target, ":ssm:") {
+			return "secret"
+		}
 		if strings.Contains(target, ":apigateway:") || strings.Contains(target, ":cloudfront:") {
 			return "http"
 		}
@@ -223,7 +270,7 @@ func (c *collector) kindFrom(source string) string {
 }
 
 // resolveLinks turns pending links and environment variables into
-// connections. A pair sync already connected (by a security group, say) gets
+// connections. A pair sync already connected (by a listener rule, say) gets
 // the new evidence instead of a second connection.
 func (c *collector) resolveLinks() {
 	c.indexNames()
@@ -258,6 +305,9 @@ func (c *collector) resolveLinks() {
 	for _, l := range c.pending {
 		if to, ok := c.resolve(l.target); ok {
 			add(l.from, to, l.kind, l.via, l.evidence)
+			if db := c.managedDB[to]; db != "" && l.via == "secret_ref" {
+				add(l.from, db, "sql", "secret_ref", "RDS managed secret reference")
+			}
 		}
 	}
 	for _, l := range c.pendingFrom {
@@ -268,12 +318,21 @@ func (c *collector) resolveLinks() {
 	sort.SliceStable(c.env, func(i, j int) bool { return c.env[i].owner+c.env[i].name < c.env[j].owner+c.env[j].name })
 	for _, e := range c.env {
 		matched := 0
-		for _, part := range strings.FieldsFunc(e.value, func(r rune) bool { return r == ',' || r == ' ' || r == ';' }) {
+		seen := map[string]bool{}
+		for _, part := range strings.FieldsFunc(e.value, func(r rune) bool { return strings.ContainsRune(", ;\n\t\"'{}[]", r) }) {
 			if matched == envMatchLimit {
 				break
 			}
-			if to, ok := c.resolve(part); ok {
+			// libpq DSNs and Redis client settings often use host=... .
+			if k, v, has := strings.Cut(part, "="); has && (strings.EqualFold(k, "host") || strings.EqualFold(k, "server")) {
+				part = v
+			}
+			if to, ok := c.resolve(part); ok && !seen[to] {
+				seen[to] = true
 				add(e.owner, to, "", viaEnv, fmt.Sprintf("variable %s (%s)", e.name, e.where))
+				if db := c.managedDB[to]; db != "" {
+					add(e.owner, db, "sql", "secret_ref", "RDS managed secret reference")
+				}
 				matched++
 			}
 		}
@@ -281,10 +340,6 @@ func (c *collector) resolveLinks() {
 	for _, p := range order {
 		f := links[p]
 		evidence := strings.Join(f.evidence, "; ")
-		if ref, ok := c.pairs[p.from+"\x00"+p.to]; ok {
-			c.addEvidence(ref, evidence)
-			continue
-		}
 		c.connection(c.scopeOf(p.from, p.to), p.from, p.to, f.kind, f.via, evidence)
 	}
 }
@@ -302,6 +357,9 @@ func (c *collector) addEvidence(ref linkRef, more string) {
 	b := &c.conns[ref.scope][ref.index]
 	for i, a := range b.Attrs {
 		if a.Name == "evidence" {
+			if more == "" || a.Value.AsString() == more {
+				return
+			}
 			b.Attrs[i] = observed.Str(nil, "evidence", a.Value.AsString()+"; "+more)[0]
 			return
 		}

@@ -21,6 +21,7 @@ const textWidth = 80
 
 // Options select sources and override how credentials are found.
 type Options struct {
+	WorkflowDirs []string
 	// Source limits the run to one source block by name.
 	Source string
 	// Profile replaces the source's profile.
@@ -68,6 +69,9 @@ func Collect(ctx context.Context, dir string, f Options, log io.Writer) (*lang.C
 		return cfg, nil, fmt.Errorf("no source block in %s; add one, for example:\n\n  source \"aws\" \"prod\" {\n    profile = \"my-readonly\"\n    regions = [\"us-east-1\"]\n  }", dir)
 	}
 
+	if len(f.WorkflowDirs) > 0 && (len(sources) != 1 || sources[0].Type != lang.SourceTypeAWS) {
+		return cfg, nil, fmt.Errorf("--workflows requires a single AWS source; select one with --source")
+	}
 	var files []observed.File
 	for _, s := range sources {
 		var (
@@ -107,6 +111,7 @@ func collectAWS(ctx context.Context, s lang.Source, f Options, log io.Writer) ([
 	if err != nil {
 		return nil, err
 	}
+	clients.WorkflowDirs = f.WorkflowDirs
 	res, err := awscollect.Collect(ctx, clients)
 	if err != nil {
 		return nil, err

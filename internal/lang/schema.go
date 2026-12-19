@@ -54,6 +54,7 @@ const (
 	// Provider-neutral kinds used by plugins (Cloudflare, Supabase, ...).
 	KindProject  Kind = "project"
 	KindFunction Kind = "function"
+	KindWebsite  Kind = "website"
 	KindKV       Kind = "kv"
 	KindQueue    Kind = "queue"
 	// KindInstance is a virtual machine (an EC2 instance).
@@ -250,10 +251,10 @@ func (s KindSpec) ParentAttrFor(k Kind) (string, bool) {
 }
 
 // ConnectionKind values (connection.kind).
-var ConnectionKinds = []string{"http", "sql", "cache", "s3", "storage", "kv", "queue", "dns", "deploy", "network_allow", "other"}
+var ConnectionKinds = []string{"http", "sql", "cache", "s3", "storage", "kv", "queue", "dns", "deploy", "secret", "network_allow", "other"}
 
 // ConnectionVia values (connection.via): how sync inferred the connection.
-var ConnectionVias = []string{"security_group", "nat_ip", "alb_rule", "dns", "binding", "route", "env", "trigger", "integration", "origin", "manual"}
+var ConnectionVias = []string{"security_group", "nat_ip", "alb_rule", "dns", "binding", "route", "env", "trigger", "integration", "origin", "image", "workflow", "secret_ref", "manual"}
 
 // LoadBalancerSchemes values (load_balancer.scheme).
 var LoadBalancerSchemes = []string{"internet-facing", "internal"}
@@ -405,9 +406,17 @@ var Specs = []KindSpec{
 	resource(KindRole, []Parent{inAccount}, false, []AttrSpec{
 		{Name: "trusted_by", Type: TypeStringList},
 	}),
+	resource(KindWebsite, []Parent{inProject, inAccount}, false, []AttrSpec{
+		platformAttr,
+		{Name: "url", Type: TypeString},
+		{Name: "routes", Type: TypeStringList},
+		{Name: "endpoint_hashes", Type: TypeStringList},
+		{Name: "status", Type: TypeString},
+	}),
 	resource(KindFunction, []Parent{inProject, inAccount, inCluster, inVPC, inSubnet}, false, []AttrSpec{
 		platformAttr,
 		{Name: "runtime", Type: TypeString},
+		{Name: "endpoint_hashes", Type: TypeStringList},
 		{Name: "status", Type: TypeString},
 		{Name: "url", Type: TypeString},
 		{Name: "routes", Type: TypeStringList},
@@ -545,3 +554,9 @@ const SpacesDir = "spaces"
 // BasedOnCurrent marks a work space copied from the current map: the viewer
 // compares it with the current map (docs/SPACES.md).
 const BasedOnCurrent = "current"
+
+// MatchesObserved preserves local function references to Pages projects when
+// a new collector writes a website block, including copies in work spaces.
+func MatchesObserved(kind Kind, observed Item) bool {
+	return kind == observed.Kind || (kind == KindFunction && observed.Kind == KindWebsite && observed.Body.Attrs["platform"].Str == "cloudflare-pages")
+}

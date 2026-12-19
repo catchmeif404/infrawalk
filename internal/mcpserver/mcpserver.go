@@ -32,16 +32,22 @@ const defaultListLimit = 200
 
 // New builds the server for dir. log receives sync progress.
 func New(dir, version string, log io.Writer) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: ServerName, Version: version}, &mcp.ServerOptions{
-		Instructions: "infrawalk maps infrastructure written in HCL (*.iw). observed/*.iw is written only by sync " +
-			"(read-only reads of AWS and plugin providers); hand-written files name synced resources through id and add systems, notes, connections " +
-			"and targets. Start with overview, find resources with list_resources, read one with get_resource. " +
-			"Sync reads some services in depth (VPCs, subnets, ECS, load balancers, RDS, ElastiCache, S3, Route 53) and only lists the rest " +
-			"(kind resource, plus Lambda functions, SQS queues and DynamoDB tables) at account level: it does not know where they sit or what they talk to. " +
-			"Complete the map from what you can read (application config, IaC, docs): annotate with `in` moves a resource into its VPC, subnet, " +
-			"cluster or project, and connect adds a connection with its evidence. Edits keep " +
-			"comments, refuse secret values and are undone if they break validation. Never write secret values: names only.",
-	})
+	return newServer(dir, version, log, false)
+}
+
+func newServer(dir, version string, log io.Writer, readOnly bool) *mcp.Server {
+	instructions := "infrawalk maps infrastructure written in HCL (*.iw). observed/*.iw is written only by sync " +
+		"(read-only reads of AWS and plugin providers); hand-written files name synced resources through id and add systems, notes, connections " +
+		"and targets. Start with overview, find resources with list_resources, read one with get_resource. " +
+		"Sync reads some services in depth (VPCs, subnets, ECS, load balancers, RDS, ElastiCache, S3, Route 53) and only lists the rest " +
+		"(kind resource, plus Lambda functions, SQS queues and DynamoDB tables) at account level: it does not know where they sit or what they talk to. " +
+		"Complete the map from what you can read (application config, IaC, docs): annotate with `in` moves a resource into its VPC, subnet, " +
+		"cluster or project, and connect adds a connection with its evidence. Edits keep " +
+		"comments, refuse secret values and are undone if they break validation. Never write secret values: names only."
+	if readOnly {
+		instructions = "Read a local infrawalk map. Start with overview, then list_resources and get_resource. No cloud refresh or file changes."
+	}
+	s := mcp.NewServer(&mcp.Implementation{Name: ServerName, Version: version}, &mcp.ServerOptions{Instructions: instructions})
 	h := &handlers{dir: dir, log: log}
 	ro := &mcp.ToolAnnotations{ReadOnlyHint: true}
 	writes := &mcp.ToolAnnotations{DestructiveHint: ptr(false)}
@@ -54,6 +60,11 @@ func New(dir, version string, log io.Writer) *mcp.Server {
 		Description: "One resource by key (service.api, cluster[\"arn:...\"]) or ID: details, security groups, role and secret names, notes, connections in and out."}, h.get)
 	mcp.AddTool(s, &mcp.Tool{Name: "validate", Annotations: ro,
 		Description: "Check every file: syntax, schema, references, parents, targets, secret values."}, h.validate)
+	mcp.AddTool(s, &mcp.Tool{Name: "list_spaces", Annotations: ro,
+		Description: "List the work spaces: independent copies of the map in spaces/<name>/ for designing changes (docs/SPACES.md)."}, h.listSpaces)
+	if readOnly {
+		return s
+	}
 	mcp.AddTool(s, &mcp.Tool{Name: "plan", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(true)},
 		Description: "Hand-written files vs the last sync (ids that are gone, broken notes). With refresh=true also reads AWS now (read-only) and lists what changed since the last sync."}, h.plan)
 	mcp.AddTool(s, &mcp.Tool{Name: "sync", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
@@ -68,8 +79,6 @@ func New(dir, version string, log io.Writer) *mcp.Server {
 		Description: "Create or update any hand-written block (system, connection, external, a resource, target, or a block inside a target). Attribute values are HCL expressions as text: \"\\\"Store API\\\"\", \"system.store\", \"true\", \"[\\\"a\\\"]\"."}, h.upsert)
 	mcp.AddTool(s, &mcp.Tool{Name: "remove_block", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true)},
 		Description: "Remove a hand-written block (never an observed one)."}, h.remove)
-	mcp.AddTool(s, &mcp.Tool{Name: "list_spaces", Annotations: ro,
-		Description: "List the work spaces: independent copies of the map in spaces/<name>/ for designing changes (docs/SPACES.md)."}, h.listSpaces)
 	mcp.AddTool(s, &mcp.Tool{Name: "new_space", Annotations: writes,
 		Description: "Make a work space: a copy of the current map (default), an empty one, or one from a target. Then edit it with upsert_block, remove_block, connect and add_note and their space argument; the current map does not change."}, h.newSpace)
 	mcp.AddTool(s, &mcp.Tool{Name: "add_move", Annotations: writes,
@@ -84,6 +93,11 @@ func New(dir, version string, log io.Writer) *mcp.Server {
 // Run serves dir over stdio until the client disconnects.
 func Run(ctx context.Context, dir, version string, log io.Writer) error {
 	return New(dir, version, log).Run(ctx, &mcp.StdioTransport{})
+}
+
+// RunReadOnly exposes only local inspection tools over stdio.
+func RunReadOnly(ctx context.Context, dir, version string, log io.Writer) error {
+	return newServer(dir, version, log, true).Run(ctx, &mcp.StdioTransport{})
 }
 
 func ptr[T any](v T) *T { return &v }

@@ -6,6 +6,9 @@
 
 import { consoleURL } from './console';
 import { handEdgeName } from './edit';
+import { apiRoutes, traceSelection } from './routes';
+import { iconKind } from './sculpt';
+import { glyph } from './glyph';
 import { t } from './i18n';
 import type { Box, Detail, Document, Edge, Gap, Info, Node, Rule, Scene } from './types';
 
@@ -13,6 +16,8 @@ import type { Box, Detail, Document, Edge, Gap, Info, Node, Rule, Scene } from '
 export interface PanelContext {
   doc: Document;
   scene: Scene;
+  source: Scene;
+  imported: boolean;
   focus: string;
   selected: string;
   hiddenKinds: Set<string>;
@@ -41,6 +46,7 @@ const ATTENTION_LIMIT = 5;
 const KEY_FIELDS: Record<string, string[]> = {
   service: ['platform', 'image', 'desired', 'status'],
   function: ['platform', 'runtime', 'status'],
+  website: ['platform', 'status'],
   instance: ['instance_type', 'status', 'public'],
   database: ['platform', 'engine', 'version', 'class', 'public'],
   cache: ['platform', 'engine', 'version', 'node_type'],
@@ -80,7 +86,7 @@ export function renderPanel(ctx: PanelContext): string {
 // ── shared parts ────────────────────────────────────────────────────────────
 
 function titleOf(ctx: PanelContext, key: string): string {
-  const n = ctx.scene.nodes.find(x => x.key === key);
+  const n = ctx.source.nodes.find(x => x.key === key);
   if (n) return n.title;
   const b = ctx.scene.boxes.find(x => x.id === key);
   if (b) return b.info ? b.title : ctx.boxKindLabel(b);
@@ -109,7 +115,7 @@ function path(ctx: PanelContext, boxId: string): string {
 }
 
 function nodesIn(ctx: PanelContext, boxId: string): Node[] {
-  return ctx.scene.nodes.filter(n => !n.hidden && ctx.inside(n.box, boxId));
+  return ctx.scene.nodes.filter(n => !n.hidden && n.change !== 'removed' && ctx.inside(n.box, boxId));
 }
 
 function stats(ctx: PanelContext, boxId: string): string {
@@ -117,7 +123,7 @@ function stats(ctx: PanelContext, boxId: string): string {
   const nodes = nodesIn(ctx, boxId);
   const edges = ctx.scene.edges.filter(ctx.edgeInView);
   const failed = nodes.filter(n => n.health === 'failed').length;
-  const accounts = ctx.scene.boxes.filter(b => b.kind === 'account' && ctx.inside(b.id, boxId)).length;
+  const accounts = ctx.scene.boxes.filter(b => b.kind === 'account' && b.change !== 'removed' && ctx.inside(b.id, boxId)).length;
   const parts = [
     !boxId && accounts ? tr.statAccounts(accounts) : '',
     tr.statResources(nodes.length),
@@ -161,7 +167,7 @@ function boxList(ctx: PanelContext, parent: string): string {
   const rows = kids.map(b => {
     const nodes = nodesIn(ctx, b.id);
     const failed = nodes.filter(n => n.health === 'failed').length;
-    const gap = (ctx.doc.gaps ?? []).some(g => g.account === b.id);
+    const gap = ctx.scene.kind !== 'space' && (ctx.doc.gaps ?? []).some(g => g.account === b.id);
     return `<li>${b.info ? chip(ctx.boxKindLabel(b), 'kind') : ''}${link(ctx, b.id)}<span class="cnt">${nodes.length}</span>` +
       `${failed ? chip(tr.failedCount(failed), 'bad') : ''}${gap ? chip(tr.gapBadge, 'warn') : ''}</li>`;
   });
@@ -173,7 +179,7 @@ function directNodes(ctx: PanelContext, boxId: string): string {
   const nodes = ctx.scene.nodes.filter(n => !n.hidden && n.box === boxId);
   if (!nodes.length) return '';
   const rows = nodes.slice(0, LIST_LIMIT).map(n =>
-    `<li><span class="dot" style="--c:${esc(ctx.nodeColor(n.kind))}"></span>${link(ctx, n.key)}<span class="muted">${esc(tr.kind[n.kind] ?? n.kind)}</span>` +
+    `<li><span class="dot" style="--c:${esc(ctx.nodeColor(iconKind(n)))}"></span>${link(ctx, n.key)}<span class="muted">${esc(tr.kind[n.kind] ?? n.kind)}</span>` +
     `${n.health === 'failed' ? chip(tr.health.failed, 'bad') : ''}</li>`);
   if (nodes.length > LIST_LIMIT) rows.push(`<li class="muted">${esc(tr.more(nodes.length - LIST_LIMIT))}</li>`);
   return section(tr.resources, `<ul class="rows">${rows.join('')}</ul>`, nodes.length);
@@ -199,7 +205,8 @@ function connectionsByKind(ctx: PanelContext): string {
 }
 
 function legend(ctx: PanelContext): string {
-  const systems = ctx.doc.systems ?? [];
+  const used = new Set(ctx.scene.nodes.map(n => n.system));
+  const systems = (ctx.doc.systems ?? []).filter(s => ctx.scene.kind !== 'space' || used.has(s.name));
   if (!systems.length) return '';
   return section(t().system, `<p class="legend">${systems.map(s => `<span><i style="background:${esc(s.color)}"></i>${esc(s.title || s.name)}</span>`).join('')}</p>`);
 }
@@ -292,7 +299,8 @@ function connectionRows(ctx: PanelContext, list: Edge[], other: (e: Edge) => str
     const change = e.change ? chip(tr.change[e.change], e.change) : '';
     const name = ctx.editing ? handEdgeName(e) : '';
     const remove = name ? `<button class="x" data-edit="remove_connection" data-name="${esc(name)}" title="${esc(tr.removeConnection)}" aria-label="${esc(tr.removeConnection)}">×</button>` : '';
-    return `<li title="${esc(why)}">${chip(tr.edgeKind[e.kind] ?? e.kind, 'ekc', ctx.edgeColor(e.kind))}${link(ctx, other(e))}${change}` +
+    const arrow = e.kind === 'network_allow' ? (other(e) === e.to ? '→ ' : '← ') : '';
+    return `<li title="${esc(why)}">${arrow}${chip(tr.edgeKind[e.kind] ?? e.kind, 'ekc', ctx.edgeColor(e.kind))}${link(ctx, other(e))}${change}` +
       `${e.via ? `<small>${esc(viaLabel(e.via))}</small>` : ''}${remove}</li>`;
   }).join('')}</ul>`;
 }
@@ -342,31 +350,44 @@ function middle(s: string): string {
 // taken back out of the plan.
 function planSummary(ctx: PanelContext): string {
   const tr = t();
-  if (ctx.scene.name === ctx.doc.current.name && ctx.scene.kind !== 'space') return '';
-  if (ctx.scene.kind === 'space' && !ctx.scene.compared) return '';
-  type Row = { change: string; key: string; kind: string; title: string; extra: string };
+  if (ctx.source.name === ctx.doc.current.name && ctx.source.kind !== 'space') return '';
+  if (ctx.source.kind === 'space' && !ctx.source.compared) return '';
+  type Row = { change: NonNullable<Info['change']>; key: string; kind: string; title: string; extra: string };
   const rows: Row[] = [];
-  const before = new Map(ctx.doc.current.nodes.map(n => [n.key, n.box]));
-  for (const b of ctx.scene.boxes) {
+  const before = new Map<string, string>();
+  for (const n of ctx.doc.current.nodes) {
+    before.set(n.key, n.box);
+    if (n.id) before.set(n.id, n.box);
+  }
+  const location = (scene: Scene, id: string) => {
+    const path: string[] = [];
+    for (let b = scene.boxes.find(b => b.id === id); b && path.length < 16;) {
+      path.unshift(b.info ? b.title : ctx.boxKindLabel(b));
+      const parent = b.parent;
+      b = scene.boxes.find(box => box.id === parent);
+    }
+    return esc(path.join(' › ') || tr.home);
+  };
+  for (const b of ctx.source.boxes) {
     if (b.change && b.info) rows.push({ change: b.change, key: b.id, kind: tr.kind[b.info.kind] ?? b.info.kind, title: b.title, extra: '' });
   }
-  for (const n of ctx.scene.nodes) {
+  for (const n of ctx.source.nodes) {
     if (!n.change || n.hidden) continue;
-    const extra = n.change === 'moved' ? `${esc(titleOf(ctx, before.get(n.key) ?? ''))} → ${esc(titleOf(ctx, n.box))}` : '';
+    const extra = n.change === 'moved' ? `${location(ctx.doc.current, before.get(n.id || n.key) ?? before.get(n.key) ?? '')} → ${location(ctx.scene, n.box)}` : '';
     rows.push({ change: n.change, key: n.key, kind: tr.kind[n.kind] ?? n.kind, title: n.title, extra });
   }
-  for (const e of ctx.scene.edges) {
+  for (const e of ctx.source.edges) {
     if (e.change === 'added') rows.push({ change: 'added', key: e.id, kind: tr.edgeKind[e.kind] ?? e.kind, title: `${titleOf(ctx, e.from)} → ${titleOf(ctx, e.to)}`, extra: '' });
   }
   const count = (c: string) => rows.filter(r => r.change === c).length;
   const list = rows.map(r => {
     const name = r.key.startsWith('connection.') ? esc(r.title) : link(ctx, r.key, r.title);
     const undo = ctx.editingTarget && !r.key.startsWith('removed:') ? `<button class="x" data-edit="plan_undo" data-key="${esc(r.key)}" title="${esc(tr.planUndo)}" aria-label="${esc(tr.planUndo)}">×</button>` : '';
-    return `<li><span class="dot ${esc(r.change)}"></span>${chip(r.kind, 'kind')}${name}${undo}${r.extra ? `<small>${r.extra}</small>` : ''}</li>`;
+    return `<li>${chip(tr.change[r.change], r.change)}${chip(r.kind, 'kind')}${name}${undo}${r.extra ? `<small>${r.extra}</small>` : ''}</li>`;
   });
   const body = `<p class="pstats">${esc(tr.planCounts(count('added'), count('removed'), count('moved')))}</p>` +
     (list.length ? `<ul class="rows plan">${list.join('')}</ul>` : `<p class="muted">${esc(tr.planEmpty)}</p>`);
-  const head = ctx.scene.kind === 'space' ? tr.spaceCompared : `${tr.plan} · ${esc(ctx.scene.title || ctx.scene.name)}`;
+  const head = ctx.source.kind === 'space' ? tr.spaceCompared : `${tr.plan} · ${esc(ctx.source.title || ctx.source.name)}`;
   const move = ctx.editingTarget ? `<div class="acts"><button class="btn" data-edit="to_space">${esc(tr.toSpace)}</button></div>` : '';
   return section(head, body + move, rows.length, 'plan');
 }
@@ -393,7 +414,7 @@ function planAddForm(ctx: PanelContext, boxKey: string, boxKind: string, op = 'p
 function mapPanel(ctx: PanelContext): string {
   const tr = t();
   const space = ctx.scene.kind === 'space';
-  const mode = ctx.editingSpace ? tr.spaceHint : ctx.editing ? tr.dragHint : ctx.editingTarget ? tr.planHint : ctx.editable ? tr.editHint : tr.readOnlyServe;
+  const mode = ctx.imported ? tr.snapshot : ctx.editingSpace ? tr.spaceHint : ctx.editing ? tr.dragHint : ctx.editingTarget ? tr.planHint : ctx.editable ? tr.editHint : tr.readOnlyServe;
   return spaceHead(ctx) + (space ? `<header class="ph sub">${stats(ctx, '')}</header>` : `<header class="ph"><h2>${esc(ctx.doc.title || 'infrawalk')}</h2>${stats(ctx, '')}</header>`) +
     (ctx.editing && space && !ctx.scene.nodes.length ? `<p class="muted hint">${esc(tr.paletteHint)}</p>` : '') +
     planSummary(ctx) + attention(ctx, '') + boxList(ctx, '') + connectionsByKind(ctx) + legend(ctx) +
@@ -420,7 +441,8 @@ function spaceHead(ctx: PanelContext): string {
 // and "put back" controls. Each control names its edit in data-edit.
 function editHead(ctx: PanelContext, info: Info): string {
   const tr = t();
-  const systems = ctx.doc.systems ?? [];
+  const used = new Set(ctx.scene.nodes.map(n => n.system));
+  const systems = (ctx.doc.systems ?? []).filter(s => ctx.scene.kind !== 'space' || used.has(s.name));
   const options = [`<option value="">${esc(tr.systemNone)}</option>`,
     ...systems.map(s => `<option value="${esc(s.name)}"${s.name === info.system ? ' selected' : ''}>${esc(s.title || s.name)}</option>`)];
   const unplace = info.placedByHand ? `<button class="btn" data-edit="unplace">${esc(tr.unplace)}</button>` : '';
@@ -453,24 +475,56 @@ function boxPanel(ctx: PanelContext, box: Box): string {
   if (ctx.editingTarget && info) html += planAddForm(ctx, box.id, info.kind);
   if (ctx.editing && info && info.change !== 'removed') html += planAddForm(ctx, box.id, info.kind, 'add', t().addInBox);
   if (ctx.editingSpace && info && info.change !== 'removed') html += section(t().space, `<div class="acts"><button class="btn danger" data-edit="remove_resource">${esc(t().removeResource)}</button></div>`);
+  if (box.kind === 'subnet') {
+    const shared = ctx.scene.nodes.filter(n => !n.hidden && n.change !== 'removed' &&
+      n.subnets?.includes(box.id) && !ctx.inside(n.box, box.id));
+    html += section(tr.subnetUsers, shared.length ? `<ul class="rows">${shared.map(n => `<li>${link(ctx, n.key)}</li>`).join('')}</ul>` : '', shared.length);
+  }
   html += attention(ctx, box.id) + boxList(ctx, box.id) + directNodes(ctx, box.id) + connectionsByKind(ctx);
   if (info) html += section(tr.boxInfo, facts(info) + allDetails(info)) + footer(info);
   return html;
 }
 
+function pathDetails(ctx: PanelContext, key: string): string {
+  const tr = t();
+  const { downstream, permissions } = traceSelection(ctx.scene, key, ctx.hiddenKinds);
+  function rows(edges: Edge[]) {
+    if (!edges.length) return '';
+    const items = edges.map(e => {
+      const tag = chip(tr.edgeKind[e.kind] ?? e.kind, 'ekc', ctx.edgeColor(e.kind));
+      return `<li>${tag}<div>${link(ctx, e.from)} → ${link(ctx, e.to)}</div></li>`;
+    });
+    return `<ul class="conn path-edges">${items.join('')}</ul>`;
+  }
+  const calls = [...downstream].filter(e => e.kind !== 'deploy');
+  const deploys = [...downstream].filter(e => e.kind === 'deploy');
+  let body = section(tr.downstream, rows(calls), calls.length);
+  body += section(tr.deploySources, rows(deploys), deploys.length);
+  if (permissions.size) {
+    const checked = ctx.hiddenKinds.has('network_allow') ? '' : ' checked';
+    const toggle = `<label class="access-toggle"><input type="checkbox" data-kind="network_allow"${checked}> ${tr.showAccess}</label>`;
+    body += section(tr.edgeKind.network_allow, toggle +
+      `<details class="more"><summary>${tr.permissionHint}</summary>${rows([...permissions])}</details>`, permissions.size);
+  }
+  return body;
+}
+
 function resourcePanel(ctx: PanelContext, node: Node): string {
   const tr = t();
   const info: Info = node;
-  const chips = [chip(tr.kind[info.kind] ?? info.kind, 'kind', ctx.nodeColor(info.kind))];
+  const model = iconKind(info);
+  const chips = [chip(tr.kind[info.kind] ?? info.kind, 'kind', ctx.nodeColor(model))];
   if (info.health) chips.push(chip(tr.health[info.health], info.health));
   const sys = ctx.doc.systems?.find(s => s.name === info.system);
   if (sys) chips.push(chip(sys.title || sys.name, 'sys', sys.color));
   if (info.change) chips.push(chip(tr.change[info.change], info.change));
   const ghost = info.change === 'removed' && ctx.scene.kind === 'space';
   const editing = ctx.editing && !ghost;
-  const head = editing ? editHead(ctx, info) : `<h2>${esc(info.title)}</h2>`;
+  const head = editing ? editHead(ctx, info) : `<h2 class="resource"><span style="--c:${esc(ctx.nodeColor(model))}">${glyph(model, 24)}</span>${esc(info.title)}</h2>`;
   let html = `<header class="ph${editing ? ' editing' : ''}">${path(ctx, node.box)}${head}<div class="chips">${chips.join('')}</div>${actions(ctx, info, node.box)}</header>`;
-  if (editing) html += editNotes(info);
+  if (editing) {
+    html += `<button class="btn connect" data-connect>${glyph('link')}${tr.connectAction}</button>` + editNotes(info);
+  }
   if (editing && ctx.editingSpace) html += section(tr.space, `<div class="acts"><button class="btn danger" data-edit="remove_resource">${esc(tr.removeResource)}</button></div>`);
   if (ctx.editingTarget) {
     const btn = info.change
@@ -478,16 +532,58 @@ function resourcePanel(ctx: PanelContext, node: Node): string {
       : `<button class="btn" data-edit="plan_remove">${esc(tr.planRemove)}</button>`;
     html += section(tr.plan, `<div class="acts">${btn}</div>`);
   }
-  else if (info.notes?.length) html += section(tr.notes, info.notes.map(n => `<div class="note">${esc(n)}</div>`).join(''));
   const gaps: Gap[] = (ctx.doc.gaps ?? []).filter(g => g.account === info.key);
   if (gaps.length) html += section(`⚠ ${tr.gapTitle}`, `<div class="gap"><ul>${gaps.flatMap(g => g.skipped.map(s => `<li>${esc(s)}</li>`)).join('')}</ul><small>${esc(tr.gapHint)}</small></div>`);
 
-  const out = ctx.scene.edges.filter(e => e.from === info.key);
-  const inc = ctx.scene.edges.filter(e => e.to === info.key);
-  if (!out.length && !inc.length) html += section(tr.connections, `<p class="muted">${tr.noConnections}</p>`);
-  html += section(tr.outgoing, out.length ? connectionRows(ctx, out, e => e.to) : '', out.length);
-  html += section(tr.incoming, inc.length ? connectionRows(ctx, inc, e => e.from) : '', inc.length);
-
+  if (node.kind === 'service') {
+    const { websites } = traceSelection(ctx.scene, node.key, ctx.hiddenKinds);
+    const rows = websites.map(({ website, host, balancer }) => {
+      const via = balancer ? link(ctx, balancer) + ' → ' : '';
+      return `<li>${link(ctx, website)}<div>${esc(host)}</div>${via}${esc(node.title)}</li>`;
+    });
+    if (rows.length) html += section(tr.callingWebsites, `<ul class="api-paths calling-sites">${rows.join('')}</ul>`, rows.length);
+  }
+  if (node.kind === 'website') {
+    const paths = apiRoutes(ctx.source, node.key);
+    const rows = paths.map(({host, dns, endpoint, forwards}) => {
+      const address = dns.length ? link(ctx, dns[0].from, host) : esc(host);
+      const targets = forwards.map(e => link(ctx, e.to)).join(', ');
+      return `<li><div>${address}</div>${link(ctx, endpoint.to)}${targets ? ' → ' + targets : ''}</li>`;
+    });
+    if (rows.length) html += section(tr.apiPaths, `<ul class="api-paths">${rows.join('')}</ul>`, rows.length);
+  }
+  if (node.kind === 'website' || node.kind === 'load_balancer' || node.kind === 'dns_record') {
+    html += pathDetails(ctx, node.key);
+  }
+  if (node.subnets?.length) {
+    const rows = node.subnets.map(id => `<li>${link(ctx, id)}</li>`);
+    html += section(tr.subnets, `<ul class="rows">${rows.join('')}</ul>`, rows.length);
+  }
+  const related = ctx.scene.edges.filter(e => e.from === info.key || e.to === info.key);
+  let hasDomains = false;
+  if (ctx.source !== ctx.scene) {
+    const incoming = new Set(ctx.source.edges.filter(e => e.to === node.key).map(e => e.from));
+    const domains = ctx.source.nodes.filter(n => n.kind === 'dns_record' && incoming.has(n.key));
+    if (domains.length) {
+      hasDomains = true;
+      const rows = domains.map(n => {
+        const record = n.details.find(d => d.label === 'record')?.value || n.title;
+        return `<li>${link(ctx, n.key, record)}</li>`;
+      });
+      html += section(tr.domains, `<ul class="rows">${rows.join('')}</ul>`, rows.length);
+    }
+  }
+  const out = related.filter(e => e.from === info.key && e.kind !== 'network_allow');
+  const inc = related.filter(e => e.to === info.key && e.kind !== 'network_allow');
+  const accessOnly = related.filter(e => e.kind === 'network_allow');
+  if (!hasDomains && !out.length && !inc.length) html += section(tr.connections, `<p class="muted">${tr.noConnections}</p>`);
+  html += section(`<span aria-hidden="true">↗︎</span>${tr.outgoing}`, out.length ? connectionRows(ctx, out, e => e.to) : '', out.length);
+  html += section(`<span aria-hidden="true">↙︎</span>${tr.incoming}`, inc.length ? connectionRows(ctx, inc, e => e.from) : '', inc.length);
+  if (accessOnly.length) {
+    const toggle = `<label class="access-toggle"><input type="checkbox" data-kind="network_allow"${ctx.hiddenKinds.has('network_allow') ? '' : ' checked'}> ${tr.showAccess}</label>`;
+    html += section(tr.edgeKind.network_allow, toggle + connectionRows(ctx, accessOnly, e => e.from === info.key ? e.to : e.from), accessOnly.length);
+  }
+  if (!editing && !ctx.editingTarget && info.notes?.length) html += section(tr.notes, info.notes.map(n => `<div class="note">${esc(n)}</div>`).join(''));
   html += addresses(info);
   html += section(tr.keyFacts, facts(info));
   html += access(ctx, info);

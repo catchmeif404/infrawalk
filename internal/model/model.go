@@ -52,6 +52,7 @@ type Node struct {
 
 // Edge is one connection.
 type Edge struct {
+	Hosts    []string // matched inventory hostnames for a configured endpoint
 	Name     string
 	From, To NodeKey
 	Kind     string

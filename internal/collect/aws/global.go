@@ -161,7 +161,8 @@ func (c *collector) records(ctx context.Context, api Route53API, z r53types.Host
 			attrs = observed.Str(attrs, "zone", aws.ToString(z.Name))
 			attrs = observed.Str(attrs, "record", name)
 			attrs = observed.Str(attrs, "type", string(r.Type))
-			if lb, ok := c.hosts[normalizeDNS(target)]; ok {
+			if lb := c.hosts[normalizeDNS(target)]; lb != "" {
+				c.host(name, lb)
 				attrs = observed.Str(attrs, "points_to", lb)
 				c.connection(global, label, lb, "dns", "dns", name+" → "+normalizeDNS(target))
 			} else {

@@ -2,7 +2,7 @@
 
 `aws` is built into infrawalk. Everything else is read by a **plugin**: an executable named
 `infrawalk-plugin-<type>` that infrawalk runs for every `source "<type>" "<name>"` block. Plugins can be written
-in any language; Go plugins can use the [`plugin`](../plugin) package.
+in any language; Go plugins can use the [`plugin`](https://github.com/catchmeif404/infrawalk/tree/main/plugin) package.
 
 ```hcl
 source "cloudflare" "edge" {
@@ -18,29 +18,36 @@ infrawalk plugins      # what is installed, and whether every source in this dir
 infrawalk sync         # runs aws and every plugin, writes observed/<type>.<account>.<scope>.iw
 ```
 
-The release archive includes the CLI and all official collectors. Keep them in the same directory after extraction.
+From the repository root, `go install ./cmd/...` installs the CLI and all three collectors. The commands below install individual plugins from the same checkout.
 infrawalk looks in `$INFRAWALK_PLUGIN_PATH` first, then `PATH`, then next to the infrawalk executable.
 
 ## Across providers
 
 Each plugin reads one provider, so infrawalk links them afterwards by host name: a DNS record (from Route 53 or
-the Cloudflare plugin) is connected to the service or function whose domains (`routes`) contain the record's name,
+the Cloudflare plugin) is connected to the website, service or function whose domains (`routes`) contain the record's name,
 or the host its CNAME points at. A Cloudflare record `api.example.com` → `x.up.railway.app` therefore links to the
 Railway service with that domain. These links are derived when the map is read, never written to a file, and
-wildcard routes are not used. Anything else across providers is a hand-written `connection`.
+wildcard routes are not used. Pages API endpoints can also match a load balancer. Add a manual `connection` for dependencies you verify separately.
 
 ## Plugins in this repository
 
 ### `cloudflare`
 
 ```bash
-go install github.com/catchmeif404/infrawalk/cmd/infrawalk-plugin-cloudflare@latest
+go install ./cmd/infrawalk-plugin-cloudflare
 ```
 
 Reads one account: DNS records (A, AAAA, CNAME; proxied A/AAAA records hide the origin IP, CNAME targets are kept), Workers with their routes,
 custom domains and bindings (D1, R2, KV, Queues, service bindings, secret **names**), Pages projects, D1
 databases, R2 buckets, KV namespaces and Queues. Connections come from bindings and from routes/custom domains
 that match a DNS record. Plain-text Worker variables are never written, not even their names.
+
+Pages projects use `website`. Workers use `function`. Old Pages blocks retain their IDs and local references.
+Production Pages bindings can link to Workers, KV, R2 and D1. For plain HTTP(S) deployment variables whose
+names contain API, SERVER, BACKEND or ENDPOINT, the collector saves SHA-256 hashes of normalized hostnames
+in `endpoint_hashes`. No variable names, paths, credentials or query strings are saved. The model links a
+website to a unique matching route or resolved DNS target, including a load balancer in another provider.
+When several configured hosts share a load balancer, the viewer follows each host to matching ECS listener rules. These are configuration references. Preview variables and secret bindings are excluded.
 
 Create an API token (My Profile → API Tokens → Create Custom Token) with **read** permissions only, and set an
 expiry and client IP filtering if you can:
@@ -61,7 +68,7 @@ Cloudflare has no GitHub OIDC federation for its API yet, so CI needs the token 
 ### `supabase`
 
 ```bash
-go install github.com/catchmeif404/infrawalk/cmd/infrawalk-plugin-supabase@latest
+go install ./cmd/infrawalk-plugin-supabase
 ```
 
 Reads one organization: each project as a box, with its Postgres database (version), Edge Functions and
@@ -86,7 +93,7 @@ project only. Supabase has no GitHub OIDC for the Management API yet, so CI need
 ### `railway`
 
 ```bash
-go install github.com/catchmeif404/infrawalk/cmd/infrawalk-plugin-railway@latest
+go install ./cmd/infrawalk-plugin-railway
 ```
 
 Reads one workspace: each project as a box and, in one environment (`production` unless
@@ -116,7 +123,7 @@ the token as a secret.
   environment variable values, connection strings or pre-signed URLs in the response: infrawalk checks every
   value and refuses to write the files if one looks like a credential.
 - **Use the shared kinds.** Map resources onto infrawalk's kinds so maps work without the plugin installed:
-  `account` (with `provider`), `project`, `function`, `database`, `cache`, `kv`, `queue`, `bucket`, `dns_record`,
+  `account` (with `provider`), `project`, `website`, `function`, `database`, `cache`, `kv`, `queue`, `bucket`, `dns_record`,
   `external`, and `connection`. Attributes must exist in the schema (`internal/lang/schema.go`); `platform` says
   which product it is (`d1`, `r2`, `cloudflare-workers`, ...).
 - **Labels are stable IDs** in the provider, unique per kind within the account. References between blocks (`account`,
