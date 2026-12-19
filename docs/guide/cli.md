@@ -2,6 +2,15 @@
 
 Run commands inside a map folder. Most accept a final directory argument. Use `infrawalk <command> --help` to see defaults.
 
+## demo
+
+Start a read-only copy of the built-in map from any directory. The browser opens automatically. Use `--no-open` to print the URL only. Ctrl+C stops the server and removes the temporary map.
+
+```bash
+infrawalk demo
+infrawalk demo --no-open
+```
+
 ## init
 
 Create a folder and starter file. For Railway, select a workspace with `--workspace`.

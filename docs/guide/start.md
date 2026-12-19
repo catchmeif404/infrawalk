@@ -1,16 +1,17 @@
 # Try the demo
 
-You need Git and Go 1.27.5 or later. The Go binary includes the viewer. The example uses local, fictional data
-and runs without cloud credentials, GitHub CLI or an AI client.
+**Homebrew · macOS and Linux**
 
 ```bash
-git clone https://github.com/catchmeif404/infrawalk.git
-cd infrawalk
-go run ./cmd/infrawalk serve examples/demo
+brew install catchmeif404/tap/infrawalk
+infrawalk demo
 ```
 
-Open the URL printed in the terminal. The default is `http://127.0.0.1:4310`. The sample includes a simulated
-Cloudflare Queues permission warning to show how a partial sync looks.
+**Windows, macOS or Linux** · [Download a release](https://github.com/catchmeif404/infrawalk/releases/latest), extract all four executables together and add their folder to your PATH. Run `infrawalk demo` (or `.\infrawalk.exe demo` in PowerShell from the extracted folder).
+
+**Go 1.27.5+** · Install the CLI and all three plugins with `go install github.com/catchmeif404/infrawalk/cmd/...@latest`. Add your Go bin directory to your PATH.
+
+The demo opens your browser on a free loopback port. It uses fictional data and needs no cloud credentials. For a terminal-only session, use `infrawalk demo --no-open` and open the printed URL. The Cloudflare Queues warning simulates a partial sync.
 
 ## Trace an order
 
@@ -24,10 +25,11 @@ Cloudflare Queues permission warning to show how a partial sync looks.
 
 Stop the server with Ctrl+C.
 
-From the repository root, install the CLI and the three collector plugins. Add your Go bin directory
-(`GOBIN`, usually `$HOME/go/bin`) to your `PATH`.
+If you prefer to build from source, use Git and Go 1.27.5 or later.
 
 ```bash
+git clone https://github.com/catchmeif404/infrawalk.git
+cd infrawalk
 go install ./cmd/...
 infrawalk --version
 ```

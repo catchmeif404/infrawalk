@@ -3,6 +3,7 @@
 package main
 
 import (
+	"github.com/catchmeif404/infrawalk/internal/buildversion"
 	"github.com/catchmeif404/infrawalk/plugin"
 	"github.com/catchmeif404/infrawalk/plugins/cloudflare"
 )
@@ -11,5 +12,6 @@ import (
 var version = "dev"
 
 func main() {
+	version = buildversion.Resolve(version)
 	plugin.Main(cloudflare.Plugin{Version: version})
 }

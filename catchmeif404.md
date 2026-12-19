@@ -21,7 +21,7 @@ Open-source tool (Apache-2.0): write infrastructure in HCL, sync AWS read-only, 
 
 | Path | What |
 |---|---|
-| `cmd/infrawalk` | CLI (cobra): `init`, `connect aws`, `validate`, `sync`, `plan`, `serve`, `mcp`, `plugins`, `space` |
+| `cmd/infrawalk` | CLI (cobra): `demo`, `init`, `connect aws`, `validate`, `sync`, `plan`, `serve`, `mcp`, `plugins`, `space` |
 | `internal/lang` | Block schema, file loading, decoding to typed values with source ranges |
 | `internal/model` | Merge observed + hand-written blocks by `id`, resolve references, parents, targets |
 | `internal/secrets` | Credential patterns |
@@ -52,7 +52,7 @@ go test ./...                              # all tests
 go test ./internal/validate -update        # rewrite golden expected.txt after an intended output change
 go run ./cmd/infrawalk validate examples/demo
 (cd viewer && npm install && npm run build)   # after any viewer change; commit internal/serve/dist
-go run ./cmd/infrawalk serve examples/demo
+go run ./cmd/infrawalk demo --no-open
 ```
 
 The public repository runs CI on main pushes and pull requests. Releases use version tags.

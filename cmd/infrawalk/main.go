@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/catchmeif404/infrawalk/internal/buildversion"
 	"github.com/spf13/cobra"
 )
 
@@ -24,6 +25,7 @@ const (
 )
 
 func main() {
+	version = buildversion.Resolve(version)
 	root := &cobra.Command{
 		Use:           "infrawalk",
 		Short:         "Write your infrastructure in HCL, sync AWS read-only, walk it in 3D",
@@ -31,7 +33,7 @@ func main() {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(newInitCmd(), newConnectCmd(), newValidateCmd(), newSyncCmd(), newPlanCmd(), newServeCmd(), newMCPCmd(), newPluginsCmd(), newSpaceCmd())
+	root.AddCommand(newDemoCmd(), newInitCmd(), newConnectCmd(), newValidateCmd(), newSyncCmd(), newPlanCmd(), newServeCmd(), newMCPCmd(), newPluginsCmd(), newSpaceCmd())
 
 	err := root.Execute()
 	var code exitCode

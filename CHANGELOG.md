@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 — 2026-12-19
+
+- Run `infrawalk demo` to open the bundled store map without cloud credentials. Use `--no-open` to skip launching the browser.
+- Install the CLI and all three plugins from GitHub Releases, Homebrew or Go.
 
 ### Map files and validation
 

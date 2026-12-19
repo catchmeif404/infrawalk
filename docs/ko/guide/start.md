@@ -1,16 +1,17 @@
 # 데모 실행
 
-Git과 Go 1.27.5 이상이 필요합니다. Go 실행 파일에 뷰어가 포함되어 있습니다.
-데모는 가짜 데이터로 구성돼 있어 클라우드 계정, GitHub CLI, AI 클라이언트 없이 실행할 수 있습니다.
+**Homebrew · macOS와 Linux**
 
 ```bash
-git clone https://github.com/catchmeif404/infrawalk.git
-cd infrawalk
-go run ./cmd/infrawalk serve examples/demo
+brew install catchmeif404/tap/infrawalk
+infrawalk demo
 ```
 
-터미널에 출력된 주소를 엽니다. 기본 주소는 `http://127.0.0.1:4310`입니다.
-데모에 표시되는 Cloudflare Queues 권한 경고는 수집이 일부 누락된 상황을 보여주는 예시입니다.
+**Windows, macOS, Linux** · [릴리스 파일](https://github.com/catchmeif404/infrawalk/releases/latest)을 내려받아 실행 파일 4개를 같은 폴더에 풀고 해당 폴더를 PATH에 추가합니다. `infrawalk demo`를 실행하세요. Windows PowerShell에서는 압축을 푼 폴더에서 `.\infrawalk.exe demo`로 시작할 수 있습니다.
+
+**Go 1.27.5 이상** · `go install github.com/catchmeif404/infrawalk/cmd/...@latest`로 CLI와 플러그인 3개를 설치하고 Go 실행 파일 폴더를 PATH에 추가합니다.
+
+데모는 사용 가능한 로컬 포트에서 브라우저를 엽니다. 가짜 데이터를 사용하므로 클라우드 계정이 필요 없습니다. 자동으로 열지 않으려면 `infrawalk demo --no-open`을 실행한 뒤 출력된 주소를 사용하세요. Cloudflare Queues 권한 경고는 수집이 일부 누락된 상황을 보여 주는 예시입니다.
 
 ## 주문 처리 경로 따라가기
 
@@ -24,10 +25,11 @@ go run ./cmd/infrawalk serve examples/demo
 
 Ctrl+C로 데모 서버를 종료합니다.
 
-저장소 루트에서 CLI와 수집기 플러그인 3개를 설치합니다. Go 실행 파일 설치 경로(`GOBIN`, 기본 설정에서는
-`$HOME/go/bin`)가 `PATH`에 포함되어 있어야 합니다.
+소스에서 직접 설치하려면 Git과 Go 1.27.5 이상을 준비하세요.
 
 ```bash
+git clone https://github.com/catchmeif404/infrawalk.git
+cd infrawalk
 go install ./cmd/...
 infrawalk --version
 ```

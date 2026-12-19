@@ -2,6 +2,15 @@
 
 지도 폴더에서 실행합니다. 대부분의 명령은 마지막에 폴더 경로를 받을 수 있습니다. 기본값은 `infrawalk <명령> --help`로 확인하세요.
 
+## demo
+
+어느 폴더에서나 내장 지도 사본을 읽기 전용으로 엽니다. 브라우저가 자동으로 열립니다. 주소만 출력하려면 `--no-open`을 사용하세요. Ctrl+C로 종료하면 임시 지도가 삭제됩니다.
+
+```bash
+infrawalk demo
+infrawalk demo --no-open
+```
+
 ## init
 
 폴더와 시작 파일을 만듭니다. Railway는 `--workspace`로 작업 공간을 고릅니다.

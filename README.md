@@ -11,6 +11,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/catchmeif404/infrawalk/releases/latest"><img alt="GitHub release" src="https://img.shields.io/github/v/release/catchmeif404/infrawalk?style=flat-square"></a>
   <a href="LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/License-Apache_2.0-2F6BEB?style=flat-square"></a>
   <a href="go.mod"><img alt="Go 1.27.5+" src="https://img.shields.io/badge/Go-1.27.5%2B-1B2430?style=flat-square"></a>
   <a href="docs/LANGUAGE.md"><img alt="HCL" src="https://img.shields.io/badge/Maps-HCL-1B2430?style=flat-square"></a>
@@ -27,17 +28,18 @@ copy of the map.
 
 ## Try the demo
 
-You need Git and Go 1.27.5 or later. The Go binary includes the viewer. The example uses local, fictional data
-and runs without cloud credentials, GitHub CLI or an AI client.
+**Homebrew · macOS and Linux**
 
 ```bash
-git clone https://github.com/catchmeif404/infrawalk.git
-cd infrawalk
-go run ./cmd/infrawalk serve examples/demo
+brew install catchmeif404/tap/infrawalk
+infrawalk demo
 ```
 
-Open the URL printed in the terminal. The default is `http://127.0.0.1:4310`. The sample includes a simulated
-Cloudflare Queues permission warning to show how a partial sync looks.
+**Windows, macOS or Linux** · [Download a release](https://github.com/catchmeif404/infrawalk/releases/latest), extract all four executables together and add their folder to your PATH. Run `infrawalk demo` (or `.\infrawalk.exe demo` in PowerShell from the extracted folder).
+
+**Go 1.27.5+** · Install the CLI and all three plugins with `go install github.com/catchmeif404/infrawalk/cmd/...@latest`. Add your Go bin directory to your PATH.
+
+The demo opens your browser on a free loopback port. It uses fictional data and needs no cloud credentials. For a terminal-only session, use `infrawalk demo --no-open` and open the printed URL. The Cloudflare Queues warning simulates a partial sync.
 
 1. Press `/`, type **Store API**, and press Enter.
 2. Click **Order queue** in the right panel. The API publishes orders and **Order worker** consumes them.
@@ -87,13 +89,7 @@ Each provider writes a snapshot under `observed/`. Add names, notes and verified
 
 ## Map your infrastructure
 
-From the repository root, install the CLI and the three collector plugins. Add your Go bin directory
-(`GOBIN`, usually `$HOME/go/bin`) to your `PATH`.
-
-```bash
-go install ./cmd/...
-infrawalk --version
-```
+Stop the demo with Ctrl+C. Check the installed version with `infrawalk --version`.
 
 Keep real maps outside this checkout.
 

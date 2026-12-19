@@ -11,6 +11,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/catchmeif404/infrawalk/releases/latest"><img alt="GitHub release" src="https://img.shields.io/github/v/release/catchmeif404/infrawalk?style=flat-square"></a>
   <a href="LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/License-Apache_2.0-2F6BEB?style=flat-square"></a>
   <a href="go.mod"><img alt="Go 1.27.5+" src="https://img.shields.io/badge/Go-1.27.5%2B-1B2430?style=flat-square"></a>
   <a href="docs/ko/LANGUAGE.md"><img alt="HCL" src="https://img.shields.io/badge/Maps-HCL-1B2430?style=flat-square"></a>
@@ -26,17 +27,18 @@
 
 ## 데모 실행
 
-Git과 Go 1.27.5 이상이 필요합니다. Go 실행 파일에 뷰어가 포함되어 있습니다.
-데모는 가짜 데이터로 구성돼 있어 클라우드 계정, GitHub CLI, AI 클라이언트 없이 실행할 수 있습니다.
+**Homebrew · macOS와 Linux**
 
 ```bash
-git clone https://github.com/catchmeif404/infrawalk.git
-cd infrawalk
-go run ./cmd/infrawalk serve examples/demo
+brew install catchmeif404/tap/infrawalk
+infrawalk demo
 ```
 
-터미널에 출력된 주소를 엽니다. 기본 주소는 `http://127.0.0.1:4310`입니다.
-데모에 표시되는 Cloudflare Queues 권한 경고는 수집이 일부 누락된 상황을 보여주는 예시입니다.
+**Windows, macOS, Linux** · [릴리스 파일](https://github.com/catchmeif404/infrawalk/releases/latest)을 내려받아 실행 파일 4개를 같은 폴더에 풀고 해당 폴더를 PATH에 추가합니다. `infrawalk demo`를 실행하세요. Windows PowerShell에서는 압축을 푼 폴더에서 `.\infrawalk.exe demo`로 시작할 수 있습니다.
+
+**Go 1.27.5 이상** · `go install github.com/catchmeif404/infrawalk/cmd/...@latest`로 CLI와 플러그인 3개를 설치하고 Go 실행 파일 폴더를 PATH에 추가합니다.
+
+데모는 사용 가능한 로컬 포트에서 브라우저를 엽니다. 가짜 데이터를 사용하므로 클라우드 계정이 필요 없습니다. 자동으로 열지 않으려면 `infrawalk demo --no-open`을 실행한 뒤 출력된 주소를 사용하세요. Cloudflare Queues 권한 경고는 수집이 일부 누락된 상황을 보여 주는 예시입니다.
 
 1. `/`를 누르고 **Store API**를 검색한 뒤 Enter를 누릅니다.
 2. 오른쪽 패널에서 **Order queue**를 선택합니다. API가 주문을 보내고 **Order worker**가 읽는 흐름을 확인합니다.
@@ -85,13 +87,7 @@ Cloudflare Pages의 API 호스트에서 AWS 로드 밸런서 규칙을 거쳐 EC
 
 ## 내 인프라로 시작하기
 
-저장소 루트에서 CLI와 수집기 플러그인 3개를 설치합니다. Go 실행 파일 설치 경로(`GOBIN`, 기본 설정에서는
-`$HOME/go/bin`)가 `PATH`에 포함되어 있어야 합니다.
-
-```bash
-go install ./cmd/...
-infrawalk --version
-```
+Ctrl+C로 데모를 종료하고 `infrawalk --version`으로 설치된 버전을 확인합니다.
 
 실제 지도는 소스 저장소 밖에서 관리하세요.
 
