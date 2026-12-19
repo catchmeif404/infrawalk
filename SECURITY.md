@@ -1,8 +1,17 @@
 # Security
 
-infrawalk reads cloud accounts, so it is built to hold names only: secret values are rejected by `validate`,
-`sync` and the MCP edit tools, and the AWS collector can only call `Describe*`, `List*` and `Get*` operations
-(enforced by tests).
+## Where your map lives
+
+By default, infrawalk stores maps on your computer. The viewer loads its assets and map data from the local process on `127.0.0.1`. It does not upload your map to an infrawalk service. After installation you can explore existing maps and the demo offline.
+
+- Sync and live refresh contact the configured providers. Install only trusted collector plugins. They run as local programs with access to their environment.
+- Keep the default loopback binding for local access. Other addresses can expose the read-only viewer to your network.
+- A connected MCP client can read map data and may send it to a remote model, even with `--read-only`. Check your client's data settings.
+- GitHub pushes, sharing exports and storing maps in synced folders can put copies outside your machine.
+
+## Collector and viewer safeguards
+
+Credential checks in `validate`, `sync` and the MCP edit tools reject recognized secret patterns. The AWS collector is limited to `Describe*`, `List*` and `Get*` operations (enforced by tests).
 
 `infrawalk serve` is read-only by default. With `--edit` it accepts `POST /api/edit`, which changes hand-written
 `*.iw` files only (never observed files, never the cloud) through the same checks as the MCP tools. Edit mode starts

@@ -18,13 +18,15 @@
   <a href="docs/guide/mcp.md"><img alt="MCP" src="https://img.shields.io/badge/MCP-supported-2F6BEB?style=flat-square"></a>
 </p>
 
-**Which websites use this API? What depends on this queue?** infrawalk reads your cloud configuration and
-builds a local 3D map. Follow a connection in either direction, inspect its evidence, then try a change in a
-copy of the map.
+**One local 3D map for AWS, Cloudflare, Supabase and Railway**
+
+Follow a Cloudflare Pages site to its API on AWS. Bring in Supabase and Railway resources, inspect the evidence behind each connection and add any missing links in HCL.
+
+**Your map stays on your machine by default.** infrawalk stores map files locally and runs the viewer on localhost. It never uploads your map to an infrawalk server. [When data leaves your machine](#security-and-privacy)
 
 ![Follow Store API to Order queue, then compare the proposed move of Order worker](docs/images/walk-en.gif)
 
-**AWS · Cloudflare · Supabase · Railway** &nbsp; / &nbsp; [View a still image](docs/images/compare-en.png) · [Explore the demo files](examples/demo)
+[View a still image](docs/images/compare-en.png) · [Explore the demo files](examples/demo)
 
 ## Try the demo
 
@@ -124,7 +126,9 @@ connection "worker_reads_orders" {
 ## Security and privacy
 
 - **Read-only cloud access.** Edits change local map files. Deploy changes through your usual tools.
-- **Local by default.** GitHub and AI clients are optional. Check access before sharing a snapshot, which can include internal hostnames, resource IDs and notes.
+- **Cloud sync.** `sync` and `plan --refresh` contact the providers you configure. After installation, you can explore a saved map or the demo offline.
+- **Sharing.** A GitHub push uploads map files, including collected data and work spaces, to the selected repository. An MCP client may forward map data to its model provider, even in read-only mode.
+- **Local access.** Keep the default loopback address. Binding the viewer to a network interface can expose the map to other devices. Review exported files for internal hostnames, resource IDs and notes before sharing.
 - **Secret references.** Collectors use secret names and references. Keep credentials out of HCL. A database address stored only in a secret may leave a gap in the map.
 - **Connection evidence.** Security groups and NAT rules show permitted paths. Verify actual traffic with runtime telemetry.
 

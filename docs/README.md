@@ -2,6 +2,8 @@
 
 [한국어](README.ko.md) · [Run this docs site](../CONTRIBUTING.md#documentation)
 
+One local 3D map for AWS, Cloudflare, Supabase and Railway. **Your map stays on your machine by default.** infrawalk stores map files locally and runs the viewer on localhost. It never uploads your map to an infrawalk server.
+
 [Start with the demo](guide/start.md) · [CLI reference](guide/cli.md) · [HCL](LANGUAGE.md)
 
 ## Build and explore

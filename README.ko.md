@@ -18,12 +18,15 @@
   <a href="docs/ko/guide/mcp.md"><img alt="MCP" src="https://img.shields.io/badge/MCP-supported-2F6BEB?style=flat-square"></a>
 </p>
 
-**이 API를 쓰는 웹사이트는 어디일까요? 이 큐에서 주문을 읽는 서비스는 뭘까요?** infrawalk는 클라우드 설정을 읽어
-로컬에 3D 지도를 만듭니다. 연결선을 양방향으로 따라가며 근거를 확인하고, 지도 사본에서 변경안을 시험해 보세요.
+**AWS·Cloudflare·Supabase·Railway를 하나의 로컬 3D 지도에**
+
+Cloudflare Pages 웹사이트에서 AWS의 API까지 연결을 따라가 보세요. Supabase와 Railway 리소스도 같은 지도에 모으고, 연결 근거를 확인한 뒤 빠진 관계는 HCL로 추가할 수 있습니다.
+
+**기본 설정에서는 지도 데이터가 내 컴퓨터에만 남습니다.** infrawalk는 지도 파일을 로컬에 저장하고 뷰어를 내 컴퓨터에서 실행합니다. 지도를 infrawalk 서버로 전송하지 않습니다. [외부와 통신하는 경우](#보안과-개인정보)
 
 ![Store API에서 Order queue를 따라가고 Order worker의 이동 전후를 비교하는 데모](docs/images/walk-ko.gif)
 
-**AWS · Cloudflare · Supabase · Railway** &nbsp; / &nbsp; [정지 화면 보기](docs/images/compare-ko.png) · [데모 파일 살펴보기](examples/demo)
+[정지 화면 보기](docs/images/compare-ko.png) · [데모 파일 살펴보기](examples/demo)
 
 ## 데모 실행
 
@@ -122,7 +125,9 @@ connection "worker_reads_orders" {
 ## 보안과 개인정보
 
 - **클라우드 읽기 전용** — 지도 편집은 로컬 파일에 반영됩니다. 실제 배포는 기존 배포 도구로 진행하세요.
-- **기본은 로컬 실행** — GitHub와 AI 연결은 선택 사항입니다. 스냅샷에는 내부 호스트 이름, 리소스 ID와 메모가 포함될 수 있으므로 공유 범위를 확인하세요.
+- **클라우드 조회** — `sync`와 `plan --refresh`는 설정한 공급자의 API에 접속합니다. 설치 후에는 저장한 지도와 데모를 오프라인에서도 탐색할 수 있습니다.
+- **선택한 연동** — GitHub에 푸시하면 수집 결과와 작업 공간을 포함한 지도 파일이 선택한 저장소에 올라갑니다. MCP로 연결한 AI 클라이언트는 조회 전용 모드에서도 지도 데이터를 모델 제공자에게 보낼 수 있습니다.
+- **접근 범위** — 기본 로컬 주소를 유지하세요. 외부 접속이 가능한 주소로 변경하면 다른 기기에서도 지도에 접근할 수 있습니다. 내보낸 파일을 공유하기 전에는 내부 호스트 이름, 리소스 ID와 메모를 확인하세요.
 - **시크릿 참조** — 수집기는 시크릿 이름과 참조를 사용합니다. 인증 값은 HCL에 적지 마세요. DB 주소가 시크릿 안에만 있으면 연결을 찾지 못할 수 있습니다.
 - **연결 근거** — 보안 그룹과 NAT 규칙은 허용된 경로를 보여 줍니다. 실제 통신은 운영 로그로 확인하세요.
 

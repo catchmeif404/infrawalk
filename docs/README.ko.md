@@ -2,6 +2,8 @@
 
 [English](README.md) · [문서 사이트 실행](../CONTRIBUTING.md#documentation)
 
+AWS·Cloudflare·Supabase·Railway를 하나의 로컬 3D 지도에. **기본 설정에서는 지도 데이터가 내 컴퓨터에만 남습니다.** infrawalk는 지도 파일을 로컬에 저장하고 뷰어를 내 컴퓨터에서 실행합니다. 지도를 infrawalk 서버로 전송하지 않습니다.
+
 [데모로 시작하기](ko/guide/start.md) · [CLI 레퍼런스](ko/guide/cli.md) · [HCL](ko/LANGUAGE.md)
 
 ## 지도 만들기와 탐색
