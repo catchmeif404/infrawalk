@@ -9,7 +9,8 @@ import { handEdgeName } from './edit';
 import { apiRoutes, traceSelection } from './routes';
 import { iconKind } from './sculpt';
 import { glyph } from './glyph';
-import { t } from './i18n';
+import { currentLang, t } from './i18n';
+import { gradeEdge, LEVEL_LABEL, normalizeVia, REASON_TEXT } from './evidence';
 import type { Box, Detail, Document, Edge, Gap, Info, Node, Rule, Scene } from './types';
 
 /** What the panel needs from the map. */
@@ -196,7 +197,7 @@ function connectionsByKind(ctx: PanelContext): string {
   const total = [...byKind.values()].reduce((s, l) => s + l.length, 0);
   const groups = kinds.map(kind => {
     const list = byKind.get(kind)!;
-    const rows = list.slice(0, LIST_LIMIT).map(e => `<li>${link(ctx, e.from)} → ${link(ctx, e.to)}${e.via ? ` <small>${esc(viaLabel(e.via))}</small>` : ''}</li>`).join('');
+    const rows = list.slice(0, LIST_LIMIT).map(e => `<li>${link(ctx, e.from)} → ${link(ctx, e.to)}${e.via ? ` <small>${esc(viaLabel(e.via))}</small>` : ''}${evidenceDetails(e)}</li>`).join('');
     const more = list.length > LIST_LIMIT ? `<li><small>${esc(tr.more(list.length - LIST_LIMIT))}</small></li>` : '';
     return `<details class="ek"><summary><input type="checkbox" data-kind="${esc(kind)}"${ctx.hiddenKinds.has(kind) ? '' : ' checked'}>` +
       `<span class="swatch" style="background:${esc(ctx.edgeColor(kind))}"></span>${esc(tr.edgeKind[kind] ?? kind)} <small>${list.length}</small></summary><ul>${rows}${more}</ul></details>`;
@@ -211,8 +212,20 @@ function legend(ctx: PanelContext): string {
   return section(t().system, `<p class="legend">${systems.map(s => `<span><i style="background:${esc(s.color)}"></i>${esc(s.title || s.name)}</span>`).join('')}</p>`);
 }
 
+// evidenceDetails shows the evidence level of a link as a keyboard-reachable
+// disclosure: the compact label is the summary, the reason and raw text open below.
+function evidenceDetails(e: Edge): string {
+  const g = gradeEdge(e);
+  const lang = currentLang();
+  const label = LEVEL_LABEL[g.level][lang];
+  const raw = [e.evidence, e.note].filter(Boolean).map(x => `<p class="evraw">${esc(x as string)}</p>`).join('');
+  return `<details class="evd ev-${g.level}"><summary><span class="evl">${esc(label)}</span></summary>` +
+    `<div class="evbody"><p>${esc(REASON_TEXT[g.reason][lang])}</p>${raw}</div></details>`;
+}
+
 function viaLabel(via: string): string {
-  return t().viaName[via] ?? via;
+  const v = normalizeVia(via);
+  return t().viaName[v] ?? via;
 }
 
 // fact renders one attribute in people's words.
@@ -301,7 +314,7 @@ function connectionRows(ctx: PanelContext, list: Edge[], other: (e: Edge) => str
     const remove = name ? `<button class="x" data-edit="remove_connection" data-name="${esc(name)}" title="${esc(tr.removeConnection)}" aria-label="${esc(tr.removeConnection)}">×</button>` : '';
     const arrow = e.kind === 'network_allow' ? (other(e) === e.to ? '→ ' : '← ') : '';
     return `<li title="${esc(why)}">${arrow}${chip(tr.edgeKind[e.kind] ?? e.kind, 'ekc', ctx.edgeColor(e.kind))}${link(ctx, other(e))}${change}` +
-      `${e.via ? `<small>${esc(viaLabel(e.via))}</small>` : ''}${remove}</li>`;
+      `${e.via ? `<small>${esc(viaLabel(e.via))}</small>` : ''}${evidenceDetails(e)}${remove}</li>`;
   }).join('')}</ul>`;
 }
 

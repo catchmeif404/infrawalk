@@ -6,6 +6,8 @@ Cloudflare Pages 웹사이트에서 AWS의 API까지 연결을 따라가 보세�
 
 **기본 설정에서는 지도 데이터가 내 컴퓨터에만 남습니다.** infrawalk는 지도 파일을 로컬에 저장하고 뷰어를 내 컴퓨터에서 실행합니다. 지도를 infrawalk 서버로 전송하지 않습니다.
 
+[World 체험](https://catchmeif404.com/infrawalk/world/) · [큐 영향 분석](https://catchmeif404.com/infrawalk/world/#sel=queue.orders&impact=1) · [벤치마크 재현](guide/benchmark.md)
+
 <div class="paths">
   <a href="./guide/start.html"><strong>데모 실행</strong>클라우드 계정 없이 예제 지도를 살펴봅니다.</a>
   <a href="./guide/sources.html"><strong>내 지도 만들기</strong>HCL로 설계하거나 클라우드에서 읽어 옵니다.</a>

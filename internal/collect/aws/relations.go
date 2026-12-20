@@ -62,6 +62,9 @@ func register(index map[string]string, name, id string) {
 }
 
 func (c *collector) kindBucket(name string) string {
+	if !validBucketName(name) {
+		return ""
+	}
 	id := "arn:" + c.partition + ":s3:::" + name
 	if c.kindOf[id] == lang.KindBucket {
 		return id
@@ -119,29 +122,21 @@ func (c *collector) resolve(value string) (string, bool) {
 	if v == "" {
 		return "", false
 	}
+	if bucket, isS3 := c.s3Reference(v); isS3 {
+		id := c.kindBucket(bucket)
+		return id, id != ""
+	}
 	v = strings.TrimPrefix(v, "jdbc:")
+	if isURLSetting(v) {
+		// Query, fragment and user info are not part of what a URL points at.
+		v = cutURL(v, true)
+	}
 	if u, err := url.Parse(v); err == nil && u.Host != "" {
 		host := normalizeDNS(u.Hostname())
-		if u.Scheme == "s3" || u.Scheme == "s3a" {
-			id := c.kindBucket(host)
-			return id, id != ""
-		}
-		if strings.HasPrefix(host, "s3.") && strings.HasSuffix(host, ".amazonaws.com") {
-			bucket, _, _ := strings.Cut(strings.TrimPrefix(u.Path, "/"), "/")
-			if id := c.kindBucket(bucket); id != "" {
-				return id, true
-			}
-		}
 		if u.Scheme == "https" && strings.HasPrefix(host, "sqs.") {
 			if id := c.names["https://"+host+u.Path]; id != "" {
 				return id, true
 			}
-		}
-	}
-	if strings.HasPrefix(v, "arn:"+c.partition+":s3:::") {
-		bucket, _, _ := strings.Cut(v, "/")
-		if c.kindOf[bucket] == lang.KindBucket {
-			return bucket, true
 		}
 	}
 	if id, ok := c.resolveARN(v); ok {
@@ -163,11 +158,6 @@ func (c *collector) resolve(value string) (string, bool) {
 	if h := hostOf(v); h != "" {
 		if id := c.hosts[h]; id != "" {
 			return id, true
-		}
-		if bucket, ok := bucketOfHost(h); ok {
-			if id := c.kindBucket(bucket); id != "" {
-				return id, true
-			}
 		}
 	}
 	return "", false
@@ -216,21 +206,6 @@ func hostOf(v string) string {
 		return ""
 	}
 	return normalizeDNS(host)
-}
-
-// bucketOfHost reads the bucket from virtual-hosted S3 names:
-// assets.s3.amazonaws.com, assets.s3.ap-northeast-2.amazonaws.com,
-// assets.s3-website-us-east-1.amazonaws.com.
-func bucketOfHost(h string) (string, bool) {
-	if !strings.HasSuffix(h, ".amazonaws.com") {
-		return "", false
-	}
-	for _, marker := range []string{".s3.", ".s3-website-", ".s3-website."} {
-		if i := strings.Index(h, marker); i > 0 {
-			return h[:i], true
-		}
-	}
-	return "", false
 }
 
 // kindTo picks the connection kind for reaching target.
@@ -306,8 +281,10 @@ func (c *collector) resolveLinks() {
 		if to, ok := c.resolve(l.target); ok {
 			add(l.from, to, l.kind, l.via, l.evidence)
 			if db := c.managedDB[to]; db != "" && l.via == "secret_ref" {
-				add(l.from, db, "sql", "secret_ref", "RDS managed secret reference")
+				add(l.from, db, kindSQL, "secret_ref", evidenceManagedSecret)
 			}
+		} else if db := c.managedDBOf(l.target); db != "" && l.via == "secret_ref" {
+			add(l.from, db, kindSQL, "secret_ref", evidenceManagedSecret)
 		}
 	}
 	for _, l := range c.pendingFrom {
@@ -319,7 +296,21 @@ func (c *collector) resolveLinks() {
 	for _, e := range c.env {
 		matched := 0
 		seen := map[string]bool{}
-		for _, part := range strings.FieldsFunc(e.value, func(r rune) bool { return strings.ContainsRune(", ;\n\t\"'{}[]", r) }) {
+		evidence := fmt.Sprintf("variable %s (%s)", e.name, e.where)
+		if db := c.managedDBOf(e.value); db != "" {
+			add(e.owner, db, kindSQL, "secret_ref", evidenceManagedSecret)
+		}
+		if isCredentialName(e.name) {
+			continue // a password, user, key or token is never endpoint evidence
+		}
+		for _, to := range c.dbTargets(e.value) {
+			if matched < envMatchLimit && !seen[to] {
+				seen[to] = true
+				add(e.owner, to, kindSQL, viaEnv, evidence)
+				matched++
+			}
+		}
+		for _, part := range strings.FieldsFunc(withoutCredentials(e.value), func(r rune) bool { return strings.ContainsRune(", ;\n\t\"'{}[]", r) }) {
 			if matched == envMatchLimit {
 				break
 			}
@@ -329,9 +320,9 @@ func (c *collector) resolveLinks() {
 			}
 			if to, ok := c.resolve(part); ok && !seen[to] {
 				seen[to] = true
-				add(e.owner, to, "", viaEnv, fmt.Sprintf("variable %s (%s)", e.name, e.where))
+				add(e.owner, to, "", viaEnv, evidence)
 				if db := c.managedDB[to]; db != "" {
-					add(e.owner, db, "sql", "secret_ref", "RDS managed secret reference")
+					add(e.owner, db, kindSQL, "secret_ref", evidenceManagedSecret)
 				}
 				matched++
 			}

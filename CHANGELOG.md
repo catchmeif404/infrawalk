@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 — 2026-12-20
+
+- Open World for read-only 3D navigation, layers, guided routes and potential dependency impact. Keep editing and comparisons in Map.
+- Use Map quality to review automated discovery, missing reads, manual links and evidence.
+- For additional AWS coverage, review the updated read policy for `rds:DescribeDBClusters` and `elasticloadbalancing:DescribeLoadBalancerAttributes`.
+- Match additional database and S3 configuration formats, RDS cluster endpoints, managed secret references and load balancer access log buckets.
+- Review application configuration offline with `infer`. Inspect connection evidence in Map and World.
+- Grade local snapshots against a verified map and compare reports with `benchmark --baseline`.
+
 ## 0.1.0 — 2026-12-19
 
 - Run `infrawalk demo` to open the bundled store map without cloud credentials. Use `--no-open` to skip launching the browser.

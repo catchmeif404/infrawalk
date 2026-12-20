@@ -32,7 +32,7 @@ var deepTypes = []string{
 	"ec2:vpc", "ec2:subnet", "ec2:natgateway", "ec2:security-group",
 	"ecs:cluster", "ecs:service",
 	"elasticloadbalancing:loadbalancer",
-	"rds:db",
+	"rds:db", "rds:cluster",
 	"elasticache:cluster", "elasticache:replicationgroup",
 	"s3:bucket", "s3",
 	"route53:hostedzone",

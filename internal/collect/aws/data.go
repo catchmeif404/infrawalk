@@ -12,6 +12,8 @@ import (
 )
 
 func (c *collector) databases(ctx context.Context, region string, api RDSAPI) {
+	vpcOfCluster := map[string]string{}
+	defer c.dbClusters(ctx, region, api, vpcOfCluster)
 	var marker *string
 	for {
 		out, err := api.DescribeDBInstances(ctx, &rds.DescribeDBInstancesInput{Marker: marker})
@@ -33,6 +35,9 @@ func (c *collector) databases(ctx context.Context, region string, api RDSAPI) {
 				sgs = append(sgs, aws.ToString(sg.VpcSecurityGroupId))
 			}
 			c.useSGs(arn, sgs)
+			if id := aws.ToString(db.DBClusterIdentifier); id != "" && vpc != "" {
+				vpcOfCluster[id] = vpc
+			}
 			var attrs []observed.Attr
 			attrs = observed.Str(attrs, lang.AttrTitle, aws.ToString(db.DBInstanceIdentifier))
 			attrs = observed.Str(attrs, lang.AttrVPC, vpc)
@@ -48,6 +53,49 @@ func (c *collector) databases(ctx context.Context, region string, api RDSAPI) {
 			}
 			if db.Endpoint != nil {
 				c.host(aws.ToString(db.Endpoint.Address), arn)
+			}
+		}
+		if marker = out.Marker; marker == nil {
+			return
+		}
+	}
+}
+
+// dbClusters reads cluster writer and reader endpoints and the master secret
+// reference. It needs the optional RDSClusterAPI; a denial is a warning and
+// the instances already read stay. A cluster already known is not added twice.
+func (c *collector) dbClusters(ctx context.Context, region string, api RDSAPI, vpcOfCluster map[string]string) {
+	clusters, ok := api.(RDSClusterAPI)
+	if !ok {
+		return
+	}
+	var marker *string
+	for {
+		out, err := clusters.DescribeDBClusters(ctx, &rds.DescribeDBClustersInput{Marker: marker})
+		if err != nil {
+			c.warn(region+" RDS clusters", err)
+			return
+		}
+		for _, cl := range out.DBClusters {
+			arn := aws.ToString(cl.DBClusterArn)
+			if arn == "" || c.kindOf[arn] != "" {
+				continue
+			}
+			vpc := vpcOfCluster[aws.ToString(cl.DBClusterIdentifier)]
+			var attrs []observed.Attr
+			attrs = observed.Str(attrs, lang.AttrTitle, aws.ToString(cl.DBClusterIdentifier))
+			if vpc != "" {
+				attrs = observed.Str(attrs, lang.AttrVPC, vpc)
+			} else {
+				attrs = observed.Str(attrs, lang.AttrAccount, c.account)
+			}
+			attrs = observed.Str(attrs, "engine", aws.ToString(cl.Engine))
+			attrs = observed.Str(attrs, "version", aws.ToString(cl.EngineVersion))
+			c.add(region, observed.Block{Kind: lang.KindDatabase, Label: arn, Attrs: attrs})
+			c.host(aws.ToString(cl.Endpoint), arn)
+			c.host(aws.ToString(cl.ReaderEndpoint), arn)
+			if secret := cl.MasterUserSecret; secret != nil && aws.ToString(secret.SecretArn) != "" {
+				register(c.managedDB, aws.ToString(secret.SecretArn), arn)
 			}
 		}
 		if marker = out.Marker; marker == nil {

@@ -44,6 +44,39 @@ infrawalk plugins
 infrawalk validate --format json
 ```
 
+## infer
+
+파일을 직접 지정해 DB와 S3 참조를 로컬에서 찾습니다. 아래 예시는 현재 폴더에 지도 폴더와 설정 파일이 있는 경우입니다. `service.api` 대신 소유 서비스나 함수의 정확한 키, ID 또는 중복 없는 이름을 쓰세요. 파일마다 `--config`를 반복할 수 있습니다.
+
+```bash
+infrawalk infer ./my-map --config 'service.api=./application.yml'
+infrawalk infer ./my-map --config 'service.api=./application.yml' --format hcl
+```
+
+예를 들어 아래 설정에서는 버킷 이름과 RDS 호스트를 찾습니다. 두 대상 모두 지도에 있어야 합니다.
+
+```yaml
+spring:
+  datasource:
+    url: jdbc:postgresql://demo-main.c1a2b3c4d5e6.ap-northeast-2.rds.amazonaws.com:5432/orders
+aws:
+  s3:
+    bucket: demo-assets-111122223333
+```
+
+- 민감한 값이 없는 YAML·JSON·properties 파일을 지정하세요. 파일당 최대 256 KiB, 총 64개까지입니다. 파일은 로컬에서 읽고 정해진 항목만 대조합니다. 앱 실행, 환경 변수 치환, AWS 조회, 파일 수정은 하지 않습니다.
+- **Definite**는 설정에서 대상을 직접 확인한 경우입니다. **Review**는 같은 리전에서 호스트와 일치하는 식별자가 하나이지만 계정을 확정할 수 없는 경우입니다. 둘 다 실제 통신 여부는 추가 확인이 필요합니다.
+- 텍스트나 `--format json`으로 확인하세요. 결과에는 지도에 있는 이름과 ID가 포함되므로 비공개로 관리하세요. `--format hcl`은 검토가 필요한 후보를 주석 처리해 출력합니다. 확인한 블록만 수동 지도 파일에 복사하고 `infrawalk validate`를 실행하세요. [벤치마크](benchmark.md)에서는 수동 연결로 분류됩니다.
+
+## benchmark
+
+[자동화 비율](benchmark.md)을 확인합니다. 수집 결과의 정확도를 평가하려면 검증된 기준 지도를 지정하세요.
+
+```bash
+infrawalk benchmark ./my-map
+infrawalk benchmark ./my-map --reference ./verified-map --format json
+```
+
 ## serve
 
 로컬 뷰어를 엽니다. 편집 서버는 루프백에서만 실행하고 인증 정보가 포함된 주소를 공유하지 마세요.

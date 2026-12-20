@@ -257,6 +257,49 @@ func (c *collector) loadBalancers(ctx context.Context, region string, api ELBv2A
 		attrs = observed.List(attrs, lang.AttrSGs, lb.SecurityGroups)
 		c.add(region, observed.Block{Kind: lang.KindLoadBalancer, Label: arn, Attrs: attrs, Nested: c.listeners(ctx, region, api, arn)})
 	}
+	c.accessLogBuckets(ctx, region, api, lbs)
+}
+
+// Load balancer attributes that name the access log bucket.
+const (
+	attrAccessLogsEnabled = "access_logs.s3.enabled"
+	attrAccessLogsBucket  = "access_logs.s3.bucket"
+	attrTrue              = "true"
+	// evidenceAccessLogs is constant: the bucket name never reaches the file.
+	evidenceAccessLogs = "ALB access log bucket"
+)
+
+// accessLogBuckets links a load balancer to the existing bucket it writes
+// access logs to. It needs the optional ELBv2AttributesAPI. A denial skips the
+// rest with one warning.
+func (c *collector) accessLogBuckets(ctx context.Context, region string, api ELBv2API, lbs []elbtypes.LoadBalancer) {
+	attributes, ok := api.(ELBv2AttributesAPI)
+	if !ok {
+		return
+	}
+	for _, lb := range lbs {
+		if lb.Type == elbtypes.LoadBalancerTypeEnumGateway {
+			continue
+		}
+		arn := aws.ToString(lb.LoadBalancerArn)
+		out, err := attributes.DescribeLoadBalancerAttributes(ctx, &elbv2.DescribeLoadBalancerAttributesInput{LoadBalancerArn: aws.String(arn)})
+		if err != nil {
+			c.warn(region+" load balancer access log buckets skipped", err)
+			return
+		}
+		enabled, bucket := false, ""
+		for _, a := range out.Attributes {
+			switch aws.ToString(a.Key) {
+			case attrAccessLogsEnabled:
+				enabled = aws.ToString(a.Value) == attrTrue
+			case attrAccessLogsBucket:
+				bucket = aws.ToString(a.Value)
+			}
+		}
+		if enabled && validBucketName(bucket) {
+			c.pend(arn, "arn:"+c.partition+":s3:::"+bucket, kindS3, viaOrigin, evidenceAccessLogs)
+		}
+	}
 }
 
 func (c *collector) listeners(ctx context.Context, region string, api ELBv2API, lbARN string) []observed.Nested {

@@ -6,6 +6,7 @@
   <a href="https://catchmeif404.com/infrawalk/"><strong>Live demo</strong></a> ·
   <a href="#try-the-demo"><strong>Quick start</strong></a> ·
   <a href="#map-your-infrastructure">Connect your cloud</a> ·
+  <a href="#benchmark">Benchmark</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="docs/guide/cli.md">CLI</a> ·
   <a href="README.ko.md">한국어</a>
@@ -27,7 +28,7 @@ Follow a Cloudflare Pages site to its API on AWS. Bring in Supabase and Railway 
 
 **Your map stays on your machine by default.** infrawalk stores map files locally and runs the viewer on localhost. It never uploads your map to an infrawalk server. [When data leaves your machine](#security-and-privacy)
 
-![Follow Store API to Order queue, then compare the proposed move of Order worker](docs/images/walk-en.gif)
+![Explore nested network spaces in World, check queue impact and compare maps](docs/images/walk-en.gif)
 
 [View a still image](docs/images/compare-en.png) · [Explore the demo files](examples/demo)
 
@@ -68,6 +69,10 @@ Store API references the queue through [ORDERS_QUEUE_URL](examples/demo/observed
 [Tell us where you got stuck on GitHub Discussions](https://github.com/catchmeif404/infrawalk/discussions/45) or [report a bug](https://github.com/catchmeif404/infrawalk/issues/new?template=bug.yml). Just tell us which step worked or where you got stuck. Keep real maps, screenshots and logs private.
 
 ## From a running system to a proposed change
+
+### Explore World
+
+[Open World](https://catchmeif404.com/infrawalk/world/) and enter **Main VPC**. Use **Layers** to separate subnets and clusters. Select [Order queue](https://catchmeif404.com/infrawalk/world/#sel=queue.orders&impact=1) to see direct and indirect dependents. The result estimates possible impact from configuration. It cannot confirm an outage. Switch to **Map** to edit a local design or compare work spaces.
 
 ### Follow a dependency
 
@@ -142,6 +147,29 @@ connection "worker_reads_orders" {
   note = "The worker polls the queue."
 }
 ```
+
+[Inspect a local config file](docs/guide/cli.md#infer) to find additional DB and S3 connection candidates without running the application. In Map, select **Quality** to review automation ratios and missing reads.
+
+## Benchmark
+
+**Worked example, not a production accuracy claim.** The [fictional candidate](examples/benchmark/candidate) deliberately includes incorrect links, a misplaced cache and a partial read. Against the [reference](examples/benchmark/reference), seven connections match, two are extra and one is missing. The candidate’s manual corrections are excluded from scoring.
+
+| Metric | Example result | Calculation |
+| --- | ---: | ---: |
+| Resource coverage | **84.6%** | 11/13 |
+| Connection precision | **77.8%** | 7/9 |
+| Connection recall | **87.5%** | 7/8 |
+| Connection F1 | **82.4%** | 14/17 |
+| Placement accuracy | **90.0%** | 9/10 |
+| Impact F1 | **92.9%** | 26/28 |
+
+Run this from the repository root with Go 1.27.5 or later.
+
+```bash
+go run ./cmd/infrawalk benchmark examples/benchmark/candidate --reference examples/benchmark/reference
+```
+
+See [scoring rules and baseline comparisons](docs/guide/benchmark.md). Without an independent reference, the CLI reports automation ratios only.
 
 ## Security and privacy
 

@@ -6,6 +6,8 @@ Follow a Cloudflare Pages site to its API on AWS. Bring in Supabase and Railway 
 
 **Your map stays on your machine by default.** infrawalk stores map files locally and runs the viewer on localhost. It never uploads your map to an infrawalk server.
 
+[Try World](https://catchmeif404.com/infrawalk/world/) · [Inspect queue impact](https://catchmeif404.com/infrawalk/world/#sel=queue.orders&impact=1) · [Reproduce the benchmark](guide/benchmark.md)
+
 <div class="paths">
   <a href="./guide/start.html"><strong>Run the demo</strong>Explore a fictional store without credentials.</a>
   <a href="./guide/sources.html"><strong>Build a map</strong>Start with HCL or read a cloud account.</a>

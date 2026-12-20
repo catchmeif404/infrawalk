@@ -28,6 +28,7 @@ func TestReadOnlyAPIs(t *testing.T) {
 		reflect.TypeFor[ElastiCacheAPI](), reflect.TypeFor[S3API](), reflect.TypeFor[Route53API](), reflect.TypeFor[IAMAPI](),
 		reflect.TypeFor[QueueAPI](), reflect.TypeFor[TableAPI](), reflect.TypeFor[STSAPI](), reflect.TypeFor[ResourceExplorerAPI](), reflect.TypeFor[TaggingAPI](),
 		reflect.TypeFor[LambdaAPI](), reflect.TypeFor[APIGatewayAPI](), reflect.TypeFor[APIGatewayV2API](), reflect.TypeFor[CloudFrontAPI](),
+		reflect.TypeFor[RDSClusterAPI](), reflect.TypeFor[ELBv2AttributesAPI](),
 	}
 	for _, api := range apis {
 		for i := range api.NumMethod() {
@@ -225,6 +226,8 @@ var iamActionPrefix = map[reflect.Type]string{
 	reflect.TypeFor[ECSAPI]():              "ecs",
 	reflect.TypeFor[ELBv2API]():            "elasticloadbalancing",
 	reflect.TypeFor[RDSAPI]():              "rds",
+	reflect.TypeFor[RDSClusterAPI]():       "rds",
+	reflect.TypeFor[ELBv2AttributesAPI]():  "elasticloadbalancing",
 	reflect.TypeFor[ElastiCacheAPI]():      "elasticache",
 	reflect.TypeFor[S3API]():               "s3",
 	reflect.TypeFor[Route53API]():          "route53",

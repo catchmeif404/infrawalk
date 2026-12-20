@@ -59,6 +59,18 @@ type RDSAPI interface {
 	DescribeDBInstances(context.Context, *rds.DescribeDBInstancesInput, ...func(*rds.Options)) (*rds.DescribeDBInstancesOutput, error)
 }
 
+// RDSClusterAPI is optional: when the RDS client also implements it (the SDK
+// client does), Aurora and Multi-AZ cluster endpoints are read.
+type RDSClusterAPI interface {
+	DescribeDBClusters(context.Context, *rds.DescribeDBClustersInput, ...func(*rds.Options)) (*rds.DescribeDBClustersOutput, error)
+}
+
+// ELBv2AttributesAPI is optional: when the load balancer client also
+// implements it (the SDK client does), the S3 bucket of access logs is read.
+type ELBv2AttributesAPI interface {
+	DescribeLoadBalancerAttributes(context.Context, *elbv2.DescribeLoadBalancerAttributesInput, ...func(*elbv2.Options)) (*elbv2.DescribeLoadBalancerAttributesOutput, error)
+}
+
 // ElastiCacheAPI is the read-only part of ElastiCache that sync uses.
 type ElastiCacheAPI interface {
 	DescribeCacheClusters(context.Context, *elasticache.DescribeCacheClustersInput, ...func(*elasticache.Options)) (*elasticache.DescribeCacheClustersOutput, error)

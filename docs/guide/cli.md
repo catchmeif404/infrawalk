@@ -44,6 +44,39 @@ Check local files. JSON output is suitable for scripts. Warnings can accompany a
 infrawalk validate --format json
 ```
 
+## infer
+
+Look for DB and S3 references in explicitly selected local configuration files. Run from a directory containing the map and the configuration file below. Replace `service.api` with the owner's exact key, ID or unique title. You can repeat `--config` for another file.
+
+```bash
+infrawalk infer ./my-map --config 'service.api=./application.yml'
+infrawalk infer ./my-map --config 'service.api=./application.yml' --format hcl
+```
+
+For example, these fields can suggest a bucket by its exact name and an RDS instance by a hostname. Both targets must already exist in the map.
+
+```yaml
+spring:
+  datasource:
+    url: jdbc:postgresql://demo-main.c1a2b3c4d5e6.ap-northeast-2.rds.amazonaws.com:5432/orders
+aws:
+  s3:
+    bucket: demo-assets-111122223333
+```
+
+- Use a non-sensitive YAML, JSON or properties file (up to 256 KiB each, at most 64 files). The command reads the file locally and checks selected fields. It does not run the app, follow environment placeholders, query AWS or modify files.
+- **Definite** means a direct configuration match. **Review** means a hostname matched a unique identifier in the region but does not prove which account owns it. Neither demonstrates runtime use.
+- Inspect the text output or use `--format json`. Reports include map names and IDs, so keep them private. `--format hcl` prints suggestions for manual review, with review-only links commented out. Copy accepted blocks into a hand-written map file and run `infrawalk validate`. These links stay manual in [benchmarks](benchmark.md).
+
+## benchmark
+
+Inspect [automation ratios](benchmark.md). Add a verified reference to grade discovery.
+
+```bash
+infrawalk benchmark ./my-map
+infrawalk benchmark ./my-map --reference ./verified-map --format json
+```
+
 ## serve
 
 Open a local viewer. With `--edit`, keep the full printed URL private. Bind edits to loopback.

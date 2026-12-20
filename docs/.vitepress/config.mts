@@ -26,6 +26,7 @@ function edition(ko: boolean) {
         ] },
         { text: t('Work with maps', '지도 사용하기'), items: [
           page('explore', 'Trace connections', '연결 경로 탐색'),
+          page('benchmark', 'Map quality', '지도 품질'),
           page('spaces', 'Edit and compare', '편집과 작업 공간 비교'),
           page('drift', 'Check for drift', '실제 구성과 비교')
         ] },

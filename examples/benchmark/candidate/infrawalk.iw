@@ -1,0 +1,39 @@
+# Candidate map: sync output plus hand-written fixes. Example data only.
+# The benchmark grades only what sync found, so the fixes below never
+# change the accuracy.
+
+infrawalk {
+  title = "Benchmark candidate (fake)"
+}
+
+source "aws" "demo" {
+  profile = "demo-readonly"
+  regions = ["ap-northeast-2"]
+}
+
+# Hand-written parent fix: moves the cache into the right VPC.
+cache "main" {
+  id    = "cache-demo"
+  title = "Main cache"
+  vpc   = "vpc-0a1"
+}
+
+# Hand-written label.
+service "api" {
+  id    = "svc-api"
+  title = "Store API"
+}
+
+# Hand-written connection that fixes a missed one.
+connection "worker-db" {
+  from = "svc-worker"
+  to   = "db-demo"
+  kind = "sql"
+  via  = "manual"
+}
+
+# Hand-written resource.
+bucket "assets" {
+  title   = "demo-assets"
+  account = "111122223333"
+}

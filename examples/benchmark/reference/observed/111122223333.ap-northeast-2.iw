@@ -1,0 +1,130 @@
+# Fake demo data only. Account 111122223333 is the placeholder number AWS uses in its documentation.
+
+account "111122223333" {
+  title = "demo-account"
+}
+
+vpc "vpc-0a1" {
+  title   = "demo-main"
+  account = "111122223333"
+  cidr    = "10.20.0.0/16"
+}
+
+vpc "vpc-0b2" {
+  title   = "demo-spare"
+  account = "111122223333"
+  cidr    = "10.30.0.0/16"
+}
+
+cluster "cluster-demo-core" {
+  title = "demo-core"
+  vpc   = "vpc-0a1"
+}
+
+load_balancer "alb-demo" {
+  title    = "demo-alb"
+  vpc      = "vpc-0a1"
+  scheme   = "internet-facing"
+  dns_name = "demo-alb.example.test"
+  listener {
+    port     = 443
+    protocol = "HTTPS"
+    rule {
+      host     = "api.demo.example"
+      priority = 10
+      forward  = "svc-api"
+    }
+    rule {
+      host     = "shop.demo.example"
+      priority = 20
+      forward  = "svc-web"
+    }
+  }
+}
+
+service "svc-api" {
+  title   = "demo-api"
+  cluster = "cluster-demo-core"
+}
+
+service "svc-web" {
+  title   = "demo-web"
+  cluster = "cluster-demo-core"
+}
+
+service "svc-worker" {
+  title   = "demo-worker"
+  cluster = "cluster-demo-core"
+}
+
+database "db-demo" {
+  title = "demo-db"
+  vpc   = "vpc-0a1"
+}
+
+cache "cache-demo" {
+  title = "demo-cache"
+  vpc   = "vpc-0a1"
+}
+
+queue "q-jobs" {
+  title   = "demo-jobs"
+  account = "111122223333"
+}
+
+connection "svc-api->db-demo" {
+  from = "svc-api"
+  to   = "db-demo"
+  kind = "sql"
+  via  = "env"
+}
+
+connection "svc-api->cache-demo" {
+  from = "svc-api"
+  to   = "cache-demo"
+  kind = "cache"
+  via  = "env"
+}
+
+connection "svc-web->svc-api" {
+  from = "svc-web"
+  to   = "svc-api"
+  kind = "http"
+  via  = "env"
+}
+
+connection "alb-demo->svc-api" {
+  from = "alb-demo"
+  to   = "svc-api"
+  kind = "http"
+  via  = "alb_rule"
+}
+
+connection "alb-demo->svc-web" {
+  from = "alb-demo"
+  to   = "svc-web"
+  kind = "http"
+  via  = "alb_rule"
+}
+
+connection "svc-api->q-jobs" {
+  from = "svc-api"
+  to   = "q-jobs"
+  kind = "queue"
+  via  = "env"
+}
+
+connection "q-jobs->svc-worker" {
+  from = "q-jobs"
+  to   = "svc-worker"
+  kind = "queue"
+  via  = "trigger"
+}
+
+connection "svc-web->db-demo" {
+  from     = "svc-web"
+  to       = "db-demo"
+  kind     = "network_allow"
+  via      = "security_group"
+  evidence = "demo security group allows tcp 5432"
+}

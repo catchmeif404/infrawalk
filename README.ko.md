@@ -6,6 +6,7 @@
   <a href="https://catchmeif404.com/infrawalk/"><strong>웹 데모</strong></a> ·
   <a href="#데모-실행"><strong>빠른 시작</strong></a> ·
   <a href="#내-인프라로-시작하기">클라우드 연결</a> ·
+  <a href="#벤치마크">벤치마크</a> ·
   <a href="docs/README.ko.md">사용 가이드</a> ·
   <a href="docs/ko/guide/cli.md">CLI</a> ·
   <a href="README.md">English</a>
@@ -27,7 +28,7 @@ Cloudflare Pages 웹사이트에서 AWS의 API까지 연결을 따라가 보세�
 
 **기본 설정에서는 지도 데이터가 내 컴퓨터에만 남습니다.** infrawalk는 지도 파일을 로컬에 저장하고 뷰어를 내 컴퓨터에서 실행합니다. 지도를 infrawalk 서버로 전송하지 않습니다. [외부와 통신하는 경우](#보안과-개인정보)
 
-![Store API에서 Order queue를 따라가고 Order worker의 이동 전후를 비교하는 데모](docs/images/walk-ko.gif)
+![World에서 네트워크 공간을 펼치고 큐의 영향 범위와 변경안을 확인하는 과정](docs/images/walk-ko.gif)
 
 [정지 화면 보기](docs/images/compare-ko.png) · [데모 파일 살펴보기](examples/demo)
 
@@ -68,6 +69,10 @@ Store API는 [ORDERS_QUEUE_URL](examples/demo/observed/111122223333.ap-northeast
 [GitHub Discussions에 사용 경험 남기기](https://github.com/catchmeif404/infrawalk/discussions/45) · [오류 제보](https://github.com/catchmeif404/infrawalk/issues/new?template=bug.yml). 어느 단계까지 됐는지, 어디서 막혔는지만 알려 주세요. 실제 지도, 캡처, 로그는 올리지 마세요.
 
 ## 현재 구성에서 변경안까지
+
+### World에서 공간 탐색하기
+
+[World 열기](https://catchmeif404.com/infrawalk/world/)에서 **Main VPC**를 선택한 뒤 **층 펼치기**로 서브넷과 클러스터를 분리해 보세요. [Order queue 영향 범위](https://catchmeif404.com/infrawalk/world/#sel=queue.orders&impact=1)에서는 직접·간접 의존 관계를 확인합니다. 설정에 따른 예상 범위이므로 실제 장애 발생 여부는 따로 확인하세요. 로컬 설계를 편집하거나 작업 공간을 비교하려면 **Map**으로 돌아가세요.
 
 ### 연결 경로 따라가기
 
@@ -141,6 +146,29 @@ connection "worker_reads_orders" {
   note = "워커가 큐에서 주문을 읽습니다."
 }
 ```
+
+[로컬 설정 파일 검사](docs/ko/guide/cli.md#infer)로 앱을 실행하지 않고 DB·S3 연결 후보를 더 찾을 수 있습니다. Map에서 **지도 품질**을 열면 자동화 비율과 수집 누락을 확인할 수 있습니다.
+
+## 벤치마크
+
+**채점 방법을 보여 주는 가상 예제입니다.** [후보 지도](examples/benchmark/candidate)에 오탐, 잘못 배치한 캐시, 수집 누락을 의도적으로 넣었습니다. [기준 지도](examples/benchmark/reference)와 비교하면 연결 7건이 일치하고 오탐 2건, 누락 1건이 있습니다. 후보 지도의 수동 보완은 채점에서 제외합니다. 이 비율은 실제 운영 환경의 정확도를 보장하지 않습니다.
+
+| 지표 | 예제 결과 | 계산 |
+| --- | ---: | ---: |
+| 리소스 발견율 | **84.6%** | 11/13 |
+| 연결 정밀도 | **77.8%** | 7/9 |
+| 연결 재현율 | **87.5%** | 7/8 |
+| 연결 F1 | **82.4%** | 14/17 |
+| 배치 일치율 | **90.0%** | 9/10 |
+| 영향 범위 F1 | **92.9%** | 26/28 |
+
+Go 1.27.5 이상을 설치한 뒤 저장소 루트에서 실행하세요.
+
+```bash
+go run ./cmd/infrawalk benchmark examples/benchmark/candidate --reference examples/benchmark/reference
+```
+
+[채점 규칙과 버전별 비교](docs/ko/guide/benchmark.md)에서 기준 지도를 준비하는 방법을 확인하세요. 기준 지도가 없으면 자동화 비율만 계산합니다.
 
 ## 보안과 개인정보
 

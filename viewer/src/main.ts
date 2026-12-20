@@ -15,6 +15,7 @@ import { githubCopy } from './github';
 import { showAI, showExport, showImport, openGitHub } from './transfer';
 import { glyph } from './glyph';
 import { t, toggleLang } from './i18n';
+import { initQuality } from './qualityDialog';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
@@ -1149,6 +1150,7 @@ function renderTools() {
   $('compare').hidden = !comparison();
   $('compare').setAttribute('aria-pressed', String(!!sc.compared || !!targetOf()));
   $('overview').setAttribute('aria-pressed', String(!sc.compared && !targetOf()));
+  quality.refresh();
 }
 
 function comparison() {
@@ -1374,6 +1376,17 @@ $('github').onclick = () => {
 };
 $('ai').onclick = () => showAI(st.doc?.mcp, !!st.doc?.editable);
 
+// Map quality covers doc.current only; the button is hidden for targets, work spaces and imported files.
+const quality = initQuality({
+  doc: () => st.doc!,
+  available: () => !!st.doc && !imported && st.sceneName === CURRENT,
+  go: key => select(key),
+  beforeOpen: () => {
+    $('changedlist').hidden = true;
+    if (!results.hidden) { clearSearch(); applyFocus(); }
+  },
+});
+
 function renderChrome() {
   const tr = t();
   $('lang').textContent = tr.language;
@@ -1403,6 +1416,7 @@ function renderChrome() {
   renderEditBar();
   renderCrumbs();
   if (st.doc) { renderScenes(); renderErrors(); }
+  quality.refresh();
 }
 
 function renderErrors() {
@@ -1430,7 +1444,7 @@ function renderErrors() {
 }
 
 document.addEventListener('keydown', ev => {
-  if (!st.doc || $('transfer').hasAttribute('open') || $('choose').hasAttribute('open') || ev.target === search || typing(ev.target)) return;
+  if (!st.doc || $('transfer').hasAttribute('open') || $('qualityDialog').hasAttribute('open') || $('choose').hasAttribute('open') || ev.target === search || typing(ev.target)) return;
   if ((ev.metaKey || ev.ctrlKey) && (ev.key === 'z' || ev.key === 'Z') && !ev.shiftKey) {
     if (ed.on) { ev.preventDefault(); void edit({ op: 'undo' }); }
     return;
@@ -1562,6 +1576,7 @@ function toggleEdit() {
 
 function renderEditBar() {
   const tr = t();
+  $('worldView').hidden = imported || ed.on || !st.doc;
   const btn = $<HTMLButtonElement>('editbtn');
   const editable = !!st.doc?.editable;
   btn.hidden = !editable;
@@ -1579,6 +1594,12 @@ function renderEditBar() {
   if (changed.hidden) list.hidden = true;
   renderPalette();
 }
+
+$('worldView').onclick = () => {
+  if (busy || imported || ed.on || !st.doc) return;
+  syncHash();
+  location.assign('./world/' + location.hash);
+};
 
 $('editbtn').addEventListener('click', toggleEdit);
 $('changed').addEventListener('click', () => { $('changedlist').hidden = !$('changedlist').hidden; });

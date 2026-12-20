@@ -5,6 +5,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './',
   build: {
+    rollupOptions: { input: ['index.html', 'world/index.html'] },
     outDir: '../internal/serve/dist',
     emptyOutDir: true,
     chunkSizeWarningLimit: 900,

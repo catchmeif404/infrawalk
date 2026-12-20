@@ -11,6 +11,7 @@ AWS·Cloudflare·Supabase·Railway를 하나의 로컬 3D 지도에. **기본 �
 - [지도 시작하기](ko/guide/sources.md)
 - [AWS 연결하기](ko/guide/aws.md) · [Cloudflare](PLUGINS.md#cloudflare) · [Supabase](PLUGINS.md#supabase) · [Railway](PLUGINS.md#railway)
 - [지도 탐색하기](ko/guide/explore.md)
+- [지도 품질 측정](ko/guide/benchmark.md)
 - [변경안 설계하기](ko/guide/spaces.md)
 - [실제 구성과 비교하기](ko/guide/drift.md)
 

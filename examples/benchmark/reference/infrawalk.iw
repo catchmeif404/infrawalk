@@ -1,0 +1,23 @@
+# Reference map: what a person knows is true. Example data only.
+
+infrawalk {
+  title = "Benchmark reference (fake)"
+}
+
+# Not discoverable by sync: a bucket written by hand, and a partner outside AWS.
+bucket "assets" {
+  title   = "demo-assets"
+  account = "111122223333"
+}
+
+external "partner" {
+  title = "demo-partner"
+}
+
+# A call only a person knows about.
+connection "worker-db" {
+  from = "svc-worker"
+  to   = "db-demo"
+  kind = "sql"
+  via  = "manual"
+}

@@ -6,6 +6,12 @@ operation the collector can reach is not a `Describe*`, `List*` or `Get*` call.
 
 No long-lived keys are needed.
 
+## Database and storage evidence
+
+Allow `rds:DescribeDBClusters` to collect cluster writer and reader endpoints and managed secret references. Allow `elasticloadbalancing:DescribeLoadBalancerAttributes` to link an enabled access log destination to an existing S3 bucket. Missing permission can leave these links out of the map. Neither operation retrieves secret values or log objects.
+
+A known database endpoint in a connection string can identify the target. A custom secret name alone cannot. If the endpoint exists only in an app's configuration, [inspect a selected local file](../guide/cli.md#infer) without connecting a repository.
+
 ## Keeping connections accurate
 
 **An AWS read-only profile is enough to get started.** The default AWS collector works without

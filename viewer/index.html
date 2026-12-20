@@ -12,6 +12,7 @@
         <img src="./mark.svg" alt="" width="40" height="40" />
         <span>infrawalk</span>
       </a>
+      <button type="button" id="worldView" hidden>World</button>
       <span class="sep" aria-hidden="true"></span>
       <strong id="title">infrawalk</strong>
       <span class="spacer"></span>
@@ -31,6 +32,7 @@
         <button id="github" aria-haspopup="dialog" disabled>GitHub</button>
         <button id="ai" aria-haspopup="dialog" disabled>AI</button>
       </div>
+      <button id="quality" type="button" aria-haspopup="dialog" hidden></button>
       <button id="theme" type="button"></button>
       <button id="lang" type="button"></button>
       <button id="editbtn" type="button" aria-pressed="false" hidden></button>
@@ -84,6 +86,10 @@
       </div>
       <aside id="panel" aria-live="polite"></aside>
     </main>
+    <dialog id="qualityDialog" aria-labelledby="qualityTitle">
+      <div class="dialog-head"><h2 id="qualityTitle"></h2><button id="qualityClose" type="button">×</button></div>
+      <div id="qualityBody"></div>
+    </dialog>
     <dialog id="choose"></dialog>
     <div id="toast" role="status" hidden></div>
     <div id="connectpick" role="dialog" hidden></div>

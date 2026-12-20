@@ -11,6 +11,7 @@ One local 3D map for AWS, Cloudflare, Supabase and Railway. **Your map stays on 
 - [Start a map](guide/sources.md)
 - [Connect AWS](guide/aws.md) · [Cloudflare](PLUGINS.md#cloudflare) · [Supabase](PLUGINS.md#supabase) · [Railway](PLUGINS.md#railway)
 - [Walk the map](guide/explore.md)
+- [Measure map quality](guide/benchmark.md)
 - [Design a change](guide/spaces.md)
 - [Check for drift](guide/drift.md)
 
