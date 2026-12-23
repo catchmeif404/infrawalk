@@ -32,6 +32,20 @@ JSON 설정을 쓰는 클라이언트는 아래 경로를 실제 지도 폴더�
 새 클라이언트 세션에서 `overview` 호출을 요청합니다. 조회 전용 서버는 `overview`, `list_resources`,
 `get_resource`, `list_spaces`, `validate` 다섯 가지 도구를 제공합니다.
 
+## Docker로 실행
+
+저장소를 복제한 폴더에서 이미지를 만듭니다. 읽기 전용 서버와 가상 예제 지도가 들어 있습니다.
+
+```bash
+docker build -t infrawalk .
+```
+
+클라이언트 명령은 `docker`, 인수는 `run -i --rm infrawalk`로 설정합니다. 내 지도를 보려면 읽기 전용으로 연결합니다.
+
+```bash
+docker run -i --rm -v "$PWD:/map:ro" infrawalk
+```
+
 ## 편집과 동기화 권한
 
 전체 도구를 쓰려면 `serve --edit`로 시작한 뷰어의 **AI** 메뉴에서 **파일 편집 및 동기화 허용**을 선택하고

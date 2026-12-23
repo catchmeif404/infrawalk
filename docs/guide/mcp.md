@@ -32,6 +32,21 @@ For a JSON client, merge this entry into the existing settings and substitute yo
 Start a new client session and ask it to call `overview`. The read-only server exposes `overview`,
 `list_resources`, `get_resource`, `list_spaces` and `validate`.
 
+## Run in Docker
+
+Build the image from a clone of this repository. It contains the read-only server and the fictional demo map.
+
+```bash
+docker build -t infrawalk .
+```
+
+Use `docker` as the client command with `run -i --rm infrawalk` as arguments. To inspect your own map, mount it
+read-only.
+
+```bash
+docker run -i --rm -v "$PWD:/map:ro" infrawalk
+```
+
 ## Allow edits and sync
 
 To enable the full tool set, start the viewer with `--edit`, choose **Allow file edits and sync** in **AI**
