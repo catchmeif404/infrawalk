@@ -2,17 +2,20 @@
 #   docker build -t infrawalk .
 #   docker run -i --rm infrawalk
 #   docker run -i --rm -v "$PWD:/map:ro" infrawalk
-FROM golang:1.27-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/infrawalk ./cmd/infrawalk
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w" -o /out/infrawalk ./cmd/infrawalk
 
 FROM alpine:3.22
-RUN adduser -D -u 10001 infrawalk
+LABEL org.opencontainers.image.source="https://github.com/catchmeif404/infrawalk" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      io.modelcontextprotocol.server.name="io.github.catchmeif404/infrawalk"
 COPY --from=build /out/infrawalk /usr/local/bin/infrawalk
 COPY LICENSE NOTICE /licenses/
 COPY examples/demo /map
-USER infrawalk
+USER 10001
 ENTRYPOINT ["infrawalk", "mcp", "--read-only", "/map"]

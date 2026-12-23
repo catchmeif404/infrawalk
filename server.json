@@ -1,0 +1,37 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.catchmeif404/infrawalk",
+  "title": "infrawalk",
+  "description": "Explore AWS, Cloudflare, Supabase and Railway as a local map, with evidence for each connection.",
+  "version": "0.2.0",
+  "websiteUrl": "https://catchmeif404.com/infrawalk/",
+  "repository": {
+    "url": "https://github.com/catchmeif404/infrawalk",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/catchmeif404/infrawalk:0.2.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--mount",
+          "description": "Your infrawalk map folder, mounted read-only. Leave it out to explore the fictional demo map.",
+          "value": "type=bind,src={map_path},dst=/map,readonly",
+          "isRequired": false,
+          "variables": {
+            "map_path": {
+              "description": "Absolute path of the map folder",
+              "format": "filepath",
+              "isRequired": true
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
