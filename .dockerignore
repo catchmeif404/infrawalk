@@ -1,0 +1,5 @@
+.git
+.infrawalk
+dist
+docs
+**/node_modules
