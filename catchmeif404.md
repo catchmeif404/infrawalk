@@ -56,5 +56,6 @@ go run ./cmd/infrawalk validate examples/demo
 go run ./cmd/infrawalk demo --no-open
 ```
 
-The public repository runs CI on main pushes and pull requests. Releases use version tags.
+The public repository runs CI on main pushes and pull requests. Releases use version tags. After a release, update both versions in
+`server.json` and the image tag in the MCP guides, then run the `mcp-registry` workflow to publish the image and registry entry.
 Test sync with the fake provider responses. Never point it at an employer account from this repo.

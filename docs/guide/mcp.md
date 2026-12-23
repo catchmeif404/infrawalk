@@ -34,17 +34,17 @@ Start a new client session and ask it to call `overview`. The read-only server e
 
 ## Run in Docker
 
-Build the image from a clone of this repository. It contains the read-only server and the fictional demo map.
+The published image contains the read-only server and the fictional demo map. It is also listed in the
+[official MCP registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=infrawalk) as `io.github.catchmeif404/infrawalk`.
 
 ```bash
-docker build -t infrawalk .
+claude mcp add infrawalk-demo -- docker run -i --rm ghcr.io/catchmeif404/infrawalk:0.2.0
 ```
 
-Use `docker` as the client command with `run -i --rm infrawalk` as arguments. To inspect your own map, mount it
-read-only.
+To inspect your own map, mount it read-only.
 
 ```bash
-docker run -i --rm -v "$PWD:/map:ro" infrawalk
+claude mcp add infrawalk -- docker run -i --rm -v "$PWD:/map:ro" ghcr.io/catchmeif404/infrawalk:0.2.0
 ```
 
 ## Allow edits and sync
