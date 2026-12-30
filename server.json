@@ -3,7 +3,7 @@
   "name": "io.github.catchmeif404/infrawalk",
   "title": "infrawalk",
   "description": "Explore AWS, Cloudflare, Supabase and Railway as a local map, with evidence for each connection.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "websiteUrl": "https://catchmeif404.com/infrawalk/",
   "repository": {
     "url": "https://github.com/catchmeif404/infrawalk",
@@ -12,7 +12,7 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/catchmeif404/infrawalk:0.2.0",
+      "identifier": "ghcr.io/catchmeif404/infrawalk:0.3.0",
       "transport": {
         "type": "stdio"
       },

@@ -37,13 +37,13 @@ JSON 설정을 쓰는 클라이언트는 아래 경로를 실제 지도 폴더�
 공개 이미지에 읽기 전용 서버와 가상 예제 지도가 들어 있습니다. [공식 MCP 레지스트리](https://registry.modelcontextprotocol.io/v0.1/servers?search=infrawalk)에도 `io.github.catchmeif404/infrawalk`로 등록되어 있습니다.
 
 ```bash
-claude mcp add infrawalk-demo -- docker run -i --rm ghcr.io/catchmeif404/infrawalk:0.2.0
+claude mcp add infrawalk-demo -- docker run -i --rm ghcr.io/catchmeif404/infrawalk:0.3.0
 ```
 
 내 지도를 보려면 읽기 전용으로 연결합니다.
 
 ```bash
-claude mcp add infrawalk -- docker run -i --rm -v "$PWD:/map:ro" ghcr.io/catchmeif404/infrawalk:0.2.0
+claude mcp add infrawalk -- docker run -i --rm -v "$PWD:/map:ro" ghcr.io/catchmeif404/infrawalk:0.3.0
 ```
 
 ## 편집과 동기화 권한
