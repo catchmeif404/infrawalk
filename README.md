@@ -74,6 +74,20 @@ Store API references the queue through [ORDERS_QUEUE_URL](examples/demo/observed
 
 [Open World](https://catchmeif404.com/infrawalk/world/) and enter **Main VPC**. Use **Layers** to separate subnets and clusters. Select [Order queue](https://catchmeif404.com/infrawalk/world/#sel=queue.orders&impact=1) to see direct and indirect dependents. The result estimates possible impact from configuration. It cannot confirm an outage. Switch to **Map** to edit a local design or compare work spaces.
 
+### Watch live connections
+
+New in v0.3.0. Pass runtime observations to `infrawalk serve --live`, open **World** and press **Live**. Resources stay where your map puts them. Observed connections appear as dashed lines and fade out 60 seconds after they were last seen. The panel lists peers with no recent observation and links seen in one direction only.
+
+![Dashed live connections between fictional validators, with one quiet peer and one one-way link](docs/images/live-en.png)
+
+Convert your node logs, flow logs or mesh telemetry to one JSON object per line. infrawalk does not collect them for you. From a clone of this repository, try a simulated gossip network:
+
+```bash
+go run ./examples/p2p/simulate | go run ./cmd/infrawalk serve examples/p2p --live - --live-ttl 15s
+```
+
+[Input format and how to read the layer](docs/guide/live.md)
+
 ### Follow a dependency
 
 Select **Store API** to see its database, cache and queue. Select **Order queue** to see its producer and consumer.
@@ -178,7 +192,7 @@ See [scoring rules and baseline comparisons](docs/guide/benchmark.md). Without a
 - **Sharing.** A GitHub push uploads map files, including collected data and work spaces, to the selected repository. An MCP client may forward map data to its model provider, even in read-only mode.
 - **Local access.** Keep the default loopback address. Binding the viewer to a network interface can expose the map to other devices. Review exported files for internal hostnames, resource IDs and notes before sharing.
 - **Secret references.** Collectors use secret names and references. Keep credentials out of HCL. A database address stored only in a secret may leave a gap in the map.
-- **Connection evidence.** Security groups and NAT rules show permitted paths. Verify actual traffic with runtime telemetry.
+- **Connection evidence.** Security groups and NAT rules show permitted paths. Verify actual traffic with runtime telemetry, which you can overlay with `--live`. Observations stay in memory and are never written to the map.
 
 ## Documentation
 

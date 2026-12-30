@@ -74,6 +74,20 @@ Store API는 [ORDERS_QUEUE_URL](examples/demo/observed/111122223333.ap-northeast
 
 [World 열기](https://catchmeif404.com/infrawalk/world/)에서 **Main VPC**를 선택한 뒤 **층 펼치기**로 서브넷과 클러스터를 분리해 보세요. [Order queue 영향 범위](https://catchmeif404.com/infrawalk/world/#sel=queue.orders&impact=1)에서는 직접·간접 의존 관계를 확인합니다. 설정에 따른 예상 범위이므로 실제 장애 발생 여부는 따로 확인하세요. 로컬 설계를 편집하거나 작업 공간을 비교하려면 **Map**으로 돌아가세요.
 
+### 실시간 연결 보기
+
+v0.3.0에 추가됐습니다. 관측 데이터를 `infrawalk serve --live`로 넘기고 **World**에서 **실시간**을 누르세요. 리소스 위치는 그대로이고, 관측된 연결은 점선으로 나타났다가 마지막 관측 후 60초가 지나면 사라집니다. 최근 관측이 없는 피어와 한 방향으로만 관측된 연결은 패널에서 확인할 수 있습니다.
+
+![가상 밸리데이터 사이의 실시간 연결을 점선으로 표시하고, 조용한 피어와 한 방향 연결을 목록으로 보여 주는 화면](docs/images/live-ko.png)
+
+노드 로그, flow log, 메시 텔레메트리는 한 줄에 JSON 하나인 형식으로 직접 바꿔야 합니다. infrawalk가 로그를 수집하지는 않습니다. 저장소를 복제한 폴더에서 가상의 gossip 네트워크로 시험해 보세요.
+
+```bash
+go run ./examples/p2p/simulate | go run ./cmd/infrawalk serve examples/p2p --live - --live-ttl 15s
+```
+
+[입력 형식과 화면 읽는 법](docs/ko/guide/live.md)
+
 ### 연결 경로 따라가기
 
 **Store API**를 선택하면 연결된 DB, 캐시, 큐가 보입니다. **Order queue**를 선택하면 주문을 보내는 서비스와 읽는 서비스를 함께 볼 수 있습니다.
@@ -177,7 +191,7 @@ go run ./cmd/infrawalk benchmark examples/benchmark/candidate --reference exampl
 - **선택한 연동** — GitHub에 푸시하면 수집 결과와 작업 공간을 포함한 지도 파일이 선택한 저장소에 올라갑니다. MCP로 연결한 AI 클라이언트는 조회 전용 모드에서도 지도 데이터를 모델 제공자에게 보낼 수 있습니다.
 - **접근 범위** — 기본 로컬 주소를 유지하세요. 외부 접속이 가능한 주소로 변경하면 다른 기기에서도 지도에 접근할 수 있습니다. 내보낸 파일을 공유하기 전에는 내부 호스트 이름, 리소스 ID와 메모를 확인하세요.
 - **시크릿 참조** — 수집기는 시크릿 이름과 참조를 사용합니다. 인증 값은 HCL에 적지 마세요. DB 주소가 시크릿 안에만 있으면 연결을 찾지 못할 수 있습니다.
-- **연결 근거** — 보안 그룹과 NAT 규칙은 허용된 경로를 보여 줍니다. 실제 통신은 운영 로그로 확인하세요.
+- **연결 근거** — 보안 그룹과 NAT 규칙은 허용된 경로를 보여 줍니다. 실제 통신은 운영 로그로 확인하고, 필요하면 `--live`로 지도에 겹쳐 보세요. 관측 데이터는 메모리에만 두며 지도 파일에 저장하지 않습니다.
 
 ## 문서
 
