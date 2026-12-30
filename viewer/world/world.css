@@ -598,3 +598,63 @@ summary {
 .evg p {
   overflow-wrap: anywhere;
 }
+#livebar {
+  left: 18px;
+  bottom: 78px;
+  width: 230px;
+  padding: 12px 14px;
+  font-size: 13px;
+  max-height: 42%;
+  overflow: auto;
+}
+#livebar .counts {
+  display: grid;
+  gap: 3px;
+  margin-top: 8px;
+}
+#livebar p {
+  margin: 10px 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#livebar .oneway:before {
+  content: '→  ';
+  color: #ffc45c;
+}
+.light #livebar .oneway:before {
+  color: #a35600;
+}
+#livebar .quiet:before {
+  content: '○  ';
+}
+#livebar button {
+  display: block;
+  width: 100%;
+  padding: 4px 6px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#livebar em {
+  color: var(--muted);
+  font-style: normal;
+  padding-left: 6px;
+}
+#livepeers {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+}
+body:has(#livebar:not([hidden])) #places {
+  max-height: calc(58% - 160px);
+}
+@media (max-width: 740px) {
+  #livebar {
+    left: 12px;
+    top: 48px;
+    bottom: auto;
+    width: auto;
+    max-width: calc(100% - 24px);
+    max-height: 26%;
+  }
+}

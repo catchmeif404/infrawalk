@@ -101,6 +101,8 @@ export interface Document {
   gaps?: Gap[];
   /** The server was started with --edit. */
   editable?: boolean;
+  /** The server was started with --live: World can poll /api/live. */
+  live?: boolean;
   /** Version of the map files the scene was built from. */
   version?: string;
 }

@@ -1,0 +1,77 @@
+# A fictional gossip network: five known peers in three places. Known peers
+# are written here and never move; who they talk to right now comes from
+# `infrawalk serve --live` (docs/guide/live.md).
+
+infrawalk {
+  title = "Gossip network"
+}
+
+account "seoul" {
+  provider = "aws"
+  title    = "Seoul operator"
+}
+
+account "tokyo" {
+  provider = "aws"
+  title    = "Tokyo operator"
+}
+
+account "community" {
+  provider = "aws"
+  title    = "Community"
+}
+
+instance "validator-a" {
+  id      = "demo-peer-validator-a"
+  title   = "Validator A"
+  account = account.seoul
+}
+
+instance "seed-1" {
+  id      = "demo-peer-seed-1"
+  title   = "Seed 1"
+  account = account.seoul
+}
+
+instance "validator-b" {
+  id      = "demo-peer-validator-b"
+  title   = "Validator B"
+  account = account.tokyo
+}
+
+instance "validator-c" {
+  id      = "demo-peer-validator-c"
+  title   = "Validator C"
+  account = account.tokyo
+}
+
+instance "validator-d" {
+  id      = "demo-peer-validator-d"
+  title   = "Validator D"
+  account = account.community
+}
+
+# Intent: every validator is configured to find peers through the seed.
+connection "a-seed" {
+  from = instance.validator-a
+  to   = instance.seed-1
+  kind = "other"
+  via  = "manual"
+  note = "Bootstrap peer in the node configuration."
+}
+
+connection "b-seed" {
+  from = instance.validator-b
+  to   = instance.seed-1
+  kind = "other"
+  via  = "manual"
+  note = "Bootstrap peer in the node configuration."
+}
+
+connection "d-seed" {
+  from = instance.validator-d
+  to   = instance.seed-1
+  kind = "other"
+  via  = "manual"
+  note = "Bootstrap peer in the node configuration."
+}

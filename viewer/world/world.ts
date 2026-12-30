@@ -15,6 +15,8 @@ import { currentLang, toggleLang } from '../src/i18n';
 import { gradeEdge, groupByLevel, LEVEL_LABEL, REASON_TEXT } from '../src/evidence';
 import { conduit, updatePath } from './cabling';
 import { enclosure } from './enclosure';
+import { digest, MAX_DRAWN, strength } from './live';
+import type { Contact, Digest, LivePeer, LiveSnapshot } from './live';
 import './world.css';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -429,6 +431,41 @@ async function start() {
           });
     return { e, curve, pipe, pulse, from, to, trunk, lane, ports };
   });
+  // Observed connections are a layer of their own: dashed, faded by age and
+  // kept out of the layout, the routes and the impact analysis.
+  const observed = new Map<string, { c: Contact; line: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>; at: number }>();
+  let live = false,
+    snapshot: LiveSnapshot | undefined,
+    seen: Digest | undefined,
+    lost = false,
+    ttl = 60;
+  function dashes(c: Contact) {
+    const a = point(c.from),
+      b = point(c.to);
+    const curve = new T.QuadraticBezierCurve3(a, a.clone().lerp(b, 0.5).add(v(0, 3 + a.distanceTo(b) * 0.16, 0)), b);
+    const count = Math.max(5, Math.min(28, Math.round(curve.getLength() / 1.5)));
+    const parts: T.BufferGeometry[] = Array.from({ length: count }, (_, i) => {
+      const p = curve.getPointAt((i + 0.2) / count),
+        q = curve.getPointAt((i + 0.75) / count);
+      return new T.TubeGeometry(new T.LineCurve3(p, q), 1, 0.085, 5, false);
+    });
+    // An arrowhead near the receiving end when only one direction was seen.
+    if (c.oneWay) {
+      const cone = new T.ConeGeometry(0.36, 0.95, 8);
+      cone.applyQuaternion(new T.Quaternion().setFromUnitVectors(v(0, 1, 0), curve.getTangentAt(0.86)));
+      const tip = curve.getPointAt(0.86);
+      parts.push(cone.translate(tip.x, tip.y, tip.z));
+    }
+    const merged = mergeGeometries(parts);
+    parts.forEach((g) => g.dispose());
+    return merged;
+  }
+  function placeObserved() {
+    for (const o of observed.values()) {
+      o.line.geometry.dispose();
+      o.line.geometry = dashes(o.c);
+    }
+  }
   const guides = new T.LineSegments(
     new T.BufferGeometry(),
     new T.LineDashedMaterial({ color: 0x79acfb, dashSize: 0.4, gapSize: 0.25, transparent: true, opacity: 0.6 }),
@@ -481,6 +518,7 @@ async function start() {
       pipe.geometry = new T.TubeGeometry(curve, 32, across ? 0.095 : 0.075, 5, false);
     }
     gl.shadowMap.needsUpdate = true;
+    if (spread === goal) placeObserved();
     if (!transitioning) highlight();
   }
   const aim = v(0.46, 0.69, 1).normalize();
@@ -670,6 +708,30 @@ async function start() {
       pulse.visible = pipe.visible && active && !reduce && !analysis;
       for (const port of ports) port.visible = pipe.visible;
     }
+    fadeObserved();
+  }
+  function fadeObserved() {
+    const now = performance.now();
+    for (const [id, o] of observed) {
+      const left = strength(o.c.age + (now - o.at) / 1000, ttl);
+      if (!left) {
+        dropObserved(id);
+        continue;
+      }
+      const near = selected === o.c.from || selected === o.c.to;
+      o.line.visible = live && !riding && !analysis && spread === goal && belongs(o.c.from) && belongs(o.c.to);
+      o.line.material.color.set(o.c.oneWay ? (light ? '#a35600' : '#ffc45c') : light ? '#08785b' : '#4be3b4');
+      o.line.material.opacity = (0.15 + 0.7 * left) * (nodes.has(selected) && !near ? 0.3 : 1);
+      dirty = true;
+    }
+  }
+  function dropObserved(id: string) {
+    const o = observed.get(id)!;
+    o.line.removeFromParent();
+    o.line.geometry.dispose();
+    o.line.material.dispose();
+    observed.delete(id);
+    dirty = true;
   }
   function choose(key: string) {
     stop();
@@ -786,6 +848,150 @@ async function start() {
     camera.position.lerp(eye, mix);
     controls.target.lerp(desired, mix);
   }
+  // Adds, refreshes and removes lines only; the 3D layout never moves.
+  function receive(next: LiveSnapshot) {
+    snapshot = next;
+    ttl = next.ttlSeconds;
+    seen = digest(next, (key) => nodes.has(key));
+    // Over the limit, keep the selected resource's lines and those already
+    // drawn, so equally recent links do not swap places on every poll.
+    const rank = (c: Contact) => (c.from === selected || c.to === selected ? 0 : observed.has(c.id) ? 1 : 2);
+    const drawn = [...seen.contacts].sort((a, b) => rank(a) - rank(b)).slice(0, MAX_DRAWN);
+    const ids = new Set(drawn.map((c) => c.id));
+    for (const id of [...observed.keys()]) if (!ids.has(id)) dropObserved(id);
+    for (const c of drawn) {
+      const old = observed.get(c.id);
+      if (old && old.c.oneWay === c.oneWay && old.c.from === c.from) {
+        old.c = c;
+        old.at = performance.now();
+        continue;
+      }
+      if (old) dropObserved(c.id);
+      const line = new T.Mesh(dashes(c), new T.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+      scene.add(line);
+      observed.set(c.id, { c, line, at: performance.now() });
+    }
+    fadeObserved();
+  }
+  async function poll() {
+    if (!live) return;
+    if (!document.hidden) {
+      try {
+        const res = await fetch('../api/live', { cache: 'no-store', headers: readHeaders() });
+        if (!res.ok) throw Error('live');
+        const next: LiveSnapshot = await res.json();
+        if (!live) return;
+        lost = false;
+        receive(next);
+      } catch {
+        lost = true;
+      }
+      liveUI();
+    }
+    timer = window.setTimeout(poll, 2000);
+  }
+  let timer = 0;
+  $('live').onclick = () => {
+    live = !live;
+    clearTimeout(timer);
+    if (live) void poll();
+    else {
+      for (const id of [...observed.keys()]) dropObserved(id);
+      snapshot = seen = undefined;
+      lost = false;
+    }
+    highlight();
+    ui();
+  };
+  function setHTML(el: HTMLElement, html: string) {
+    // Replacing equal markup every poll would take the focus away.
+    if (el.dataset.html === html) return;
+    const key = el.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
+    el.dataset.html = html;
+    el.innerHTML = html;
+    if (key) el.querySelector<HTMLElement>('[data-key="' + CSS.escape(key) + '"]')?.focus();
+  }
+  function liveUI() {
+    const bar = $('livebar');
+    bar.hidden = !live || riding || !!analysis;
+    const count = (n: number, label: string) => '<span><b>' + n + '</b> ' + label + '</span>';
+    const jump = (key: string, label: string) =>
+      '<button data-key="' + esc(key) + '">' + esc(label) + '</button>';
+    if (!bar.hidden) {
+      const notes: string[] = [];
+      if (lost) notes.push(t('Cannot reach the server. Lines keep fading.', '서버에 연결할 수 없습니다. 선은 계속 흐려집니다.'));
+      else if (snapshot?.ended) notes.push(t('The input ended. No new observations.', '입력이 끝나 새 관측이 없습니다.'));
+      if (snapshot?.invalid) notes.push(t(snapshot.invalid + ' unreadable lines', '읽지 못한 줄 ' + snapshot.invalid + '개'));
+      if (snapshot?.dropped) notes.push(t(snapshot.dropped + ' over the limit', '한도 초과 ' + snapshot.dropped + '개'));
+      const extra = (seen?.contacts.length ?? 0) - MAX_DRAWN;
+      if (extra > 0) notes.push(t(extra + ' links not drawn', '선으로 그리지 않은 연결 ' + extra + '개'));
+      setHTML(
+        bar,
+        '<small>' +
+          t('LIVE · LAST ', 'LIVE · 최근 ') +
+          Math.round(ttl) +
+          t('s', '초') +
+          '</small><div class="counts">' +
+          count(seen?.contacts.length ?? 0, t('observed links', '관측된 연결')) +
+          count(seen?.transient ?? 0, t('peers not on the map', '지도에 없는 피어')) +
+          '</div>' +
+          (seen?.quiet.length
+            ? '<p class="quiet">' +
+              t('No recent observation', '최근 관측 없음') +
+              '</p>' +
+              seen.quiet.slice(0, 5).map((p) => jump(p.key, title(p.key))).join('') +
+              (seen.quiet.length > 5 ? '<em>+' + (seen.quiet.length - 5) + '</em>' : '')
+            : '') +
+          (seen?.oneWay.length
+            ? '<p class="oneway">' +
+              t('One direction only', '한 방향만 관측') +
+              '</p>' +
+              seen.oneWay
+                .slice(0, 5)
+                .map((c) => jump(c.from, title(c.from) + ' → ' + title(c.to)))
+                .join('') +
+              (seen.oneWay.length > 5 ? '<em>+' + (seen.oneWay.length - 5) + '</em>' : '')
+            : '') +
+          notes.map((n) => '<p>' + esc(n) + '</p>').join(''),
+      );
+    }
+    const list = document.getElementById('livepeers');
+    if (!list) return;
+    const mine = seen?.contacts.filter((c) => c.from === selected || c.to === selected) ?? [];
+    const peer: LivePeer | undefined = snapshot?.peers.find((p) => p.key === selected);
+    const outside = [
+      peer?.inbound ? t(peer.inbound + ' unlisted peers in', '지도에 없는 피어 ' + peer.inbound + '개가 들어옴') : '',
+      peer?.outbound ? t(peer.outbound + ' unlisted peers out', '지도에 없는 피어 ' + peer.outbound + '개로 나감') : '',
+    ].filter(Boolean);
+    setHTML(
+      list,
+      '<small>' +
+        t('OBSERVED LIVE', '실시간 관측') +
+        ' · ' +
+        mine.length +
+        '</small>' +
+        mine
+          .slice(0, 50)
+          .map((c) => {
+            const other = c.from === selected ? c.to : c.from;
+            const sign = c.oneWay ? (c.from === selected ? '↗' : '↙') : '⇄';
+            return (
+              '<button class="row" data-key="' +
+              esc(other) +
+              '">' +
+              sign +
+              '<span>' +
+              esc(title(other)) +
+              '</span><em>' +
+              esc(c.kind) +
+              '</em></button>'
+            );
+          })
+          .join('') +
+        outside.map((line) => '<p>' + line + '</p>').join('') +
+        (!mine.length && !outside.length ? '<p>' + t('No recent observation', '최근 관측 없음') + '</p>' : ''),
+    );
+  }
   function ui() {
     dirty = true;
     document.documentElement.lang = ko ? 'ko' : 'en';
@@ -850,9 +1056,16 @@ async function start() {
           );
         })
         .join('');
+    $('live').hidden = !data.live || source !== data.current;
+    text('live', t('◌  Live', '◌  실시간'));
+    $('live').setAttribute('aria-pressed', String(live));
+    $('live').title = t('Show connections observed recently', '최근 관측된 연결 표시');
     const info = $('info');
     info.hidden = !selected || riding;
-    if (info.hidden) return;
+    if (info.hidden) {
+      liveUI();
+      return;
+    }
     const n = nodes.get(selected),
       box = boxes.get(selected);
     const list = related(selected);
@@ -941,8 +1154,9 @@ async function start() {
         ? impactRows()
         : box
           ? children.map((k) => row(k, '›', nodes.get(k)?.kind ?? boxes.get(k)!.kind)).join('')
-          : '<small>' +
-            t('CONNECTIONS', '연결') +
+          : (live ? '<div id="livepeers"></div>' : '') +
+            '<small>' +
+            (live ? t('CONFIGURED', '설정된 연결') : t('CONNECTIONS', '연결')) +
             ' · ' +
             list.length +
             '</small>' +
@@ -990,6 +1204,7 @@ async function start() {
       esc(title(container)) +
       '</button>';
     $('dismiss').onclick = clear;
+    liveUI();
     if (n)
       $('impact').onclick = () => {
         if (analysis) {
@@ -1043,7 +1258,7 @@ async function start() {
                   : boxes.has(k)
                     ? 6
                     : Math.min(5, degrees.get(k)!);
-    const occupied = [$('bread'), $('info'), $('places'), $('dock'), $('trip')]
+    const occupied = [$('bread'), $('info'), $('places'), $('dock'), $('trip'), $('livebar')]
       .filter((el) => !el.hidden)
       .map((el) => {
         const r = el.getBoundingClientRect(),
@@ -1309,7 +1524,8 @@ async function start() {
   new ResizeObserver(resize).observe(canvas);
   $('loading').hidden = true;
   const cuts = new Map<string, number>();
-  let last = 0;
+  let last = 0,
+    faded = 0;
   function render(now: number) {
     requestAnimationFrame(render);
     if (document.hidden) return;
@@ -1331,6 +1547,11 @@ async function start() {
     }
     controls.update();
     density();
+    // Fading needs a few frames a second, not all of them.
+    if (observed.size && now - faded > 250) {
+      faded = now;
+      fadeObserved();
+    }
     for (const [id, r] of rooms) {
       const prev = cuts.get(id) ?? 0;
       const target = id === scope ? 1 : 0;
