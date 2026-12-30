@@ -38,13 +38,13 @@ The published image contains the read-only server and the fictional demo map. It
 [official MCP registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=infrawalk) as `io.github.catchmeif404/infrawalk`.
 
 ```bash
-claude mcp add infrawalk-demo -- docker run -i --rm ghcr.io/catchmeif404/infrawalk:0.2.0
+claude mcp add infrawalk-demo -- docker run -i --rm ghcr.io/catchmeif404/infrawalk:0.3.0
 ```
 
 To inspect your own map, mount it read-only.
 
 ```bash
-claude mcp add infrawalk -- docker run -i --rm -v "$PWD:/map:ro" ghcr.io/catchmeif404/infrawalk:0.2.0
+claude mcp add infrawalk -- docker run -i --rm -v "$PWD:/map:ro" ghcr.io/catchmeif404/infrawalk:0.3.0
 ```
 
 ## Allow edits and sync
