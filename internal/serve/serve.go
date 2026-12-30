@@ -30,6 +30,7 @@ import (
 	"github.com/catchmeif404/infrawalk/internal/githubmap"
 
 	"github.com/catchmeif404/infrawalk/internal/lang"
+	"github.com/catchmeif404/infrawalk/internal/live"
 	"github.com/catchmeif404/infrawalk/internal/space"
 	"github.com/catchmeif404/infrawalk/internal/validate"
 	"github.com/catchmeif404/infrawalk/internal/view"
@@ -46,6 +47,8 @@ const (
 	PathScene  = "/api/scene"
 	PathEvents = "/api/events"
 	PathEdit   = "/api/edit"
+	// PathLive exists only when the server was started with observations.
+	PathLive = "/api/live"
 )
 
 // HeaderToken carries the edit token. A header of our own also means a page
@@ -92,6 +95,8 @@ type Options struct {
 	// any. Serve fills it for a loopback listener, which stops another site
 	// from reaching the map through DNS rebinding.
 	Hosts []string
+	// Live holds runtime observations to show over the map (docs/LIVE.md).
+	Live *live.Store
 }
 
 // NewToken makes a random edit token for one run.
@@ -131,6 +136,8 @@ type sceneResponse struct {
 	view.Document
 	// Editable is true when the server was started with --edit.
 	Editable bool `json:"editable"`
+	// Live is true when GET /api/live returns observations for this map.
+	Live bool `json:"live,omitempty"`
 	// Version identifies the map files the scene was built from; edits send
 	// it back so a file changed elsewhere in the meantime is not overwritten.
 	Version string `json:"version"`
@@ -146,7 +153,10 @@ func Handler(dir string, opt Options) (http.Handler, error) {
 		sites := http.NewServeMux()
 		opt.root = dir
 		opt.mount = func(folder string) (string, error) {
-			child, err := Handler(folder, opt)
+			// Observations belong to the map the server was started with.
+			childOpt := opt
+			childOpt.Live = nil
+			child, err := Handler(folder, childOpt)
 			if err != nil {
 				return "", err
 			}
@@ -181,8 +191,11 @@ func Handler(dir string, opt Options) (http.Handler, error) {
 	mux.HandleFunc(PathScene, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", contentJSON)
 		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(sceneResponse{MCP: config, Document: Scene(dir), Editable: opt.Edit, Version: Version(dir)})
+		_ = json.NewEncoder(w).Encode(sceneResponse{MCP: config, Document: Scene(dir), Editable: opt.Edit, Live: opt.Live != nil, Version: Version(dir)})
 	})
+	if opt.Live != nil {
+		mux.Handle(PathLive, newLiveHandler(dir, opt.Live))
+	}
 	mux.HandleFunc(PathEvents, func(w http.ResponseWriter, r *http.Request) { events(w, r, dir) })
 	if opt.Edit {
 		e := &editor{dir: dir, token: opt.Token}
@@ -238,7 +251,7 @@ func guard(next http.Handler, opt Options) http.Handler {
 		// In edit mode the map itself needs the token too, so another user
 		// of the same machine cannot read it. The page and its assets do not:
 		// they hold nothing about the map.
-		if opt.Edit && (r.URL.Path == PathScene || r.URL.Path == PathEvents) && !tokenOK(r, opt.Token) {
+		if opt.Edit && (r.URL.Path == PathScene || r.URL.Path == PathEvents || r.URL.Path == PathLive) && !tokenOK(r, opt.Token) {
 			writeJSON(w, http.StatusForbidden, errorResponse{Error: "missing or wrong edit token: open the address infrawalk serve --edit printed"})
 			return
 		}

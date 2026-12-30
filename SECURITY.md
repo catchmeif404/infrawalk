@@ -20,6 +20,9 @@ only on a loopback address; every request needs the random token printed at star
 address the server also refuses other `Host` headers for reads, so another site cannot read the map through DNS
 rebinding.
 
+With `--live`, the server keeps observations in memory and serves them at `GET /api/live` behind the same checks as the
+map. Names that match no resource, such as peer addresses, are counted and never sent to the browser.
+
 In edit mode, `POST /api/github` uses the same token and origin checks. The **GitHub** menu uses
 the active `gh` account on the server. It can create private repositories, publish HCL (including
 observed infrastructure, comments and work spaces) under `infrawalk/`, and import a separate local

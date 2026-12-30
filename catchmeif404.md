@@ -32,6 +32,7 @@ Open-source tool (Apache-2.0): write infrastructure in HCL, sync AWS read-only, 
 | `internal/plan` | Drift (last sync vs AWS now) and hand-written checks (missing id, broken notes); exit 2 on changes |
 | `internal/view` | Scene for the viewer: which box each resource sits in (account ⊃ VPC ⊃ tier ⊃ cluster), panels, one scene per target |
 | `internal/serve` | Read-only HTTP (GET only, CSP), `/api/scene`, SSE `/api/events`, embeds `dist/` |
+| `internal/live` | Runtime observations for `serve --live` (docs/LIVE.md): parsing, TTL, limits; never written to the map |
 | `viewer/` | TypeScript + three.js + Vite; `npm run build` writes `internal/serve/dist` (committed, so `go install` works) |
 | `internal/syncer` | Shared sync run (sources → collector → observed files) for the CLI and MCP |
 | `internal/edit` | Safe edits of hand-written files (hclwrite; secret check; validate after write, roll back on new errors) |
@@ -45,6 +46,7 @@ Open-source tool (Apache-2.0): write infrastructure in HCL, sync AWS read-only, 
 | `internal/space` | Work spaces in `spaces/<name>/` (docs/SPACES.md): list, copy the current map, from a target, empty, rename, delete |
 | `internal/testutil` | Shared test helpers (`Demo`: the demo plus the old target fixture in `testdata/target`) |
 | `examples/demo` | Fake example: hand-written files + `observed/` |
+| `examples/p2p` | Fake gossip network and a simulator for `serve --live` |
 
 ## Commands
 

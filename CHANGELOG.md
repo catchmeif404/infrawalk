@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 — 2026-12-30
+
+- Show runtime connections over World with `serve --live`. They fade after `--live-ttl`, stay separate from configured dependencies and never move the map. Quiet peers and one-way links are listed. Suggested by [Jihhn Gindy](https://dev.to/jihhn_gindy_440d8376d6bb0/comment/40mg4).
+
 ## 0.2.0 — 2026-12-20
 
 - Open World for read-only 3D navigation, layers, guided routes and potential dependency impact. Keep editing and comparisons in Map.

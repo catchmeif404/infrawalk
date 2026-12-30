@@ -84,7 +84,10 @@ Open a local viewer. With `--edit`, keep the full printed URL private. Bind edit
 ```bash
 infrawalk serve
 infrawalk serve --edit --addr 127.0.0.1:4330
+infrawalk serve --live connections.ndjson --live-ttl 60s
 ```
+
+`--live` shows [observed connections](live.md) in World.
 
 ## space
 

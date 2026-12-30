@@ -84,7 +84,10 @@ infrawalk benchmark ./my-map --reference ./verified-map --format json
 ```bash
 infrawalk serve
 infrawalk serve --edit --addr 127.0.0.1:4330
+infrawalk serve --live connections.ndjson --live-ttl 60s
 ```
+
+`--live`는 [관측된 연결](live.md)을 World에 표시합니다.
 
 ## space
 

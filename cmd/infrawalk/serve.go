@@ -8,7 +8,9 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"github.com/catchmeif404/infrawalk/internal/live"
 	"github.com/catchmeif404/infrawalk/internal/serve"
 	"github.com/spf13/cobra"
 )
@@ -18,6 +20,8 @@ const defaultAddr = "127.0.0.1:4310"
 func newServeCmd() *cobra.Command {
 	var addr string
 	var editMode bool
+	var liveInput string
+	var liveTTL time.Duration
 	cmd := &cobra.Command{
 		Use:   "serve [dir]",
 		Short: "Open the 3D viewer in the browser (read-only unless --edit)",
@@ -27,7 +31,10 @@ func newServeCmd() *cobra.Command {
 			"requests are accepted. By default it listens on 127.0.0.1 only.\n\n" +
 			"--edit lets the page change hand-written *.iw files (names, boxes, notes,\n" +
 			"connections, plans), never observed files and never the cloud. It works only on\n" +
-			"a loopback address and needs the token in the printed address.",
+			"a loopback address and needs the token in the printed address.\n\n" +
+			"--live shows runtime observations over the map in World: one JSON object per\n" +
+			"line with at, from and to, read from a file that is followed or from standard\n" +
+			"input (-). They fade out after --live-ttl and are never written to the map.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir, err := dirArg(args)
@@ -54,6 +61,11 @@ func newServeCmd() *cobra.Command {
 			}
 			defer listener.Close()
 			opt := serve.Options{Edit: editMode}
+			if liveInput != "" {
+				if opt.Live, err = startLive(ctx, dir, liveInput, liveTTL); err != nil {
+					return err
+				}
+			}
 			if !editMode {
 				fmt.Fprintf(os.Stderr, "infrawalk: serving %s at http://%s (Ctrl+C to stop)\n", dir, listener.Addr())
 				return serve.Serve(ctx, listener, dir, opt)
@@ -68,7 +80,38 @@ func newServeCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&addr, "addr", defaultAddr, "address to listen on")
 	cmd.Flags().BoolVar(&editMode, "edit", false, "let the page edit hand-written *.iw files (loopback addresses only)")
+	cmd.Flags().StringVar(&liveInput, "live", "", "show runtime observations from this NDJSON file, or - for standard input")
+	cmd.Flags().DurationVar(&liveTTL, "live-ttl", live.DefaultTTL, "how long an observed connection stays after it was last seen")
 	return cmd
+}
+
+// startLive reads observations in the background until ctx ends.
+func startLive(ctx context.Context, dir, input string, ttl time.Duration) (*live.Store, error) {
+	store, err := live.New(ttl)
+	if err != nil {
+		return nil, err
+	}
+	store.SetKnown(serve.LiveNames(dir))
+	if input == "-" {
+		go reportLive(func() error { return store.Read(os.Stdin) })
+		return store, nil
+	}
+	// Report a mistyped path now instead of from the background.
+	info, err := os.Stat(input)
+	if err != nil {
+		return nil, err
+	}
+	if info.IsDir() {
+		return nil, fmt.Errorf("--live needs a file, %s is a directory", input)
+	}
+	go reportLive(func() error { return store.Follow(ctx, input) })
+	return store, nil
+}
+
+func reportLive(read func() error) {
+	if err := read(); err != nil {
+		fmt.Fprintln(os.Stderr, "infrawalk: reading live observations stopped:", err)
+	}
 }
 
 // loopbackAddr reports whether host:port names a loopback address.
